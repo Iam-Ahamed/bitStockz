@@ -1,0 +1,392 @@
+"""Short-Term Engine (2-7 trading days): Highest-priority 2-3% validated opportunity modules."""
+
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+import pandas as pd
+
+from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategySetup
+
+
+def _htf_ok(direction: str, htf_bias: str) -> bool:
+    return (direction == "BULLISH" and htf_bias == "BULLISH") or (
+        direction == "BEARISH" and htf_bias == "BEARISH"
+    )
+
+
+class ShortTermOpportunityEvaluator:
+    """Validates 2-7 day ~2-3% upside opportunities without selecting unvalidated 3% targets."""
+
+    @staticmethod
+    def evaluate(
+        ctx: StrategyContext,
+        direction: str,
+        entry: float,
+        sl: float,
+        t1: float,
+        hist_perf: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        df = ctx.enriched_df
+        avg_daily_val_cr = (
+            float((df["close"].tail(20) * df["volume"].tail(20)).mean()) / 1e7
+            if len(df) >= 5
+            else 0.0
+        )
+        liquidity_ok = avg_daily_val_cr >= 2.0 or float(df["volume"].tail(20).mean()) >= 50_000
+
+        risk = max(abs(entry - sl), 1e-6)
+        reward = abs(t1 - entry)
+        potential_ret_pct = (reward / max(entry, 1.0)) * 100.0
+        sl_dist_pct = (risk / max(entry, 1.0)) * 100.0
+        rr = reward / risk
+
+        # Probability combines empirical historical win rate and calibrated ML Target-1 prob (when available)
+        hist_wr = float(hist_perf.get("win_rate_pct", 0.0)) / 100.0 if hist_perf.get("trades", 0) >= 3 else 0.50
+        if ctx.ml_prob_t1_before_sl is not None:
+            prob_target = 0.55 * float(ctx.ml_prob_t1_before_sl) + 0.45 * hist_wr
+        else:
+            prob_target = hist_wr
+
+        # Regime & event-risk validation
+        adverse_regime = (
+            direction == "BULLISH" and ctx.market_regime in ("STRONG_BEARISH_TREND", "UNUSUAL_MARKET_CONDITIONS")
+        ) or (
+            direction == "BEARISH" and ctx.market_regime in ("STRONG_BULLISH_TREND", "UNUSUAL_MARKET_CONDITIONS")
+        )
+        has_event_risk = len(ctx.event_risk_flags) > 0
+
+        validated = (
+            rr >= 1.5
+            and potential_ret_pct >= 1.8
+            and sl_dist_pct <= 6.5
+            and liquidity_ok
+            and not adverse_regime
+            and not has_event_risk
+            and prob_target >= 0.42
+        )
+
+        reasons: List[str] = []
+        if rr < 1.5:
+            reasons.append(f"R:R {rr:.2f} < 1.5")
+        if not liquidity_ok:
+            reasons.append(f"Low liquidity ({avg_daily_val_cr:.2f} Cr/day)")
+        if adverse_regime:
+            reasons.append(f"Adverse market regime ({ctx.market_regime})")
+        if has_event_risk:
+            reasons.append(f"Event risk ({', '.join(ctx.event_risk_flags)})")
+        if prob_target < 0.42:
+            reasons.append(f"Low target probability ({prob_target:.1%})")
+
+        return {
+            "validated": validated,
+            "potential_return_pct": round(potential_ret_pct, 2),
+            "target_probability": round(prob_target, 4),
+            "stop_loss_distance_pct": round(sl_dist_pct, 2),
+            "risk_reward_ratio": round(rr, 2),
+            "expected_holding_period": "2-7 trading days",
+            "historical_setup_performance": hist_perf,
+            "market_regime": ctx.market_regime,
+            "sector_strength_pct": round(ctx.sector_momentum_pct, 2),
+            "avg_daily_turnover_cr": round(avg_daily_val_cr, 2),
+            "liquidity_adequate": liquidity_ok,
+            "event_risk_flags": list(ctx.event_risk_flags),
+            "validation_notes": "Validated 2-7D risk-adjusted setup." if validated else "; ".join(reasons),
+        }
+
+
+class _BaseShortTermStrategy(BaseStrategy):
+    horizon = "short_term"
+    holding_period = "2-7 trading days"
+
+    def _finalize(
+        self,
+        ctx: StrategyContext,
+        direction: str,
+        sigs: pd.Series,
+        entry_cond: str,
+        inval_cond: str,
+        base_conf: float,
+        confirmed: bool = True,
+    ) -> StrategySetup:
+        t = ctx.technical
+        entry = float(t["close"])
+        sl, t1, t2 = self._build_levels(
+            direction,
+            entry,
+            float(t["atr_14"]),
+            ctx.price_action.get("nearest_support"),
+            ctx.price_action.get("nearest_resistance"),
+            atr_mult=1.8,
+            rr_t1=1.8,
+            rr_t2=2.8,
+        )
+        # Align Target 1 toward 2-3% short-term objective while strictly preserving R:R >= 1.6 and ordering t1 < t2 (or > for short)
+        risk_d = max(abs(entry - sl), entry * 0.003)
+        if direction == "BULLISH":
+            candidate_t1 = max(t1, round(entry * 1.022, 2))
+            if (candidate_t1 - entry) / risk_d >= 1.6:
+                t1 = min(candidate_t1, round(entry * 1.035, 2)) if (t1 - entry) / entry < 0.035 else t1
+            t2 = max(t2, round(t1 * 1.012, 2))
+        else:
+            candidate_t1 = min(t1, round(entry * 0.978, 2))
+            if (entry - candidate_t1) / risk_d >= 1.6:
+                t1 = max(candidate_t1, round(entry * 0.965, 2)) if (entry - t1) / entry < 0.035 else t1
+            t2 = min(t2, round(t1 * 0.988, 2))
+
+        hist_perf = self.evaluate_historical_performance(ctx.enriched_df, sigs, holding_bars=5)
+        st_eval = ShortTermOpportunityEvaluator.evaluate(ctx, direction, entry, sl, t1, hist_perf)
+        exp_ret, rr, sl_dist = self._risk_metrics(entry, sl, t1)
+        vol_ok = float(t["relative_volume"]) >= 1.1
+        htf_ok = _htf_ok(direction, ctx.htf_bias)
+        final_confirmed = confirmed and bool(st_eval["validated"])
+
+        conf = min(
+            95.0,
+            base_conf
+            + (8.0 if vol_ok else 0.0)
+            + (10.0 if htf_ok else 0.0)
+            + (5.0 if st_eval["validated"] else -18.0),
+        )
+        return StrategySetup(
+            strategy_name=self.strategy_name,
+            detection_timestamp=ctx.enriched_df.index[-1].isoformat(),
+            timeframe=ctx.timeframe,
+            direction=direction,
+            confirmed=final_confirmed,
+            confidence_score=max(15.0, conf),
+            entry_condition=entry_cond,
+            entry_price=entry,
+            invalidating_condition=inval_cond,
+            stop_loss_reference=sl,
+            target_reference=t1,
+            target_2_reference=t2,
+            volume_confirmation=vol_ok,
+            higher_timeframe_confirmation=htf_ok,
+            historical_performance=hist_perf,
+            horizon=self.horizon,
+            expected_holding_period=self.holding_period,
+            expected_return_pct=exp_ret,
+            risk_reward_ratio=rr,
+            stop_loss_distance_pct=sl_dist,
+            target_probability=st_eval["target_probability"],
+            short_term_evaluation=st_eval,
+        )
+
+
+class DailyBosRetestStrategy(_BaseShortTermStrategy):
+    strategy_name = "ST_DAILY_BOS_RETEST"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        hi20 = df["high"].shift(2).rolling(20, min_periods=5).max()
+        lo20 = df["low"].shift(2).rolling(20, min_periods=5).min()
+        bull = (df["close"].shift(1) > hi20) & (df["low"] <= hi20 * 1.006) & (df["close"] > hi20)
+        bear = (df["close"].shift(1) < lo20) & (df["high"] >= lo20 * 0.994) & (df["close"] < lo20)
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        retest = ctx.price_action.get("breakout_and_retest")
+        events = ctx.price_action.get("structure_events", [])
+        has_bos = any(e.get("type") == "BOS" for e in events)
+        if not has_bos and not retest:
+            return None
+        if retest:
+            d = "BULLISH" if "BULLISH" in str(retest.get("direction")) else "BEARISH"
+            return self._finalize(ctx, d, self.signal_series(ctx), f"Daily BOS + Retest at ₹{retest['level']}", f"Close beyond retest level ₹{retest['level']}", 74.0)
+        sigs = self.signal_series(ctx)
+        val = int(sigs.iloc[-1])
+        if val == 0:
+            return None
+        d = "BULLISH" if val > 0 else "BEARISH"
+        return self._finalize(ctx, d, sigs, f"Daily BOS + structural retest ({d})", "Broken swing level failed", 71.0)
+
+
+class DailyFvgOrderBlockStrategy(_BaseShortTermStrategy):
+    strategy_name = "ST_DAILY_FVG_ORDER_BLOCK"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        bull = (df["low"] > df["high"].shift(2)) & (df["close"] > df["ema_20"])
+        bear = (df["high"] < df["low"].shift(2)) & (df["close"] < df["ema_20"])
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        bull_ob = ctx.smc.get("active_bullish_ob")
+        bear_ob = ctx.smc.get("active_bearish_ob")
+        if bull_ob and ctx.smc.get("unfilled_bullish_fvg_count", 0) > 0:
+            return self._finalize(ctx, "BULLISH", self.signal_series(ctx), f"Daily Bullish Order Block ({bull_ob['zone_low']}-{bull_ob['zone_high']}) + FVG", f"Close below OB ₹{bull_ob['zone_low']}", 73.0)
+        if bear_ob and ctx.smc.get("unfilled_bearish_fvg_count", 0) > 0:
+            return self._finalize(ctx, "BEARISH", self.signal_series(ctx), f"Daily Bearish Order Block ({bear_ob['zone_low']}-{bear_ob['zone_high']}) + FVG", f"Close above OB ₹{bear_ob['zone_high']}", 73.0)
+        return None
+
+
+class Ema20PullbackShortTermStrategy(_BaseShortTermStrategy):
+    strategy_name = "ST_EMA20_PULLBACK"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        bull = (df["ema_20"] > df["ema_50"]) & (df["low"] <= df["ema_20"] * 1.008) & (df["close"] > df["ema_20"]) & (df["close"] > df["open"])
+        bear = (df["ema_20"] < df["ema_50"]) & (df["high"] >= df["ema_20"] * 0.992) & (df["close"] < df["ema_20"]) & (df["close"] < df["open"])
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        sigs = self.signal_series(ctx)
+        val = int(sigs.iloc[-1])
+        if val == 0:
+            return None
+        d = "BULLISH" if val > 0 else "BEARISH"
+        return self._finalize(ctx, d, sigs, f"Daily EMA20(₹{ctx.technical['ema_20']}) pullback continuation", f"Close beyond EMA50 ₹{ctx.technical['ema_50']}", 70.0)
+
+
+class RsiBullishDivergenceShortTermStrategy(_BaseShortTermStrategy):
+    strategy_name = "ST_RSI_DIVERGENCE"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        p_low = df["low"] <= df["low"].rolling(14, min_periods=5).min().shift(1)
+        rsi_hi = df["rsi_14"] > df["rsi_14"].rolling(14, min_periods=5).min().shift(1) + 2.5
+        bull = p_low & rsi_hi & (df["rsi_14"] < 55)
+        p_hi = df["high"] >= df["high"].rolling(14, min_periods=5).max().shift(1)
+        rsi_lo = df["rsi_14"] < df["rsi_14"].rolling(14, min_periods=5).max().shift(1) - 2.5
+        bear = p_hi & rsi_lo & (df["rsi_14"] > 45)
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        sigs = self.signal_series(ctx)
+        recent = sigs.tail(3)
+        val = int(recent[recent != 0].iloc[-1]) if (recent != 0).any() else 0
+        if val == 0:
+            return None
+        d = "BULLISH" if val > 0 else "BEARISH"
+        return self._finalize(ctx, d, sigs, f"14-bar RSI {d.lower()} divergence at RSI={ctx.technical['rsi_14']}", "Divergence pivot low/high breached", 69.0)
+
+
+class RelativeStrengthBreakoutShortTermStrategy(_BaseShortTermStrategy):
+    strategy_name = "ST_RELATIVE_STRENGTH_BREAKOUT"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        bull = (df["rs_vs_nifty_roc_10"] >= 1.5) & (df["close"] > df["high"].shift(1).rolling(15, min_periods=5).max())
+        bear = (df["rs_vs_nifty_roc_10"] <= -1.5) & (df["close"] < df["low"].shift(1).rolling(15, min_periods=5).min())
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        sigs = self.signal_series(ctx)
+        val = int(sigs.iloc[-1])
+        if val == 0:
+            return None
+        d = "BULLISH" if val > 0 else "BEARISH"
+        return self._finalize(ctx, d, sigs, f"RS vs NIFTY ({ctx.technical['rs_vs_nifty_roc_10']:+.2f}%) + 15D breakout", "RS ratio turns negative or breakout fails", 74.0)
+
+
+class TwentyDayHighBreakoutStrategy(_BaseShortTermStrategy):
+    strategy_name = "ST_20D_HIGH_BREAKOUT"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        hi20 = df["high"].shift(1).rolling(20, min_periods=5).max()
+        lo20 = df["low"].shift(1).rolling(20, min_periods=5).min()
+        bull = (df["close"] > hi20) & (df["close"].shift(1) <= hi20)
+        bear = (df["close"] < lo20) & (df["close"].shift(1) >= lo20)
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        bks = ctx.price_action.get("breakouts", [])
+        if "20D_HIGH_BREAKOUT" in bks:
+            return self._finalize(ctx, "BULLISH", self.signal_series(ctx), "20-Day High breakout on daily close", "Close back below 20-day breakout pivot", 72.0)
+        if "20D_LOW_BREAKDOWN" in bks:
+            return self._finalize(ctx, "BEARISH", self.signal_series(ctx), "20-Day Low breakdown on daily close", "Close back above 20-day low pivot", 72.0)
+        return None
+
+
+class VolumeExpansionBreakoutStrategy(_BaseShortTermStrategy):
+    strategy_name = "ST_VOLUME_EXPANSION_BREAKOUT"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        bull = (df["relative_volume"] >= 1.5) & (df["close"] > df["open"]) & (df["close"] > df["donchian_upper_20"].shift(1) * 0.99)
+        bear = (df["relative_volume"] >= 1.5) & (df["close"] < df["open"]) & (df["close"] < df["donchian_lower_20"].shift(1) * 1.01)
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        sigs = self.signal_series(ctx)
+        val = int(sigs.iloc[-1])
+        if val == 0:
+            return None
+        d = "BULLISH" if val > 0 else "BEARISH"
+        return self._finalize(ctx, d, sigs, f"Daily volume expansion ({ctx.technical['relative_volume']}x) breakout", "Expansion bar low/high breached", 73.0)
+
+
+class MultiTimeframeSmcStrategy(_BaseShortTermStrategy):
+    strategy_name = "ST_MULTI_TIMEFRAME_SMC"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        bull = (df["close"] > df["ema_20"]) & (df["low"] > df["high"].shift(2))
+        bear = (df["close"] < df["ema_20"]) & (df["high"] < df["low"].shift(2))
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        smc_score = float(ctx.smc.get("smc_score", 0.0))
+        if abs(smc_score) < 20.0:
+            return None
+        d = "BULLISH" if smc_score > 0 else "BEARISH"
+        if not _htf_ok(d, ctx.htf_bias):
+            return None
+        return self._finalize(ctx, d, self.signal_series(ctx), f"MTF SMC confluence (score={smc_score:+.1f}, HTF={ctx.htf_bias})", "HTF structure or OB invalidation", 76.0)
+
+
+class SupertrendEma50Strategy(_BaseShortTermStrategy):
+    strategy_name = "ST_SUPERTREND_EMA50"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        bull = (df["supertrend_direction"] == 1) & (df["close"] > df["ema_50"]) & (df["adx_14"] >= 18.0)
+        bear = (df["supertrend_direction"] == -1) & (df["close"] < df["ema_50"]) & (df["adx_14"] >= 18.0)
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        sigs = self.signal_series(ctx)
+        val = int(sigs.iloc[-1])
+        if val == 0:
+            return None
+        d = "BULLISH" if val > 0 else "BEARISH"
+        return self._finalize(ctx, d, sigs, f"Supertrend + EMA50(₹{ctx.technical['ema_50']}) aligned", f"Supertrend flip past ₹{ctx.technical['supertrend']}", 69.0)
+
+
+class Nr7InsideBarBreakoutStrategy(_BaseShortTermStrategy):
+    """NR7 (Narrowest Range of last 7 days) or Inside Bar breakout."""
+
+    strategy_name = "ST_NR7_INSIDE_BAR_BREAKOUT"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        rng = df["high"] - df["low"]
+        nr7_prev = rng.shift(1) <= rng.shift(1).rolling(7, min_periods=7).min()
+        inside_prev = (df["high"].shift(1) <= df["high"].shift(2)) & (df["low"].shift(1) >= df["low"].shift(2))
+        squeeze_prev = nr7_prev | inside_prev
+        bull = squeeze_prev & (df["close"] > df["high"].shift(1))
+        bear = squeeze_prev & (df["close"] < df["low"].shift(1))
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        sigs = self.signal_series(ctx)
+        val = int(sigs.iloc[-1])
+        if val == 0:
+            return None
+        d = "BULLISH" if val > 0 else "BEARISH"
+        return self._finalize(ctx, d, sigs, "NR7 / Inside Bar volatility compression breakout", "Breakout bar midpoint failed", 72.0)
+
+
+SHORT_TERM_STRATEGIES: List[BaseStrategy] = [
+    DailyBosRetestStrategy(),
+    DailyFvgOrderBlockStrategy(),
+    Ema20PullbackShortTermStrategy(),
+    RsiBullishDivergenceShortTermStrategy(),
+    RelativeStrengthBreakoutShortTermStrategy(),
+    TwentyDayHighBreakoutStrategy(),
+    VolumeExpansionBreakoutStrategy(),
+    MultiTimeframeSmcStrategy(),
+    SupertrendEma50Strategy(),
+    Nr7InsideBarBreakoutStrategy(),
+]

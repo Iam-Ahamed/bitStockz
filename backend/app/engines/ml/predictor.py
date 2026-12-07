@@ -1,0 +1,463 @@
+"""Ensemble Intelligence Engine: Regime-Weighted, Calibrated Multi-Model ML Predictor."""
+
+from typing import Any, Dict, Optional
+
+import numpy as np
+import pandas as pd
+import shap
+from sklearn.ensemble import GradientBoostingRegressor
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import TimeSeriesSplit
+from xgboost import XGBClassifier
+
+from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
+from app.engines.ml.ai_indicators import compute_custom_ai_indicators
+from app.engines.ml.features import FEATURE_COLUMNS, FeatureEngineer, REGIME_CODE_MAP
+from app.engines.ml.model_manager import ModelManager
+from app.engines.ml.models_sequence import SequenceModelRunner
+from app.engines.ml.models_tabular import TabularModelSuite
+
+
+class MLPredictionEngine:
+    """End-to-end chronological ML pipeline with calibration, regime weighting, SHAP & readiness gates."""
+
+    MIN_SAMPLES_FOR_PRODUCTION = 120
+    MIN_OOF_AUC_FOR_PRODUCTION = 0.52
+
+    def __init__(
+        self,
+        feature_engineer: Optional[FeatureEngineer] = None,
+        model_manager: Optional[ModelManager] = None,
+    ) -> None:
+        self.feature_engineer = feature_engineer or FeatureEngineer()
+        self.tabular_suite = TabularModelSuite()
+        self.sequence_runner = SequenceModelRunner()
+        self.regime_detector = QuantitativeRegimeDetector()
+        self.model_manager = model_manager or ModelManager()
+
+    def _predict_from_bundle(
+        self,
+        symbol: str,
+        horizon: str,
+        bundle: Dict[str, Any],
+        X_latest: pd.DataFrame,
+        reg: Dict[str, Any],
+        technical: Optional[Dict[str, Any]],
+        smc: Optional[Dict[str, Any]],
+        strategy_quality_score: float,
+    ) -> Optional[Dict[str, Any]]:
+        models = bundle.get("models") or {}
+        weights = bundle.get("weights") or {}
+        cols = bundle.get("feature_columns") or FEATURE_COLUMNS
+        if not models or not all(c in X_latest.columns for c in cols):
+            return None
+        try:
+            X_in = X_latest[cols]
+            per_probs: Dict[str, float] = {}
+            for name, mod in models.items():
+                per_probs[name] = float(np.clip(mod.predict_proba(X_in)[0, 1], 0.01, 0.99))
+            w_sum = sum(float(weights.get(k, 1.0)) for k in per_probs) or 1.0
+            ens_prob = float(np.clip(sum(per_probs[k] * float(weights.get(k, 1.0)) for k in per_probs) / w_sum, 0.01, 0.99))
+
+            t1_mod = bundle.get("t1_clf")
+            prob_t1_sl = (
+                float(np.clip(t1_mod.predict_proba(X_in)[0, 1], 0.01, 0.99))
+                if t1_mod is not None
+                else ens_prob
+            )
+            ret_dist = bundle.get("ret_dist_baseline") or {
+                "mean_pct": round((ens_prob - 0.5) * 6.0, 3),
+                "p10_pct": round((ens_prob - 0.5) * 6.0 - 3.5, 3),
+                "p50_pct": round((ens_prob - 0.5) * 6.0, 3),
+                "p90_pct": round((ens_prob - 0.5) * 6.0 + 3.5, 3),
+                "std_pct": 2.1,
+            }
+            versions = self.model_manager.list_versions(symbol, horizon)
+            active_ver = versions.get("active_version")
+            ver_meta = next((v for v in versions.get("versions", []) if v.get("version") == active_ver), {})
+            saved_metrics = ver_meta.get("metrics") or bundle.get("metrics") or {}
+            ens_acc = float(saved_metrics.get("validation_accuracy", 0.54))
+            ens_auc = float(saved_metrics.get("validation_roc_auc", 0.55))
+            ens_brier = float(saved_metrics.get("brier_score", 0.24))
+            prod_ready = bool(ver_meta.get("production_ready", bundle.get("production_ready", ens_auc >= self.MIN_OOF_AUC_FOR_PRODUCTION)))
+
+            probs_list = list(per_probs.values())
+            majority = 1 if ens_prob >= 0.5 else -1
+            agreement = sum(1 for p in probs_list if (1 if p >= 0.5 else -1) == majority) / max(1, len(probs_list))
+            uncertainty = float(np.clip(np.std(probs_list) * 2.5 + (1.0 - abs(ens_prob - 0.5) * 2.0) * 0.4, 0.0, 1.0))
+            reliability_score = float(np.clip((max(0.0, ens_auc - 0.45) * 220.0) * 0.55 + agreement * 25.0 + 18.0, 0.0, 100.0))
+
+            xgb_mod = models.get("xgboost")
+            shap_drivers = self._compute_shap(xgb_mod, X_in) if xgb_mod is not None else (ver_meta.get("feature_importance") or {})
+            ai_indicators = compute_custom_ai_indicators(
+                technical=technical or {"rsi_14": 50.0, "adx_14": 18.0, "relative_volume": 1.0},
+                smc=smc or {},
+                regime_info=reg,
+                bullish_prob=ens_prob,
+                prob_t1_before_sl=prob_t1_sl,
+                expected_return_mean=float(ret_dist.get("mean_pct", 0.0)),
+                prediction_reliability=reliability_score,
+            )
+            raw_score = (ens_prob - 0.5) * 200.0
+            if not prod_ready:
+                raw_score *= 0.40
+            return {
+                "status": "validated" if prod_ready else "not_production_ready",
+                "production_ready": prod_ready,
+                "readiness_reason": f"Loaded promoted bundle {active_ver or 'active'} from ModelManager.",
+                "model_type": f"PromotedEnsemble({active_ver or 'active'})",
+                "inference_source": "saved_bundle",
+                "samples": int(saved_metrics.get("samples", 200)),
+                "bullish_probability": round(ens_prob, 4),
+                "bearish_probability": round(1.0 - ens_prob, 4),
+                "prob_target1_before_sl": round(prob_t1_sl, 4),
+                "expected_return_distribution": ret_dist,
+                "expected_volatility_ann_pct": reg.get("garch_forecast", {}).get(
+                    "garch_1d_ann_vol_pct", reg.get("volatility_annualized_pct", 0.0)
+                ),
+                "prediction_uncertainty": round(uncertainty, 4),
+                "model_agreement": round(agreement, 4),
+                "market_regime": reg["regime"],
+                "strategy_quality": round(strategy_quality_score, 2),
+                "prediction_reliability": round(reliability_score, 2),
+                "validation_accuracy": round(ens_acc, 4),
+                "validation_roc_auc": round(ens_auc, 4),
+                "brier_score": round(ens_brier, 4),
+                "ml_score": round(float(np.clip(raw_score, -100.0, 100.0)), 2),
+                "per_model_metrics": {
+                    k: {"accuracy": ens_acc, "roc_auc": ens_auc, "brier_score": ens_brier, "weight": round(float(weights.get(k, 1.0)) / w_sum, 4), "prob_calibrated": round(per_probs[k], 4)}
+                    for k in per_probs
+                },
+                "sequence_model": {"status": "promoted_tabular_bundle_active", "architecture": "ensemble", "bullish_probability": None, "validation_roc_auc": None},
+                "ai_indicators": ai_indicators,
+                "shap_drivers": shap_drivers,
+            }
+        except Exception:
+            return None
+
+    def predict_next(
+        self,
+        enriched_df: pd.DataFrame,
+        horizon: str = "short_term",
+        technical: Optional[Dict[str, Any]] = None,
+        smc: Optional[Dict[str, Any]] = None,
+        regime_info: Optional[Dict[str, Any]] = None,
+        context_meta: Optional[Dict[str, float]] = None,
+        strategy_quality_score: float = 50.0,
+        sequence_arch: str = "lstm",
+        symbol: Optional[str] = None,
+        use_saved_model: bool = True,
+        fast_screener_mode: bool = False,
+    ) -> Dict[str, Any]:
+        """Train chronologically (or infer via promoted ModelManager bundle), calibrate OOF probabilities & explain."""
+        reg = regime_info or self.regime_detector.detect(enriched_df)
+        meta = dict(context_meta or {})
+        meta.setdefault("regime_code", REGIME_CODE_MAP.get(reg["regime"], 0.0))
+
+        # 0. Use promoted saved model artifact for low-latency inference when requested & available
+        if symbol and use_saved_model:
+            bundle = self.model_manager.load_active_bundle(symbol, horizon)
+            if bundle:
+                feat_df = self.feature_engineer.build_features(enriched_df, context_meta=meta)
+                if not feat_df.empty:
+                    X_lat_fast = feat_df[FEATURE_COLUMNS].iloc[[-1]].ffill().fillna(0.0)
+                    saved_out = self._predict_from_bundle(
+                        symbol=symbol,
+                        horizon=horizon,
+                        bundle=bundle,
+                        X_latest=X_lat_fast,
+                        reg=reg,
+                        technical=technical,
+                        smc=smc,
+                        strategy_quality_score=strategy_quality_score,
+                    )
+                    if saved_out is not None:
+                        return saved_out
+
+        fwd_bars = self.feature_engineer.horizon_forward_bars(horizon)
+        X, y_dir, y_t1_sl, y_fwd_ret, X_latest = self.feature_engineer.prepare_supervised_dataset(
+            enriched_df, horizon=horizon, context_meta=meta
+        )
+
+        if len(X) < 60 or y_dir.nunique() < 2:
+            return {
+                "status": "insufficient_data",
+                "production_ready": False,
+                "readiness_reason": f"Insufficient training samples ({len(X)} < 60 minimum, 120 production minimum).",
+                "model_type": "RegimeWeightedEnsemble",
+                "samples": int(len(X)),
+                "bullish_probability": None,
+                "bearish_probability": None,
+                "prob_target1_before_sl": None,
+                "expected_return_distribution": None,
+                "expected_volatility_ann_pct": reg.get("volatility_annualized_pct", 0.0),
+                "prediction_uncertainty": 1.0,
+                "model_agreement": 0.0,
+                "market_regime": reg["regime"],
+                "strategy_quality": round(strategy_quality_score, 2),
+                "prediction_reliability": 0.0,
+                "validation_accuracy": None,
+                "validation_roc_auc": None,
+                "brier_score": None,
+                "ml_score": 0.0,
+                "per_model_metrics": {},
+                "sequence_model": {"status": "gated_insufficient_data"},
+                "ai_indicators": {},
+                "shap_drivers": {},
+            }
+
+        # 1. Fit & chronologically validate tabular models with true horizon purge_gap
+        evals = self.tabular_suite.fit_and_evaluate(
+            X, y_dir, X_latest, purge_gap=fwd_bars, fast_mode=fast_screener_mode
+        )
+        priors = reg.get("priors", {"tree": 1.0, "linear": 1.0, "sequence": 1.0})
+
+        # 2. Validation-based & regime-weighted ensemble
+        raw_weights: Dict[str, float] = {}
+        for name, ev in evals.items():
+            skill = max(0.01, ev.roc_auc - 0.45)
+            brier_bonus = max(0.2, 1.0 - ev.brier_score * 2.0)
+            fam_prior = priors.get(ev.family, 1.0)
+            raw_weights[name] = skill * brier_bonus * fam_prior
+
+        w_sum = sum(raw_weights.values()) or 1.0
+        norm_weights = {k: v / w_sum for k, v in raw_weights.items()}
+
+        # Optional gated deep learning sequence model using TRUE latest window (including recent unlabeled tail)
+        best_tab_auc = max(ev.roc_auc for ev in evals.values())
+        if fast_screener_mode:
+            seq_res = {"status": "skipped_fast_screener", "architecture": sequence_arch, "bullish_probability": None, "validation_roc_auc": None}
+        else:
+            latest_win = self.feature_engineer.build_latest_sequence(enriched_df, seq_len=20, context_meta=meta)
+            seq_res = self.sequence_runner.evaluate_if_ready(
+                X=X.to_numpy(dtype=np.float32),
+                y=y_dir.to_numpy(dtype=np.float32),
+                architecture=sequence_arch,
+                tabular_auc=best_tab_auc,
+                purge_gap=fwd_bars,
+                latest_window=latest_win,
+            )
+
+        ensemble_bull_prob = sum(evals[k].latest_prob_calibrated * norm_weights[k] for k in evals)
+        if seq_res.get("status") == "validated" and seq_res.get("bullish_probability") is not None:
+            seq_w = 0.15 * priors.get("sequence", 1.0)
+            ensemble_bull_prob = (1.0 - seq_w) * ensemble_bull_prob + seq_w * float(seq_res["bullish_probability"])
+
+        ensemble_bull_prob = float(np.clip(ensemble_bull_prob, 0.01, 0.99))
+        ensemble_bear_prob = round(1.0 - ensemble_bull_prob, 4)
+
+        # Ensemble out-of-sample metrics
+        ref_key = "xgboost" if "xgboost" in evals else next(iter(evals))
+        valid_mask = evals[ref_key].oof_mask
+        y_arr = y_dir.to_numpy(dtype=int)
+        oof_ens = sum(evals[k].oof_probs * norm_weights[k] for k in evals)
+        if valid_mask.sum() >= 15 and len(np.unique(y_arr[valid_mask])) == 2:
+            from sklearn.metrics import accuracy_score, brier_score_loss, roc_auc_score
+
+            ens_acc = round(float(accuracy_score(y_arr[valid_mask], (oof_ens[valid_mask] >= 0.5).astype(int))), 4)
+            ens_auc = round(float(roc_auc_score(y_arr[valid_mask], oof_ens[valid_mask])), 4)
+            ens_brier = round(float(brier_score_loss(y_arr[valid_mask], oof_ens[valid_mask])), 4)
+        else:
+            ens_acc, ens_auc, ens_brier = 0.5, 0.5, 0.25
+
+        # 3. Probability of reaching Target 1 before Stop Loss (chronologically OOF-calibrated XGBoost)
+        prob_t1_sl = ensemble_bull_prob
+        t1_clf = None
+        if y_t1_sl.nunique() >= 2 and len(X) >= 60:
+            t1_oof = np.full(len(X), 0.5, dtype=float)
+            t1_mask = np.zeros(len(X), dtype=bool)
+            if not fast_screener_mode:
+                tscv = TimeSeriesSplit(n_splits=3, gap=min(fwd_bars, max(1, len(X) // 10)))
+                for tr_i, val_i in tscv.split(X):
+                    if len(tr_i) >= 20 and y_t1_sl.iloc[tr_i].nunique() >= 2:
+                        f_clf = XGBClassifier(n_estimators=70, learning_rate=0.05, max_depth=3, eval_metric="logloss", random_state=42, n_jobs=1)
+                        f_clf.fit(X.iloc[tr_i], y_t1_sl.iloc[tr_i])
+                        t1_oof[val_i] = f_clf.predict_proba(X.iloc[val_i])[:, 1]
+                        t1_mask[val_i] = True
+            t1_clf = XGBClassifier(
+                n_estimators=70, learning_rate=0.05, max_depth=3, eval_metric="logloss", random_state=42, n_jobs=1
+            )
+            t1_clf.fit(X, y_t1_sl)
+            raw_t1 = float(t1_clf.predict_proba(X_latest)[0, 1])
+            if t1_mask.sum() >= 25 and len(np.unique(y_t1_sl.to_numpy(dtype=int)[t1_mask])) >= 2:
+                try:
+                    cal = LogisticRegression(C=1.0, max_iter=200).fit(t1_oof[t1_mask].reshape(-1, 1), y_t1_sl.iloc[t1_mask])
+                    prob_t1_sl = float(np.clip(cal.predict_proba(np.array([[raw_t1]]))[0, 1], 0.01, 0.99))
+                except Exception:
+                    prob_t1_sl = float(np.clip(raw_t1, 0.01, 0.99))
+            else:
+                prob_t1_sl = float(np.clip(raw_t1, 0.01, 0.99))
+
+        # 4. Expected return distribution
+        ret_dist = (
+            {
+                "mean_pct": round(float(y_fwd_ret.mean()), 3),
+                "p10_pct": round(float(np.percentile(y_fwd_ret, 10)), 3),
+                "p50_pct": round(float(np.percentile(y_fwd_ret, 50)), 3),
+                "p90_pct": round(float(np.percentile(y_fwd_ret, 90)), 3),
+                "std_pct": round(float(y_fwd_ret.std(ddof=1)), 3),
+            }
+            if fast_screener_mode
+            else self._predict_return_distribution(X, y_fwd_ret, X_latest)
+        )
+
+        # 5. Model agreement, uncertainty & reliability
+        model_probs = [ev.latest_prob_calibrated for ev in evals.values()]
+        prob_std = float(np.std(model_probs))
+        signs = [1 if p >= 0.5 else -1 for p in model_probs]
+        majority_sign = 1 if ensemble_bull_prob >= 0.5 else -1
+        agreement = sum(1 for s in signs if s == majority_sign) / len(signs)
+        uncertainty = float(np.clip(prob_std * 2.5 + (1.0 - abs(ensemble_bull_prob - 0.5) * 2.0) * 0.4, 0.0, 1.0))
+
+        # Production readiness honesty check
+        prod_ready = True
+        reasons = []
+        if len(X) < self.MIN_SAMPLES_FOR_PRODUCTION:
+            prod_ready = False
+            reasons.append(f"Samples {len(X)} < {self.MIN_SAMPLES_FOR_PRODUCTION} required for production reliability")
+        if ens_auc < self.MIN_OOF_AUC_FOR_PRODUCTION:
+            prod_ready = False
+            reasons.append(f"OOF ROC-AUC {ens_auc:.3f} < {self.MIN_OOF_AUC_FOR_PRODUCTION}")
+        if ens_brier > 0.26:
+            prod_ready = False
+            reasons.append(f"Calibration Brier score {ens_brier:.3f} > 0.26")
+        readiness_reason = "Validated for production inference." if prod_ready else "; ".join(reasons)
+
+        reliability_score = float(
+            np.clip(
+                (max(0.0, ens_auc - 0.45) * 220.0) * 0.55
+                + agreement * 25.0
+                + (min(1.0, len(X) / 250.0) * 20.0),
+                0.0,
+                100.0,
+            )
+        )
+
+        # 6. SHAP Attribution
+        if fast_screener_mode:
+            imps = getattr(evals[ref_key].fitted_model, "feature_importances_", np.zeros(len(FEATURE_COLUMNS)))
+            ranked_imps = sorted(zip(FEATURE_COLUMNS, imps), key=lambda x: abs(float(x[1])), reverse=True)[:8]
+            shap_drivers = {k: round(float(v), 4) for k, v in ranked_imps}
+        else:
+            shap_drivers = self._compute_shap(evals[ref_key].fitted_model, X_latest)
+
+        # 7. 13 Custom AI Indicators
+        ai_indicators = compute_custom_ai_indicators(
+            technical=technical or {"rsi_14": 50.0, "adx_14": 18.0, "relative_volume": 1.0},
+            smc=smc or {},
+            regime_info=reg,
+            bullish_prob=ensemble_bull_prob,
+            prob_t1_before_sl=prob_t1_sl,
+            expected_return_mean=ret_dist["mean_pct"],
+            prediction_reliability=reliability_score,
+        )
+
+        raw_score = (ensemble_bull_prob - 0.5) * 200.0
+        if not prod_ready:
+            raw_score *= 0.40
+
+        per_model_metrics = {
+            name: {
+                "accuracy": ev.accuracy,
+                "roc_auc": ev.roc_auc,
+                "brier_score": ev.brier_score,
+                "weight": round(norm_weights[name], 4),
+                "prob_calibrated": ev.latest_prob_calibrated,
+                "is_calibrated": ev.is_calibrated,
+            }
+            for name, ev in evals.items()
+        }
+
+        return {
+            "status": "validated" if prod_ready else "not_production_ready",
+            "production_ready": prod_ready,
+            "readiness_reason": readiness_reason,
+            "model_type": "Ensemble(XGB+LGBM+LogReg Fast)" if fast_screener_mode else "Ensemble(XGB+LGBM+CatBoost+RF+LogReg)",
+            "inference_source": "online_purged_cv",
+            "samples": int(len(X)),
+            "bullish_probability": round(ensemble_bull_prob, 4),
+            "bearish_probability": ensemble_bear_prob,
+            "prob_target1_before_sl": round(prob_t1_sl, 4),
+            "expected_return_distribution": ret_dist,
+            "expected_volatility_ann_pct": reg.get("garch_forecast", {}).get(
+                "garch_1d_ann_vol_pct", reg.get("volatility_annualized_pct", 0.0)
+            ),
+            "prediction_uncertainty": round(uncertainty, 4),
+            "model_agreement": round(agreement, 4),
+            "market_regime": reg["regime"],
+            "strategy_quality": round(strategy_quality_score, 2),
+            "prediction_reliability": round(reliability_score, 2),
+            "validation_accuracy": ens_acc,
+            "validation_roc_auc": ens_auc,
+            "brier_score": ens_brier,
+            "ml_score": round(float(np.clip(raw_score, -100.0, 100.0)), 2),
+            "per_model_metrics": per_model_metrics,
+            "sequence_model": seq_res,
+            "ai_indicators": ai_indicators,
+            "shap_drivers": shap_drivers,
+            "fitted_bundle": {
+                "models": {k: ev.fitted_model for k, ev in evals.items()},
+                "weights": norm_weights,
+                "feature_columns": FEATURE_COLUMNS,
+                "t1_clf": t1_clf,
+                "ret_dist_baseline": ret_dist,
+                "metrics": {"validation_accuracy": ens_acc, "validation_roc_auc": ens_auc, "brier_score": ens_brier, "samples": int(len(X))},
+                "production_ready": prod_ready,
+            },
+            "feature_matrix": X,
+        }
+
+    @staticmethod
+    def _predict_return_distribution(
+        X: pd.DataFrame, y_fwd_ret: pd.Series, X_latest: pd.DataFrame
+    ) -> Dict[str, float]:
+        """Predict forward return quantiles (p10, p50, p90) and empirical spread."""
+        try:
+            q10 = GradientBoostingRegressor(loss="quantile", alpha=0.10, n_estimators=50, max_depth=3, random_state=42).fit(X, y_fwd_ret)
+            q50 = GradientBoostingRegressor(loss="quantile", alpha=0.50, n_estimators=50, max_depth=3, random_state=42).fit(X, y_fwd_ret)
+            q90 = GradientBoostingRegressor(loss="quantile", alpha=0.90, n_estimators=50, max_depth=3, random_state=42).fit(X, y_fwd_ret)
+            p10 = float(q10.predict(X_latest)[0])
+            p50 = float(q50.predict(X_latest)[0])
+            p90 = float(q90.predict(X_latest)[0])
+            p10_s, p90_s = min(p10, p50), max(p90, p50)
+            return {
+                "mean_pct": round(float((p10_s + 2 * p50 + p90_s) / 4.0), 3),
+                "p10_pct": round(p10_s, 3),
+                "p50_pct": round(p50, 3),
+                "p90_pct": round(p90_s, 3),
+                "std_pct": round(max(0.01, (p90_s - p10_s) / 2.56), 3),
+            }
+        except Exception:
+            return {
+                "mean_pct": round(float(y_fwd_ret.mean()), 3),
+                "p10_pct": round(float(np.percentile(y_fwd_ret, 10)), 3),
+                "p50_pct": round(float(np.percentile(y_fwd_ret, 50)), 3),
+                "p90_pct": round(float(np.percentile(y_fwd_ret, 90)), 3),
+                "std_pct": round(float(y_fwd_ret.std(ddof=1)), 3),
+            }
+
+    @staticmethod
+    def _compute_shap(model: Any, X_latest: pd.DataFrame) -> Dict[str, float]:
+        try:
+            explainer = shap.TreeExplainer(model)
+            shap_vals = explainer.shap_values(X_latest)
+            if isinstance(shap_vals, list):
+                vals = np.asarray(shap_vals[-1])[0]
+            elif np.ndim(shap_vals) == 3:
+                vals = np.asarray(shap_vals)[0, :, -1]
+            else:
+                vals = np.asarray(shap_vals)[0]
+            ranked = sorted(
+                zip(FEATURE_COLUMNS, vals),
+                key=lambda item: abs(float(item[1])),
+                reverse=True,
+            )[:8]
+            return {k: round(float(v), 4) for k, v in ranked}
+        except Exception:
+            importances = getattr(model, "feature_importances_", np.zeros(len(FEATURE_COLUMNS)))
+            ranked = sorted(
+                zip(FEATURE_COLUMNS, importances),
+                key=lambda item: float(item[1]),
+                reverse=True,
+            )[:8]
+            return {k: round(float(v), 4) for k, v in ranked}

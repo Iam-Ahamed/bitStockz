@@ -1,0 +1,278 @@
+import type {
+  AlertPreferences,
+  DashboardSummaryResponse,
+  HealthResponse,
+  HorizonType,
+  InstrumentItem,
+  MLOpsSummaryResponse,
+  MarketOverview,
+  MonitoringAlertItem,
+  MonitoringStatusResponse,
+  OHLCVResponse,
+  OptunaOptimizeResponse,
+  PaperTradeItem,
+  PerformanceSummaryResponse,
+  PortfolioSummaryResponse,
+  PositionSizeAuditResponse,
+  ProviderCapability,
+  RefreshJobStatus,
+  RefreshResponse,
+  SavedScreenerItem,
+  ScreenerCategoryInfo,
+  ScreenerFilterParams,
+  ScreenerResponse,
+  ScreenerScanRequest,
+  SignalOut,
+  StockAnalysisResponse,
+  TrackedSignalItem,
+  ValidationReportResponse,
+  WatchlistItem,
+} from "@/types/market";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_V1 = `${API_BASE}/api/v1`;
+const PUBLIC_API_KEY = process.env.NEXT_PUBLIC_API_KEY || "";
+
+function buildHeaders(extra?: HeadersInit): HeadersInit {
+  const base: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+  };
+  if (PUBLIC_API_KEY) {
+    base["X-API-Key"] = PUBLIC_API_KEY;
+  }
+  return extra ? { ...base, ...(extra as Record<string, string>) } : base;
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_V1}${path}`, {
+    cache: "no-store",
+    ...init,
+    headers: buildHeaders(init?.headers),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    let detail = text;
+    try {
+      const parsed = JSON.parse(text) as { detail?: unknown };
+      if (parsed?.detail) {
+        detail = typeof parsed.detail === "string" ? parsed.detail : JSON.stringify(parsed.detail);
+      }
+    } catch {
+      // Keep raw text fallback
+    }
+    throw new Error(`API ${res.status}: ${detail}`);
+  }
+  return (await res.json()) as T;
+}
+
+export const quantApi = {
+  getHealth: async (): Promise<HealthResponse> => {
+    const res = await fetch(`${API_V1}/health`, { cache: "no-store" });
+    const raw = await res.text();
+    try {
+      return JSON.parse(raw) as HealthResponse;
+    } catch {
+      throw new Error(`Health endpoint returned ${res.status}: ${raw.slice(0, 120)}`);
+    }
+  },
+  getInstruments: () => requestJson<InstrumentItem[]>("/market/instruments"),
+  getOverview: () => requestJson<MarketOverview>("/market/overview"),
+  getProviders: () => requestJson<ProviderCapability[]>("/market/providers"),
+  refreshMarketData: (symbols: string[], timeframes: string[], exchange = "NSE") =>
+    requestJson<RefreshResponse>("/market/refresh", {
+      method: "POST",
+      body: JSON.stringify({
+        symbols,
+        timeframes,
+        exchange,
+        recalculate_signals: true,
+      }),
+    }),
+  getOHLCV: (symbol: string, timeframe: string, exchange = "NSE") =>
+    requestJson<OHLCVResponse>(
+      `/market/ohlcv/${encodeURIComponent(symbol)}?timeframe=${timeframe}&exchange=${exchange}&limit=200`
+    ),
+  getAnalysis: (symbol: string, horizon: HorizonType, timeframe?: string, exchange = "NSE") => {
+    const tfParam = timeframe ? `&timeframe=${timeframe}` : "";
+    return requestJson<StockAnalysisResponse>(
+      `/analysis/${encodeURIComponent(symbol)}?horizon=${horizon}${tfParam}&exchange=${exchange}`
+    );
+  },
+  getScreenerCategories: () =>
+    requestJson<ScreenerCategoryInfo[]>("/screener/categories"),
+  getTrackedSignals: () =>
+    requestJson<TrackedSignalItem[]>("/screener/tracked-signals"),
+  getScreener: (horizon: HorizonType, limit = 12, filters?: Omit<ScreenerFilterParams, "horizon" | "limit">) => {
+    const params = new URLSearchParams({ horizon, limit: String(limit) });
+    if (filters) {
+      for (const [key, val] of Object.entries(filters)) {
+        if (val !== undefined && val !== null && val !== "") {
+          params.set(key, String(val));
+        }
+      }
+    }
+    return requestJson<ScreenerResponse>(`/screener?${params.toString()}`);
+  },
+  scanScreenerCustom: (payload: ScreenerScanRequest) =>
+    requestJson<ScreenerResponse>("/screener/scan", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getSignalHistory: (limit = 20, symbol?: string) => {
+    const symParam = symbol ? `&symbol=${encodeURIComponent(symbol)}` : "";
+    return requestJson<SignalOut[]>(`/signals/history?limit=${limit}${symParam}`);
+  },
+  getDashboardSummary: (universe = "NIFTY50") =>
+    requestJson<DashboardSummaryResponse>(`/dashboard/summary?universe=${encodeURIComponent(universe)}`),
+  getPortfolioSummary: () =>
+    requestJson<PortfolioSummaryResponse>("/portfolio/summary"),
+  createWatchlist: (name: string) =>
+    requestJson<WatchlistItem>("/portfolio/watchlists", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  deleteWatchlist: (watchlistId: string) =>
+    requestJson<WatchlistItem[]>(`/portfolio/watchlists/${encodeURIComponent(watchlistId)}`, {
+      method: "DELETE",
+    }),
+  addWatchlistStock: (watchlist_id: string, symbol: string, exchange = "NSE") =>
+    requestJson<WatchlistItem[]>("/portfolio/watchlists/stocks", {
+      method: "POST",
+      body: JSON.stringify({ watchlist_id, symbol, exchange }),
+    }),
+  removeWatchlistStock: (watchlist_id: string, symbol: string, exchange = "NSE") =>
+    requestJson<WatchlistItem[]>(
+      `/portfolio/watchlists/${encodeURIComponent(watchlist_id)}/stocks/${encodeURIComponent(symbol)}?exchange=${exchange}`,
+      { method: "DELETE" }
+    ),
+  listSavedScreeners: () =>
+    requestJson<SavedScreenerItem[]>("/portfolio/saved-screeners"),
+  saveScreener: (name: string, filters: Record<string, unknown>) =>
+    requestJson<SavedScreenerItem>("/portfolio/saved-screeners", {
+      method: "POST",
+      body: JSON.stringify({ name, filters }),
+    }),
+  deleteSavedScreener: (screenerId: string) =>
+    requestJson<SavedScreenerItem[]>(`/portfolio/saved-screeners/${encodeURIComponent(screenerId)}`, {
+      method: "DELETE",
+    }),
+  openPaperTrade: (payload: {
+    symbol: string;
+    exchange: string;
+    side: "BUY" | "SELL";
+    horizon: HorizonType;
+    strategy_name: string;
+    entry_price: number;
+    quantity: number;
+    stop_loss: number | null;
+    target_1: number | null;
+    notes?: string;
+  }) =>
+    requestJson<PaperTradeItem>("/portfolio/paper-trades", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  closePaperTrade: (tradeId: string, exitPrice?: number, exitReason = "MANUAL_CLOSE") =>
+    requestJson<PaperTradeItem>(`/portfolio/paper-trades/${encodeURIComponent(tradeId)}/close`, {
+      method: "POST",
+      body: JSON.stringify({ exit_price: exitPrice, exit_reason: exitReason }),
+    }),
+  evaluatePaperTrades: () =>
+    requestJson<PaperTradeItem[]>("/portfolio/paper-trades/evaluate", {
+      method: "POST",
+    }),
+  calculatePositionSize: (payload: {
+    capital_inr: number;
+    risk_pct: number;
+    entry_price: number;
+    stop_loss: number;
+    symbol: string;
+    exchange?: string;
+    mode?: "DELIVERY" | "INTRADAY";
+  }) =>
+    requestJson<PositionSizeAuditResponse>("/portfolio/position-size", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getStrategyCatalog: () =>
+    requestJson<{ total_strategies: number; horizons: Record<string, { strategy_name: string; holding_period: string }[]> }>(
+      "/analysis/strategies/catalog"
+    ),
+  getPerformanceSummary: (symbol: string, horizon: HorizonType, exchange = "NSE", timeframe = "1d") =>
+    requestJson<PerformanceSummaryResponse>(
+      `/performance/summary?symbol=${encodeURIComponent(symbol)}&horizon=${horizon}&exchange=${exchange}&timeframe=${encodeURIComponent(timeframe)}`
+    ),
+  validateStrategy: (payload: Record<string, unknown>) =>
+    requestJson<ValidationReportResponse>("/performance/validate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  optimizeStrategy: (payload: Record<string, unknown>) =>
+    requestJson<OptunaOptimizeResponse>("/performance/optimize", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  orchestrateRefresh: (symbols: string[], timeframes: string[], exchange = "NSE") =>
+    requestJson<RefreshJobStatus>("/market/refresh/orchestrate", {
+      method: "POST",
+      body: JSON.stringify({
+        symbols,
+        timeframes,
+        exchange,
+        recalculate_signals: true,
+      }),
+    }),
+  getRefreshJobStatus: (jobId: string) =>
+    requestJson<RefreshJobStatus>(`/market/refresh/jobs/${encodeURIComponent(jobId)}`),
+  getMonitoringStatus: () =>
+    requestJson<MonitoringStatusResponse>("/monitoring/status"),
+  getRegulatoryCompliance: () =>
+    requestJson<Record<string, unknown>>("/monitoring/compliance"),
+  updateMonitoringConfig: (payload: {
+    automation_enabled?: boolean;
+    intervals?: Record<string, boolean>;
+    trading_halt_active?: boolean;
+    halt_reason?: string;
+  }) =>
+    requestJson<MonitoringStatusResponse>("/monitoring/config", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  triggerMonitoringScanNow: (interval = "1d", universe = "NIFTY50", bypass_market_hours = false) =>
+    requestJson<Record<string, unknown>>("/monitoring/scan-now", {
+      method: "POST",
+      body: JSON.stringify({ interval, universe, bypass_market_hours }),
+    }),
+  listMonitoringAlerts: (limit = 50) =>
+    requestJson<MonitoringAlertItem[]>(`/monitoring/alerts?limit=${limit}`),
+  acknowledgeAlert: (alertId: string) =>
+    requestJson<{ acknowledged: boolean }>(`/monitoring/alerts/${encodeURIComponent(alertId)}/ack`, {
+      method: "POST",
+    }),
+  getAlertPreferences: () =>
+    requestJson<AlertPreferences>("/monitoring/alert-preferences"),
+  updateAlertPreferences: (patch: Partial<AlertPreferences>) =>
+    requestJson<AlertPreferences>("/monitoring/alert-preferences", {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    }),
+  sendTestAlert: () =>
+    requestJson<{ event: MonitoringAlertItem; delivery: Record<string, string> }>("/monitoring/alerts/test", {
+      method: "POST",
+    }),
+  getMLOpsMonitoring: (symbol: string, horizon: HorizonType) =>
+    requestJson<MLOpsSummaryResponse>(
+      `/monitoring/mlops?symbol=${encodeURIComponent(symbol)}&horizon=${horizon}`
+    ),
+  runControlledLearningCycle: (symbol: string, horizon: HorizonType, force_retrain = false) =>
+    requestJson<Record<string, unknown>>("/monitoring/mlops/run", {
+      method: "POST",
+      body: JSON.stringify({ symbol, horizon, force_retrain }),
+    }),
+  rollbackModelVersion: (symbol: string, targetVersion: string, horizon: HorizonType) =>
+    requestJson<Record<string, unknown>>(
+      `/ml/rollback/${encodeURIComponent(symbol)}?target_version=${encodeURIComponent(targetVersion)}&horizon=${horizon}`,
+      { method: "POST" }
+    ),
+};

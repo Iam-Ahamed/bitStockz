@@ -1,0 +1,51 @@
+"""Multi-engine quantitative stock analysis endpoint."""
+
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import validate_symbol_input
+from app.db.session import get_db
+from app.engines.strategies.registry import StrategyRegistry
+from app.schemas.signal import HorizonType, StockAnalysisResponse
+from app.services.signal_service import get_shared_signal_service
+
+router = APIRouter(prefix="/analysis", tags=["Quantitative Analysis"])
+_signal_service = get_shared_signal_service()
+_strategy_registry = StrategyRegistry()
+
+
+@router.get("/strategies/catalog")
+async def get_strategies_catalog() -> dict:
+    """List all registered Scalping, Intraday, Short-Term, Swing & Combination strategies."""
+    catalog = _strategy_registry.get_catalog()
+    return {
+        "total_strategies": sum(len(v) for v in catalog.values()),
+        "horizons": catalog,
+    }
+
+
+@router.get("/{symbol}", response_model=StockAnalysisResponse)
+async def analyze_symbol(
+    symbol: str,
+    horizon: HorizonType = Query(HorizonType.SHORT_TERM),
+    timeframe: Optional[str] = Query(None, pattern="^(1m|3m|5m|15m|30m|1h|1d|1wk)$"),
+    exchange: str = Query("NSE", pattern="^(NSE|BSE)$"),
+    include_backtest: bool = Query(True),
+    db: AsyncSession = Depends(get_db),
+) -> StockAnalysisResponse:
+    """Run Technical, Price Action, SMC, ICT, MTF, ML (SHAP), Risk, and Backtest engines."""
+    clean_sym = validate_symbol_input(symbol)
+    try:
+        return await _signal_service.analyze_stock(
+            db=db,
+            symbol=clean_sym,
+            horizon=horizon,
+            timeframe=timeframe,
+            exchange=exchange,
+            include_backtest=include_backtest,
+            persist_signal=True,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

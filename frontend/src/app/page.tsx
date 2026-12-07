@@ -1,0 +1,742 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { MainDashboardView } from "@/components/terminal/MainDashboardView";
+import { MarketIntelligenceStrip } from "@/components/terminal/MarketIntelligenceStrip";
+import { MonitoringOpsView } from "@/components/terminal/MonitoringOpsView";
+import { PerformanceDashboardView } from "@/components/terminal/PerformanceDashboardView";
+import { PortfolioWatchlistView } from "@/components/terminal/PortfolioWatchlistView";
+import { SignalsTable } from "@/components/terminal/SignalsTable";
+import { StockResearchView } from "@/components/terminal/StockResearchView";
+import { TopBar } from "@/components/terminal/TopBar";
+import { quantApi } from "@/lib/api";
+import { connectMarketStream } from "@/lib/ws";
+import type {
+  AlertPreferences,
+  CandleBar,
+  DashboardSummaryResponse,
+  DataQualityOut,
+  FreshnessStatus,
+  HealthResponse,
+  HorizonType,
+  InstrumentItem,
+  MLOpsSummaryResponse,
+  MarketOverview,
+  MonitoringAlertItem,
+  MonitoringStatusResponse,
+  PerformanceSummaryResponse,
+  PortfolioSummaryResponse,
+  ProviderCapability,
+  SavedScreenerItem,
+  ScreenerCategoryInfo,
+  ScreenerFilterParams,
+  ScreenerResponse,
+  SignalOut,
+  StockAnalysisResponse,
+  TerminalTab,
+} from "@/types/market";
+
+const DEFAULT_TF_BY_HORIZON: Record<HorizonType, string> = {
+  scalping: "5m",
+  intraday: "15m",
+  short_term: "1d",
+  swing: "1d",
+};
+
+export default function QuantTerminalPage() {
+  const [activeTab, setActiveTab] = useState<TerminalTab>("dashboard");
+  const [symbol, setSymbol] = useState("RELIANCE");
+  const [exchange, setExchange] = useState("NSE");
+  const [horizon, setHorizon] = useState<HorizonType>("short_term");
+  const [timeframe, setTimeframe] = useState("1d");
+
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [overview, setOverview] = useState<MarketOverview | null>(null);
+  const [instruments, setInstruments] = useState<InstrumentItem[]>([]);
+  const [providers, setProviders] = useState<ProviderCapability[]>([]);
+  const [candles, setCandles] = useState<CandleBar[]>([]);
+  const [quality, setQuality] = useState<DataQualityOut | null>(null);
+  const [freshnessStatus, setFreshnessStatus] = useState<FreshnessStatus>("DELAYED");
+  const [dataSource, setDataSource] = useState("initializing");
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [analysis, setAnalysis] = useState<StockAnalysisResponse | null>(null);
+  const [stockHistorySignals, setStockHistorySignals] = useState<SignalOut[]>([]);
+
+  const [dashboardData, setDashboardData] = useState<DashboardSummaryResponse | null>(null);
+  const [screenerData, setScreenerData] = useState<ScreenerResponse | null>(null);
+  const [screenerCategories, setScreenerCategories] = useState<ScreenerCategoryInfo[]>([]);
+  const [savedScreeners, setSavedScreeners] = useState<SavedScreenerItem[]>([]);
+  const [screenerFilters, setScreenerFilters] = useState<ScreenerFilterParams>({
+    universe: "ALL",
+    category: "",
+    action: "",
+    sector: "",
+    market_cap: "",
+    regime: "",
+  });
+  const [customSymbolsText, setCustomSymbolsText] = useState(
+    "RELIANCE, TCS, INFY, HDFCBANK, CDSL"
+  );
+
+  const [portfolioData, setPortfolioData] = useState<PortfolioSummaryResponse | null>(null);
+  const [performanceData, setPerformanceData] = useState<PerformanceSummaryResponse | null>(null);
+  const [monitoringStatus, setMonitoringStatus] = useState<MonitoringStatusResponse | null>(null);
+  const [monitoringAlerts, setMonitoringAlerts] = useState<MonitoringAlertItem[]>([]);
+  const [alertPreferences, setAlertPreferences] = useState<AlertPreferences | null>(null);
+  const [mlopsSummary, setMlopsSummary] = useState<MLOpsSummaryResponse | null>(null);
+
+  const [loadingSymbol, setLoadingSymbol] = useState(true);
+  const [loadingScreener, setLoadingScreener] = useState(true);
+  const [loadingDashboard, setLoadingDashboard] = useState(true);
+  const [loadingPortfolio, setLoadingPortfolio] = useState(false);
+  const [loadingPerformance, setLoadingPerformance] = useState(false);
+  const [loadingMonitoring, setLoadingMonitoring] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshStepLabel, setRefreshStepLabel] = useState<string | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [livePulsePrice, setLivePulsePrice] = useState<number | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const flashToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 4000);
+  }, []);
+
+  const loadBootstrap = useCallback(async () => {
+    const [h, inst, ov, prov, cats, saved] = await Promise.allSettled([
+      quantApi.getHealth(),
+      quantApi.getInstruments(),
+      quantApi.getOverview(),
+      quantApi.getProviders(),
+      quantApi.getScreenerCategories(),
+      quantApi.listSavedScreeners(),
+    ]);
+    if (h.status === "fulfilled") setHealth(h.value);
+    if (inst.status === "fulfilled") setInstruments(inst.value);
+    if (ov.status === "fulfilled") {
+      setOverview(ov.value);
+      setFreshnessStatus((prev) => (prev === "DELAYED" || prev === "UNAVAILABLE" ? ov.value.freshness_status : prev));
+      setDataSource((prev) => (prev === "initializing" ? ov.value.data_source : prev));
+      setLastUpdated(ov.value.last_successful_update);
+    }
+    if (prov.status === "fulfilled") setProviders(prov.value);
+    if (cats.status === "fulfilled") setScreenerCategories(cats.value);
+    if (saved.status === "fulfilled") setSavedScreeners(saved.value);
+  }, []);
+
+  const loadDashboard = useCallback(async () => {
+    setLoadingDashboard(true);
+    try {
+      const res = await quantApi.getDashboardSummary("NIFTY50");
+      setDashboardData(res);
+      setOverview(res.overview);
+      setProviders(res.providers);
+      if (res.overview.last_successful_update) {
+        setLastUpdated(res.overview.last_successful_update);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load dashboard summary");
+    } finally {
+      setLoadingDashboard(false);
+    }
+  }, []);
+
+  const loadSymbolWorkspace = useCallback(
+    async (sym: string, exch: string, hor: HorizonType, tf: string) => {
+      setLoadingSymbol(true);
+      setErrorMsg(null);
+      setLivePulsePrice(null);
+      try {
+        const [ohlcvRes, analysisRes, histRes] = await Promise.all([
+          quantApi.getOHLCV(sym, tf, exch),
+          quantApi.getAnalysis(sym, hor, tf, exch),
+          quantApi.getSignalHistory(15, sym).catch(() => []),
+        ]);
+        setCandles(ohlcvRes.candles);
+        setQuality(ohlcvRes.quality ?? null);
+        setFreshnessStatus(ohlcvRes.freshness_status);
+        setDataSource(ohlcvRes.data_source);
+        if (ohlcvRes.last_successful_update) {
+          setLastUpdated(ohlcvRes.last_successful_update);
+        }
+        setAnalysis(analysisRes);
+        setStockHistorySignals(histRes);
+      } catch (err) {
+        setFreshnessStatus("UNAVAILABLE");
+        setErrorMsg(err instanceof Error ? err.message : "Failed to load market analysis");
+      } finally {
+        setLoadingSymbol(false);
+      }
+    },
+    []
+  );
+
+  const loadScreener = useCallback(
+    async (hor: HorizonType, filters: ScreenerFilterParams, customText: string) => {
+      setLoadingScreener(true);
+      try {
+        if (filters.universe === "CUSTOM") {
+          const customSymbols = customText
+            .split(",")
+            .map((s) => s.trim().toUpperCase())
+            .filter(Boolean);
+          const res = await quantApi.scanScreenerCustom({
+            ...filters,
+            horizon: hor,
+            universe: "CUSTOM",
+            custom_symbols: customSymbols.length > 0 ? customSymbols : ["RELIANCE"],
+            limit: 25,
+          });
+          setScreenerData(res);
+        } else {
+          const res = await quantApi.getScreener(hor, 25, filters);
+          setScreenerData(res);
+        }
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to run AI stock screener");
+      } finally {
+        setLoadingScreener(false);
+      }
+    },
+    []
+  );
+
+  const loadPortfolio = useCallback(async () => {
+    setLoadingPortfolio(true);
+    try {
+      const res = await quantApi.getPortfolioSummary();
+      setPortfolioData(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load portfolio state");
+    } finally {
+      setLoadingPortfolio(false);
+    }
+  }, []);
+
+  const loadPerformance = useCallback(async (sym: string, hor: HorizonType, exch = "NSE", tf = "1d") => {
+    setLoadingPerformance(true);
+    try {
+      const res = await quantApi.getPerformanceSummary(sym, hor, exch, tf);
+      setPerformanceData(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load backtest & performance summary");
+    } finally {
+      setLoadingPerformance(false);
+    }
+  }, []);
+
+  const loadMonitoring = useCallback(async (sym: string, hor: HorizonType) => {
+    setLoadingMonitoring(true);
+    try {
+      const [st, al, pr, ml] = await Promise.allSettled([
+        quantApi.getMonitoringStatus(),
+        quantApi.listMonitoringAlerts(60),
+        quantApi.getAlertPreferences(),
+        quantApi.getMLOpsMonitoring(sym, hor),
+      ]);
+      if (st.status === "fulfilled") setMonitoringStatus(st.value);
+      if (al.status === "fulfilled") setMonitoringAlerts(al.value);
+      if (pr.status === "fulfilled") setAlertPreferences(pr.value);
+      if (ml.status === "fulfilled") setMlopsSummary(ml.value);
+    } finally {
+      setLoadingMonitoring(false);
+    }
+  }, []);
+
+  const handleIncrementalRefresh = useCallback(async () => {
+    setRefreshing(true);
+    setRefreshStepLabel("Refreshing 12 Steps...");
+    setErrorMsg(null);
+    try {
+      const job = await quantApi.orchestrateRefresh(
+        [symbol, "NIFTY50", "BANKNIFTY"],
+        [timeframe],
+        exchange
+      );
+      if (job.exact_update_timestamp) {
+        setLastUpdated(job.exact_update_timestamp);
+      }
+      if (job.response) {
+        setFreshnessStatus(job.response.freshness_status);
+        setDataSource(job.response.data_source);
+      }
+      await Promise.all([
+        loadBootstrap(),
+        loadDashboard(),
+        loadSymbolWorkspace(symbol, exchange, horizon, timeframe),
+        loadScreener(horizon, screenerFilters, customSymbolsText),
+        loadMonitoring(symbol, horizon),
+      ]);
+      flashToast(
+        `Refresh ${job.status} (${job.job_id}) at ${job.exact_update_timestamp ? new Date(job.exact_update_timestamp).toLocaleTimeString() : "now"}`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Incremental refresh failed");
+    } finally {
+      setRefreshing(false);
+      setRefreshStepLabel(null);
+    }
+  }, [
+    symbol,
+    timeframe,
+    exchange,
+    horizon,
+    screenerFilters,
+    customSymbolsText,
+    loadBootstrap,
+    loadDashboard,
+    loadSymbolWorkspace,
+    loadScreener,
+    loadMonitoring,
+    flashToast,
+  ]);
+
+  useEffect(() => {
+    loadBootstrap();
+    loadDashboard();
+    loadMonitoring(symbol, horizon);
+  }, [loadBootstrap, loadDashboard, loadMonitoring, symbol, horizon]);
+
+  useEffect(() => {
+    loadSymbolWorkspace(symbol, exchange, horizon, timeframe);
+  }, [symbol, exchange, horizon, timeframe, loadSymbolWorkspace]);
+
+  useEffect(() => {
+    if (screenerFilters.universe !== "CUSTOM") {
+      loadScreener(horizon, screenerFilters, customSymbolsText);
+    }
+  }, [horizon, screenerFilters, customSymbolsText, loadScreener]);
+
+  useEffect(() => {
+    if (activeTab === "portfolio") loadPortfolio();
+    if (activeTab === "performance") loadPerformance(symbol, horizon, exchange, timeframe);
+    if (activeTab === "monitoring") loadMonitoring(symbol, horizon);
+  }, [activeTab, symbol, horizon, exchange, timeframe, loadPortfolio, loadPerformance, loadMonitoring]);
+
+  useEffect(() => {
+    const disconnect = connectMarketStream(
+      symbol,
+      timeframe,
+      (msg) => {
+        if (msg.event === "QUOTE_PULSE" && msg.symbol === symbol && msg.last_price) {
+          setLivePulsePrice(msg.last_price);
+          if (msg.freshness_status) setFreshnessStatus(msg.freshness_status as FreshnessStatus);
+          if (msg.data_source) setDataSource(msg.data_source);
+        } else if (msg.event === "TRADING_SIGNAL_ALERT" && msg.symbol) {
+          flashToast(`Signal Alert: ${msg.action} ${msg.symbol} @ ₹${msg.last_price ?? "--"}`);
+          loadDashboard();
+        } else if (msg.event === "MONITORING_ALERT" && msg.alert) {
+          flashToast(`${msg.alert.title}: ${msg.alert.message}`);
+          loadMonitoring(symbol, horizon);
+          if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+            new Notification(msg.alert.title, { body: msg.alert.message });
+          }
+        } else if (msg.event === "REFRESH_COMPLETED" || msg.event === "SCAN_COMPLETED") {
+          const ts = msg.exact_update_timestamp || msg.timestamp_utc;
+          if (ts) setLastUpdated(ts);
+          loadDashboard();
+          loadMonitoring(symbol, horizon);
+        }
+      },
+      setWsConnected,
+      exchange
+    );
+    return disconnect;
+  }, [symbol, exchange, timeframe, horizon, flashToast, loadDashboard, loadMonitoring]);
+
+  const handleHorizonChange = (nextHorizon: HorizonType) => {
+    setHorizon(nextHorizon);
+    setTimeframe(DEFAULT_TF_BY_HORIZON[nextHorizon]);
+  };
+
+  const handleSelectSymbolAndResearch = (sym: string, exch: string) => {
+    setSymbol(sym);
+    setExchange(exch);
+    setActiveTab("research");
+  };
+
+  const handleScreenerFilterChange = useCallback((patch: Partial<ScreenerFilterParams>) => {
+    setScreenerFilters((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleResetScreenerFilters = useCallback(() => {
+    setScreenerFilters({
+      universe: "ALL",
+      category: "",
+      action: "",
+      sector: "",
+      market_cap: "",
+      regime: "",
+    });
+  }, []);
+
+  const handleRunCustomScan = useCallback(() => {
+    loadScreener(horizon, { ...screenerFilters, universe: "CUSTOM" }, customSymbolsText);
+  }, [horizon, screenerFilters, customSymbolsText, loadScreener]);
+
+  const handleSaveToWatchlist = useCallback(
+    async (sym: string, exch: string) => {
+      try {
+        await quantApi.addWatchlistStock("default", sym, exch);
+        flashToast(`Saved ${sym} (${exch}) to Watchlist.`);
+        if (activeTab === "portfolio") loadPortfolio();
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to save to watchlist");
+      }
+    },
+    [activeTab, flashToast, loadPortfolio]
+  );
+
+  const handleExecutePaperTrade = useCallback(
+    async (qty: number) => {
+      if (!analysis?.signal) return;
+      const sig = analysis.signal;
+      try {
+        const res = await quantApi.openPaperTrade({
+          symbol: sig.symbol,
+          exchange: sig.exchange,
+          side: sig.action === "SELL" ? "SELL" : "BUY",
+          horizon: sig.horizon,
+          strategy_name: sig.strategy_name || "MULTI_ENGINE",
+          entry_price: sig.risk_plan.entry_price,
+          quantity: qty,
+          stop_loss: sig.risk_plan.stop_loss,
+          target_1: sig.risk_plan.target_1,
+          notes: sig.invalidation_condition || "",
+        });
+        flashToast(`Opened paper trade ${res.trade_id}: ${res.side} ${res.quantity} ${res.symbol}`);
+        loadPortfolio();
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to record paper trade");
+      }
+    },
+    [analysis, flashToast, loadPortfolio]
+  );
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#0b0f17] text-slate-200">
+      <TopBar
+        overview={overview}
+        health={health}
+        activeTab={activeTab}
+        horizon={horizon}
+        timeframe={timeframe}
+        freshnessStatus={freshnessStatus}
+        dataSource={dataSource}
+        lastUpdated={lastUpdated}
+        wsConnected={wsConnected}
+        loading={loadingSymbol || loadingScreener || loadingDashboard || refreshing}
+        unackAlertsCount={monitoringStatus?.unacknowledged_alerts_count ?? 0}
+        refreshStepLabel={refreshStepLabel}
+        onTabChange={setActiveTab}
+        onHorizonChange={handleHorizonChange}
+        onTimeframeChange={setTimeframe}
+        onRefresh={handleIncrementalRefresh}
+      />
+
+      <MarketIntelligenceStrip
+        overview={overview}
+        lastUpdated={lastUpdated}
+        dataAgeSeconds={quality?.data_age_seconds ?? null}
+      />
+
+      {errorMsg && (
+        <div className="flex items-center justify-between border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="ml-4 rounded border border-red-500/40 px-1.5 py-0.5 text-[10px] hover:bg-red-500/20"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+      {toastMsg && (
+        <div className="border-b border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 font-mono text-xs text-emerald-300">
+          {toastMsg}
+        </div>
+      )}
+
+      <main className="mx-auto w-full max-w-[1920px] flex-1 p-3">
+        {activeTab === "dashboard" && (
+          <MainDashboardView
+            dashboard={dashboardData}
+            loading={loadingDashboard}
+            onSelectStock={handleSelectSymbolAndResearch}
+            onNavigateTab={setActiveTab}
+          />
+        )}
+
+        {activeTab === "screener" && (
+          <SignalsTable
+            screener={screenerData}
+            categories={screenerCategories}
+            savedScreeners={savedScreeners}
+            filters={screenerFilters}
+            customSymbolsText={customSymbolsText}
+            selectedSymbol={symbol}
+            loading={loadingScreener}
+            onSelect={handleSelectSymbolAndResearch}
+            onSaveStock={handleSaveToWatchlist}
+            onFilterChange={handleScreenerFilterChange}
+            onCustomSymbolsChange={setCustomSymbolsText}
+            onRunCustomScan={handleRunCustomScan}
+            onResetFilters={handleResetScreenerFilters}
+            onSaveScreener={async (name) => {
+              try {
+                const payload = {
+                  ...screenerFilters,
+                  horizon,
+                  customSymbolsText,
+                };
+                const saved = await quantApi.saveScreener(name, payload as Record<string, unknown>);
+                setSavedScreeners((prev) => [...prev, saved]);
+                flashToast(`Saved screener "${name}"`);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to save screener");
+              }
+            }}
+            onApplySavedScreener={(saved) => {
+              const raw = (saved.filters || {}) as Record<string, unknown>;
+              const { horizon: savedHor, customSymbolsText: savedCustom, ...restFilters } = raw;
+              const nextFilters = restFilters as ScreenerFilterParams;
+              if (typeof savedHor === "string" && ["scalping", "intraday", "short_term", "swing"].includes(savedHor)) {
+                setHorizon(savedHor as HorizonType);
+              }
+              if (typeof savedCustom === "string") {
+                setCustomSymbolsText(savedCustom);
+              }
+              setScreenerFilters(nextFilters);
+              if (nextFilters.universe === "CUSTOM") {
+                loadScreener(
+                  (savedHor as HorizonType) || horizon,
+                  nextFilters,
+                  typeof savedCustom === "string" ? savedCustom : customSymbolsText
+                );
+              }
+              flashToast(`Applied screener "${saved.name}"`);
+            }}
+            onDeleteSavedScreener={async (id) => {
+              try {
+                const updated = await quantApi.deleteSavedScreener(id);
+                setSavedScreeners(updated);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to delete screener");
+              }
+            }}
+          />
+        )}
+
+        {activeTab === "research" && (
+          <StockResearchView
+            symbol={symbol}
+            exchange={exchange}
+            timeframe={timeframe}
+            instruments={instruments}
+            candles={candles}
+            quality={quality}
+            freshnessStatus={freshnessStatus}
+            dataSource={dataSource}
+            analysis={analysis}
+            historicalSignals={stockHistorySignals}
+            sectors={overview?.sector_performance ?? []}
+            providers={providers}
+            datasets={overview?.india_datasets ?? []}
+            loadingSymbol={loadingSymbol}
+            livePulsePrice={livePulsePrice}
+            onSelectSymbol={(s, e) => {
+              setSymbol(s);
+              setExchange(e);
+            }}
+            onSaveToWatchlist={handleSaveToWatchlist}
+            onExecutePaperTrade={handleExecutePaperTrade}
+          />
+        )}
+
+        {activeTab === "portfolio" && (
+          <PortfolioWatchlistView
+            portfolio={portfolioData}
+            loading={loadingPortfolio}
+            onSelectStock={handleSelectSymbolAndResearch}
+            onCreateWatchlist={async (name) => {
+              try {
+                await quantApi.createWatchlist(name);
+                await loadPortfolio();
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to create watchlist");
+              }
+            }}
+            onDeleteWatchlist={async (wlId) => {
+              try {
+                await quantApi.deleteWatchlist(wlId);
+                await loadPortfolio();
+                flashToast("Watchlist deleted.");
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to delete watchlist");
+              }
+            }}
+            onAddStock={async (wlId, sym, exch) => {
+              try {
+                await quantApi.addWatchlistStock(wlId, sym, exch);
+                await loadPortfolio();
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to add stock to watchlist");
+              }
+            }}
+            onRemoveStock={async (wlId, sym, exch) => {
+              try {
+                await quantApi.removeWatchlistStock(wlId, sym, exch);
+                await loadPortfolio();
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to remove stock");
+              }
+            }}
+            onClosePaperTrade={async (tradeId) => {
+              try {
+                await quantApi.closePaperTrade(tradeId);
+                await loadPortfolio();
+                flashToast(`Closed paper trade ${tradeId} at latest LTP.`);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to close paper trade");
+              }
+            }}
+            onEvaluateOpenTrades={async () => {
+              try {
+                const closed = await quantApi.evaluatePaperTrades();
+                await loadPortfolio();
+                flashToast(
+                  closed.length > 0
+                    ? `Evaluated bars: closed ${closed.length} triggered trade(s).`
+                    : "Evaluated bars: no stop-loss or target triggers hit."
+                );
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to evaluate open paper trades");
+              }
+            }}
+            onOpenManualTrade={async (payload) => {
+              try {
+                await quantApi.openPaperTrade({
+                  ...payload,
+                  horizon,
+                  strategy_name: "MANUAL_PAPER_ENTRY",
+                });
+                await loadPortfolio();
+                flashToast(`Recorded ${payload.side} ${payload.quantity} ${payload.symbol}`);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to submit paper trade");
+              }
+            }}
+          />
+        )}
+
+        {activeTab === "performance" && (
+          <PerformanceDashboardView
+            performance={performanceData}
+            symbol={symbol}
+            exchange={exchange}
+            horizon={horizon}
+            loading={loadingPerformance}
+            onReload={(s, h) => loadPerformance(s, h, exchange, timeframe)}
+          />
+        )}
+
+        {activeTab === "monitoring" && (
+          <MonitoringOpsView
+            status={monitoringStatus}
+            alerts={monitoringAlerts}
+            preferences={alertPreferences}
+            mlops={mlopsSummary}
+            symbol={symbol}
+            horizon={horizon}
+            loading={loadingMonitoring}
+            onReloadAll={() => loadMonitoring(symbol, horizon)}
+            onToggleAutomation={async (enabled) => {
+              try {
+                const st = await quantApi.updateMonitoringConfig({ automation_enabled: enabled });
+                setMonitoringStatus(st);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to toggle automation");
+              }
+            }}
+            onToggleInterval={async (interval, enabled) => {
+              try {
+                const st = await quantApi.updateMonitoringConfig({ intervals: { [interval]: enabled } });
+                setMonitoringStatus(st);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to toggle scan interval");
+              }
+            }}
+            onToggleHalt={async (active) => {
+              try {
+                const st = await quantApi.updateMonitoringConfig({
+                  trading_halt_active: active,
+                  halt_reason: active ? "Manual Exchange Circuit Halt Check" : undefined,
+                });
+                setMonitoringStatus(st);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to update halt status");
+              }
+            }}
+            onRunScanNow={async (interval, bypassHours) => {
+              try {
+                const res = await quantApi.triggerMonitoringScanNow(interval, "NIFTY50", bypassHours);
+                await loadMonitoring(symbol, horizon);
+                flashToast(`Scan ${interval}: ${String(res.status || "DONE")}`);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Immediate scan failed");
+              }
+            }}
+            onAcknowledgeAlert={async (id) => {
+              try {
+                await quantApi.acknowledgeAlert(id);
+                await loadMonitoring(symbol, horizon);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to acknowledge alert");
+              }
+            }}
+            onSavePreferences={async (patch) => {
+              try {
+                const updated = await quantApi.updateAlertPreferences(patch);
+                setAlertPreferences(updated);
+                flashToast("Saved multi-channel alert preferences.");
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : "Failed to save alert preferences";
+                setErrorMsg(msg);
+                throw err;
+              }
+            }}
+            onSendTestAlert={async () => {
+              try {
+                const res = await quantApi.sendTestAlert();
+                await loadMonitoring(symbol, horizon);
+                flashToast(`Test alert sent (In-App=${res.delivery.in_app}, Telegram=${res.delivery.telegram}, Email=${res.delivery.email})`);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Failed to send test alert");
+              }
+            }}
+            onRunLearningCycle={async (forceRetrain) => {
+              try {
+                const res = await quantApi.runControlledLearningCycle(symbol, horizon, forceRetrain);
+                await loadMonitoring(symbol, horizon);
+                flashToast(String(res.decision_reason || "Controlled learning cycle finished."));
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Controlled learning cycle failed");
+              }
+            }}
+            onRollbackVersion={async (ver) => {
+              try {
+                await quantApi.rollbackModelVersion(symbol, ver, horizon);
+                await loadMonitoring(symbol, horizon);
+                flashToast(`Rolled back ${symbol} (${horizon}) to ${ver}`);
+              } catch (err) {
+                setErrorMsg(err instanceof Error ? err.message : "Model rollback failed");
+              }
+            }}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

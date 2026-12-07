@@ -1,0 +1,648 @@
+"use client";
+
+import { useState } from "react";
+import type {
+  AlertPreferences,
+  HorizonType,
+  MLOpsSummaryResponse,
+  MonitoringAlertItem,
+  MonitoringStatusResponse,
+} from "@/types/market";
+
+interface MonitoringOpsViewProps {
+  status: MonitoringStatusResponse | null;
+  alerts: MonitoringAlertItem[];
+  preferences: AlertPreferences | null;
+  mlops: MLOpsSummaryResponse | null;
+  symbol: string;
+  horizon: HorizonType;
+  loading: boolean;
+  onReloadAll: () => Promise<void> | void;
+  onToggleAutomation: (enabled: boolean) => Promise<void> | void;
+  onToggleInterval: (interval: string, enabled: boolean) => Promise<void> | void;
+  onToggleHalt: (active: boolean) => Promise<void> | void;
+  onRunScanNow: (interval: string, bypassHours: boolean) => Promise<void> | void;
+  onAcknowledgeAlert: (alertId: string) => Promise<void> | void;
+  onSavePreferences: (patch: Partial<AlertPreferences>) => Promise<void> | void;
+  onSendTestAlert: () => Promise<void> | void;
+  onRunLearningCycle: (forceRetrain: boolean) => Promise<void> | void;
+  onRollbackVersion: (version: string) => Promise<void> | void;
+}
+
+function fmtTs(ts: string | null | undefined): string {
+  if (!ts) return "Never";
+  try {
+    return new Date(ts).toLocaleString();
+  } catch {
+    return ts;
+  }
+}
+
+export function MonitoringOpsView({
+  status,
+  alerts,
+  preferences,
+  mlops,
+  symbol,
+  horizon,
+  loading,
+  onReloadAll,
+  onToggleAutomation,
+  onToggleInterval,
+  onToggleHalt,
+  onRunScanNow,
+  onAcknowledgeAlert,
+  onSavePreferences,
+  onSendTestAlert,
+  onRunLearningCycle,
+  onRollbackVersion,
+}: MonitoringOpsViewProps) {
+  const [bypassHours, setBypassHours] = useState(false);
+  const [forceRetrain, setForceRetrain] = useState(false);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [pushPerm, setPushPerm] = useState<string>(
+    typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported"
+  );
+
+  const [prefDraft, setPrefDraft] = useState<Partial<AlertPreferences>>({});
+  const effectivePrefs: Partial<AlertPreferences> = { ...preferences, ...prefDraft };
+
+  const requestWebPush = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    const perm = await Notification.requestPermission();
+    setPushPerm(perm);
+  };
+
+  if (loading && !status) {
+    return (
+      <div className="rounded-lg border border-slate-800 bg-[#0f1623] p-8 text-center text-xs text-slate-400">
+        Loading continuous scanner, calendar state, alerts &amp; MLOps monitoring telemetry...
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* H + I. Safety Policy Banner & Status Indicators */}
+      {status && (
+        <div className="space-y-3 rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                Real-Time Monitoring, Refresh Telemetry &amp; Safety Controls
+              </h2>
+              <p className="text-[11px] text-amber-300">{status.safety_policy}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                  status.auto_trading_enabled
+                    ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                    : "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                }`}
+              >
+                {status.auto_trading_enabled
+                  ? "AUTO-TRADING: ENABLED"
+                  : "AUTO-TRADING: DISABLED (SAFE MODE)"}
+              </span>
+              <button
+                type="button"
+                onClick={onReloadAll}
+                className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200 hover:border-sky-500/50"
+              >
+                Sync Telemetry
+              </button>
+            </div>
+          </div>
+
+          {/* 9 Required Status Indicators */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2.5">
+              <div className="text-[9px] uppercase text-slate-500">Market Calendar Status</div>
+              <div
+                className={`mt-0.5 font-mono text-xs font-bold ${
+                  status.calendar.is_market_open ? "text-emerald-400" : "text-amber-300"
+                }`}
+              >
+                {status.calendar.session_status}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                {status.calendar.special_session_name ||
+                  status.calendar.holiday_name ||
+                  (status.calendar.intraday_scanning_allowed ? "Intraday scans active" : "Intraday paused (closed)")}
+              </div>
+            </div>
+
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2.5">
+              <div className="text-[9px] uppercase text-slate-500">Last Data Refresh</div>
+              <div className="mt-0.5 font-mono text-[11px] text-slate-100">
+                {fmtTs(status.last_data_refresh)}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                Delay: {status.data_delay_status} ({status.data_source})
+              </div>
+            </div>
+
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2.5">
+              <div className="text-[9px] uppercase text-slate-500">Last Successful Scan</div>
+              <div className="mt-0.5 font-mono text-[11px] text-slate-100">
+                {fmtTs(status.last_successful_scan)}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                Active Signals: {status.active_signals_count} · Failed Jobs: {status.failed_jobs_count}
+              </div>
+            </div>
+
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2.5">
+              <div className="text-[9px] uppercase text-slate-500">Last Model Prediction</div>
+              <div className="mt-0.5 font-mono text-[11px] text-slate-100">
+                {fmtTs(status.last_model_prediction)}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                Providers: {status.provider_connection_status}
+              </div>
+            </div>
+
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2.5">
+              <div className="text-[9px] uppercase text-slate-500">Last Successful Training</div>
+              <div className="mt-0.5 font-mono text-[11px] text-slate-100">
+                {fmtTs(status.last_successful_training)}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                Feeds: {status.active_providers.join(", ")}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* A & G. Configurable Scanning Intervals + Calendar Controls */}
+      {status && (
+        <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+                Configurable Background Scanning Intervals (1m · 3m · 5m · 15m · 30m · Daily · Weekly)
+              </h3>
+              <p className="text-[10px] text-slate-500">
+                Continuous asyncio scheduler respects NSE/BSE holidays, pre-open, special sessions &amp; trading halts without backend restarts.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={status.automation_enabled}
+                  onChange={(e) => onToggleAutomation(e.target.checked)}
+                />
+                Background Scheduler Active
+              </label>
+              <button
+                type="button"
+                onClick={() => onToggleHalt(!status.calendar.trading_halt_active)}
+                className={`rounded border px-2 py-1 text-[10px] font-medium ${
+                  status.calendar.trading_halt_active
+                    ? "border-rose-500/40 bg-rose-500/20 text-rose-300"
+                    : "border-slate-700 bg-slate-900 text-slate-300"
+                }`}
+              >
+                {status.calendar.trading_halt_active ? "Clear Trading Halt" : "Simulate Trading Halt"}
+              </button>
+              <label className="flex items-center gap-1 text-[10px] text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={bypassHours}
+                  onChange={(e) => setBypassHours(e.target.checked)}
+                />
+                Manual Off-Hours Scan
+              </label>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+            {Object.entries(status.scan_intervals).map(([iv, cfg]) => (
+              <div key={iv} className="rounded border border-slate-800 bg-[#0b0f17] p-2.5 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-slate-100">{iv}</span>
+                  <input
+                    type="checkbox"
+                    checked={cfg.enabled}
+                    onChange={(e) => onToggleInterval(iv, e.target.checked)}
+                  />
+                </div>
+                <div className="mt-1 font-mono text-[10px] text-slate-400">{cfg.horizon}</div>
+                <div className="mt-1 truncate text-[10px] text-slate-500" title={cfg.last_status}>
+                  {cfg.last_status}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRunScanNow(iv, bypassHours)}
+                  className="mt-2 w-full rounded border border-sky-500/30 bg-sky-500/10 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/20"
+                >
+                  Scan Now
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* C & D. Multi-Channel Alert Feed & Alert Preferences */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Alert Feed */}
+        <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
+          <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                Live Signal &amp; Regime Monitoring Alerts ({alerts.length})
+              </h3>
+              <p className="text-[10px] text-slate-500">
+                12 tracked events: Setups, Breakouts, Sweeps, OB/FVG, VWAP, SL/Target hits, Invalidations, Regime &amp; Volatility
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onSendTestAlert}
+              className="rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[10px] text-sky-300"
+            >
+              Test Alerts
+            </button>
+          </div>
+          <div className="max-h-72 space-y-2 overflow-y-auto">
+            {alerts.length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-500">
+                No monitoring events recorded yet. Trigger a scan or click Test Alerts.
+              </div>
+            ) : (
+              alerts.map((al) => (
+                <div
+                  key={al.alert_id}
+                  className={`rounded border p-2.5 text-xs ${
+                    al.acknowledged
+                      ? "border-slate-800 bg-[#0b0f17]/60 opacity-65"
+                      : "border-slate-700 bg-[#0b0f17]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                          al.severity === "CRITICAL"
+                            ? "bg-rose-500/20 text-rose-300"
+                            : al.severity === "WARNING"
+                              ? "bg-amber-500/20 text-amber-300"
+                              : "bg-sky-500/20 text-sky-300"
+                        }`}
+                      >
+                        {al.event_type}
+                      </span>
+                      <span className="font-semibold text-slate-100">{al.title}</span>
+                    </div>
+                    {!al.acknowledged && (
+                      <button
+                        type="button"
+                        onClick={() => onAcknowledgeAlert(al.alert_id)}
+                        className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 hover:text-white"
+                      >
+                        Ack
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-400">{al.message}</p>
+                  <div className="mt-1 font-mono text-[9px] text-slate-500">{fmtTs(al.created_at)}</div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Alert Preferences */}
+        <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
+          <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+              Notification Channel Preferences
+            </h3>
+            <button
+              type="button"
+              onClick={requestWebPush}
+              className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300"
+            >
+              Browser Push: {pushPerm}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(effectivePrefs.in_app_enabled)}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, in_app_enabled: e.target.checked }))}
+              />
+              In-App Alerts
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(effectivePrefs.web_push_enabled)}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, web_push_enabled: e.target.checked }))}
+              />
+              Web Push Alerts
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(effectivePrefs.telegram_enabled)}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, telegram_enabled: e.target.checked }))}
+              />
+              Telegram Bot
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(effectivePrefs.email_enabled)}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, email_enabled: e.target.checked }))}
+              />
+              Email (SMTP)
+            </label>
+
+            <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+              Telegram Chat ID
+              <input
+                type="text"
+                value={effectivePrefs.telegram_chat_id || ""}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, telegram_chat_id: e.target.value }))}
+                className="rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 font-mono text-xs text-slate-200"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+              Telegram Bot Token
+              <input
+                type="password"
+                value={effectivePrefs.telegram_bot_token || ""}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, telegram_bot_token: e.target.value }))}
+                className="rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 font-mono text-xs text-slate-200"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+              Email Recipient
+              <input
+                type="email"
+                value={effectivePrefs.email_to || ""}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, email_to: e.target.value }))}
+                className="rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 font-mono text-xs text-slate-200"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+              SMTP Host
+              <input
+                type="text"
+                value={effectivePrefs.smtp_host || ""}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, smtp_host: e.target.value }))}
+                placeholder="smtp.gmail.com"
+                className="rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 font-mono text-xs text-slate-200"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+              SMTP Port
+              <input
+                type="number"
+                value={effectivePrefs.smtp_port ?? 587}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, smtp_port: Number(e.target.value) || 587 }))}
+                className="rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 font-mono text-xs text-slate-200"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+              SMTP Username
+              <input
+                type="text"
+                value={effectivePrefs.smtp_user || ""}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, smtp_user: e.target.value }))}
+                className="rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 font-mono text-xs text-slate-200"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+              SMTP App Password
+              <input
+                type="password"
+                value={effectivePrefs.smtp_password || ""}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, smtp_password: e.target.value }))}
+                className="rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 font-mono text-xs text-slate-200"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+              Min Alert Confidence (%)
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={effectivePrefs.min_confidence ?? 65}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, min_confidence: Number(e.target.value) || 65 }))}
+                className="rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 font-mono text-xs text-slate-200"
+              />
+            </label>
+            <label className="col-span-2 flex flex-col gap-0.5 text-[10px] text-slate-400">
+              Web Push Webhook URL (HTTPS)
+              <input
+                type="url"
+                value={effectivePrefs.web_push_webhook_url || ""}
+                onChange={(e) => setPrefDraft((p) => ({ ...p, web_push_webhook_url: e.target.value }))}
+                placeholder="https://hooks.example.com/alerts"
+                className="rounded border border-slate-700 bg-[#0b0f17] px-2 py-1 font-mono text-xs text-slate-200"
+              />
+            </label>
+          </div>
+          <button
+            type="button"
+            disabled={savingPrefs || Object.keys(prefDraft).length === 0}
+            onClick={async () => {
+              setSavingPrefs(true);
+              try {
+                await onSavePreferences(prefDraft);
+                setPrefDraft({});
+              } finally {
+                setSavingPrefs(false);
+              }
+            }}
+            className="mt-3 w-full rounded bg-sky-600 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-40"
+          >
+            {savingPrefs ? "Saving Preferences..." : "Save Alert Preferences"}
+          </button>
+        </div>
+      </div>
+
+      {/* E & F. Model Performance Monitoring & Controlled Continuous Learning */}
+      {mlops && (
+        <div className="space-y-3 rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+                Model Performance Monitoring &amp; Controlled Learning ({mlops.symbol} · {mlops.horizon})
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                {mlops.performance_metrics.note} Active version: {mlops.registry.active_version || "None yet"}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1 text-[11px] text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={forceRetrain}
+                  onChange={(e) => setForceRetrain(e.target.checked)}
+                />
+                Force Candidate Train
+              </label>
+              <button
+                type="button"
+                onClick={() => onRunLearningCycle(forceRetrain)}
+                className="rounded border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/25"
+              >
+                Run 10-Step Learning Cycle ({symbol} · {horizon})
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8 font-mono text-xs">
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
+              <div className="text-[9px] text-slate-500">ACCURACY</div>
+              <div className="text-slate-100">
+                {mlops.performance_metrics.prediction_accuracy !== null
+                  ? `${(mlops.performance_metrics.prediction_accuracy * 100).toFixed(1)}%`
+                  : "Pending"}
+              </div>
+            </div>
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
+              <div className="text-[9px] text-slate-500">CALIBRATION ECE</div>
+              <div className="text-slate-100">
+                {mlops.performance_metrics.calibration_error_ece !== null
+                  ? mlops.performance_metrics.calibration_error_ece.toFixed(3)
+                  : "Pending"}
+              </div>
+            </div>
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
+              <div className="text-[9px] text-slate-500">BRIER SCORE</div>
+              <div className="text-slate-100">
+                {mlops.performance_metrics.brier_score !== null
+                  ? mlops.performance_metrics.brier_score.toFixed(3)
+                  : "Pending"}
+              </div>
+            </div>
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
+              <div className="text-[9px] text-slate-500">PREC / RECALL</div>
+              <div className="text-slate-100">
+                {mlops.performance_metrics.precision !== null
+                  ? `${mlops.performance_metrics.precision.toFixed(2)} / ${mlops.performance_metrics.recall?.toFixed(2)}`
+                  : "Pending"}
+              </div>
+            </div>
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
+              <div className="text-[9px] text-slate-500">AGREEMENT</div>
+              <div className="text-sky-300">{(mlops.performance_metrics.model_agreement * 100).toFixed(0)}%</div>
+            </div>
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
+              <div className="text-[9px] text-slate-500">FEATURE DRIFT (PSI)</div>
+              <div className={mlops.feature_drift.status === "HEALTHY" ? "text-emerald-400" : "text-amber-300"}>
+                {mlops.feature_drift.max_psi.toFixed(3)} ({mlops.feature_drift.status})
+              </div>
+            </div>
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
+              <div className="text-[9px] text-slate-500">VERIFIED OUTCOMES</div>
+              <div className="text-emerald-400">{mlops.verified_outcomes_count}</div>
+            </div>
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
+              <div className="text-[9px] text-slate-500">IMMATURE / PENDING</div>
+              <div className="text-slate-400">{mlops.pending_outcomes_count}</div>
+            </div>
+          </div>
+
+          {/* Model Versions & Rollback + Recent Controlled Cycles */}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-3">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase text-slate-300">
+                Model Versions &amp; Rollback ({mlops.registry.versions.length})
+              </div>
+              {mlops.registry.versions.length === 0 ? (
+                <div className="py-3 text-xs text-slate-500">No persisted versions yet; run learning cycle.</div>
+              ) : (
+                <div className="space-y-1.5 font-mono text-[11px]">
+                  {mlops.registry.versions.map((v) => {
+                    const isActive = v.version === mlops.registry.active_version;
+                    return (
+                      <div key={v.version} className="flex items-center justify-between rounded bg-slate-900 px-2 py-1">
+                        <div>
+                          <span className="font-bold text-slate-100">{v.version}</span>{" "}
+                          <span className="text-slate-400">
+                            AUC={Number(v.metrics.validation_roc_auc ?? 0).toFixed(3)} · Brier=
+                            {Number(v.metrics.brier_score ?? 0.25).toFixed(3)}
+                          </span>
+                        </div>
+                        {isActive ? (
+                          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-300">
+                            ACTIVE
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onRollbackVersion(v.version)}
+                            className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-sky-300 hover:border-sky-500"
+                          >
+                            Rollback
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-3">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase text-slate-300">
+                Controlled Continuous Learning Audit
+              </div>
+              {mlops.recent_cycles.length === 0 ? (
+                <div className="py-3 text-xs text-slate-500">No learning cycles executed yet.</div>
+              ) : (
+                <div className="max-h-40 space-y-2 overflow-y-auto text-[11px]">
+                  {mlops.recent_cycles.map((c, idx) => (
+                    <div key={idx} className="rounded bg-slate-900 p-2">
+                      <div className="flex items-center justify-between font-mono text-[10px]">
+                        <span className="text-slate-200">
+                          {c.symbol} · {c.candidate_version || "NoRetrain"}
+                        </span>
+                        <span className={c.deployed ? "text-emerald-400" : "text-amber-300"}>
+                          {c.deployed ? "DEPLOYED" : "RETAINED_PROD"}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-slate-400">{c.decision_reason}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Complete Worker & Refresh Execution Logs */}
+      {status && (
+        <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
+          <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Background Automation &amp; Job Logs ({status.logs.length})
+          </div>
+          <div className="max-h-48 overflow-y-auto font-mono text-[11px]">
+            {status.logs.length === 0 ? (
+              <div className="py-4 text-center font-sans text-xs text-slate-500">No background events logged yet.</div>
+            ) : (
+              status.logs.map((lg) => (
+                <div key={lg.log_id} className="flex gap-3 border-b border-slate-800/50 py-1">
+                  <span className="shrink-0 text-slate-500">{fmtTs(lg.timestamp)}</span>
+                  <span className={lg.level === "ERROR" ? "text-rose-400" : "text-sky-400"}>[{lg.job}]</span>
+                  <span className="text-slate-300">{lg.message}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

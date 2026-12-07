@@ -1,0 +1,120 @@
+"""Market instruments, OHLCV, provider capabilities, India intelligence & refresh endpoints."""
+
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.security import require_auth, validate_symbol_input, validate_timeframe_input
+from app.db.session import get_db
+from app.schemas.market_data import (
+    InstrumentOut,
+    MarketOverviewResponse,
+    OHLCVResponse,
+    ProviderCapabilityOut,
+    RefreshRequest,
+    RefreshResponse,
+)
+from app.services.market_service import get_shared_market_service
+from app.services.refresh_service import get_shared_refresh_service
+
+router = APIRouter(prefix="/market", tags=["Market Data"])
+_market_service = get_shared_market_service()
+_refresh_service = get_shared_refresh_service()
+
+
+@router.get("/instruments", response_model=List[InstrumentOut])
+async def list_instruments(
+    exchange: Optional[str] = Query(None, pattern="^(NSE|BSE)$"),
+    index: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+) -> List[InstrumentOut]:
+    """List NSE/BSE tracked equities and indices with optional exchange/index filter."""
+    return await _market_service.list_instruments_with_quotes(
+        db=db, exchange=exchange, index_filter=index
+    )
+
+
+@router.get("/overview", response_model=MarketOverviewResponse)
+async def get_market_overview(db: AsyncSession = Depends(get_db)) -> MarketOverviewResponse:
+    """Return Indian market session status, NIFTY/SENSEX/IndiaVIX pulse, sectors & dataset provenance."""
+    return await _market_service.get_market_overview(db=db)
+
+
+@router.get("/providers", response_model=List[ProviderCapabilityOut])
+async def list_providers() -> List[ProviderCapabilityOut]:
+    """Inspect configured Indian broker & exchange data providers and verified API limits."""
+    caps = _market_service.data_engine.list_provider_capabilities()
+    return [ProviderCapabilityOut(**c) for c in caps]
+
+
+@router.post("/refresh", response_model=RefreshResponse)
+async def refresh_market_data(
+    payload: Optional[RefreshRequest] = None,
+    db: AsyncSession = Depends(get_db),
+    _: str = Depends(require_auth),
+) -> RefreshResponse:
+    """Trigger incremental data refresh: fetch delta bars, update DB, invalidate cache & recalculate signals."""
+    req = payload or RefreshRequest()
+    clean_syms = [validate_symbol_input(s) for s in req.symbols] if req.symbols else None
+    clean_tfs = [validate_timeframe_input(t) for t in req.timeframes]
+    return await _refresh_service.refresh_incremental(
+        db=db,
+        symbols=clean_syms,
+        timeframes=clean_tfs,
+        exchange=req.exchange,
+        recalculate_signals=req.recalculate_signals,
+    )
+
+
+@router.post("/refresh/orchestrate")
+async def orchestrate_manual_refresh(
+    payload: Optional[RefreshRequest] = None,
+    db: AsyncSession = Depends(get_db),
+    _: str = Depends(require_auth),
+) -> dict:
+    """Run full 12-step manual refresh orchestration returning tracked job status, progress & timestamp."""
+    req = payload or RefreshRequest()
+    clean_syms = [validate_symbol_input(s) for s in req.symbols] if req.symbols else None
+    clean_tfs = [validate_timeframe_input(t) for t in req.timeframes]
+    return await _refresh_service.orchestrate_refresh(
+        db=db,
+        symbols=clean_syms,
+        timeframes=clean_tfs,
+        exchange=req.exchange,
+        recalculate_signals=req.recalculate_signals,
+    )
+
+
+@router.get("/refresh/jobs/{job_id}")
+async def get_refresh_job_status(job_id: str) -> dict:
+    """Poll progress and exact completion timestamp of a refresh orchestration job."""
+    job = _refresh_service.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Refresh job {job_id} not found")
+    return job
+
+
+@router.get("/ohlcv/{symbol}", response_model=OHLCVResponse)
+async def get_ohlcv(
+    symbol: str,
+    timeframe: str = Query("1d", pattern="^(1m|3m|5m|15m|30m|1h|1d|1wk)$"),
+    exchange: str = Query("NSE", pattern="^(NSE|BSE)$"),
+    limit: int = Query(180, ge=20, le=500),
+    db: AsyncSession = Depends(get_db),
+) -> OHLCVResponse:
+    """Fetch validated OHLCV candles (including resampled 3m/30m/1wk) with freshness metadata."""
+    clean_sym = validate_symbol_input(symbol)
+    resp, _ = await _market_service.get_ohlcv_with_indicators(
+        db=db,
+        symbol=clean_sym,
+        timeframe=timeframe,
+        exchange=exchange,
+        limit=limit,
+    )
+    if not resp.validation_passed:
+        raise HTTPException(
+            status_code=404,
+            detail={"message": f"No valid market data for {symbol}", "warnings": resp.validation_warnings},
+        )
+    return resp
