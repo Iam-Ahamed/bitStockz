@@ -170,3 +170,47 @@ What did change, structurally (and is now enforced by tests):
 Contradictions stay at ~1,855 because they are emitted *inside* the strategy layer: every
 strategy still votes independently. Suppressing them is Phase 2's arbitration chain, and its
 success criterion remains **0 symbol-bars with opposing LONG/SHORT per horizon**.
+
+## 8. Phase 2 re-measurement (arbitration layer)
+
+Re-ran the identical harness after Phase 2 (`docs/baseline_metrics_phase2.json`).
+
+| Metric | Phase 1 | Phase 2 | Verdict |
+|---|---|---|---|
+| Signals per day (symbol-level) | 21.26 | 21.27 | unchanged |
+| Signal bars per day | 43.53 | 43.53 | unchanged |
+| Trades | 10,671 | 10,673 | unchanged (±2 bars of refetched history) |
+| Win rate | 52.55 % | 52.59 % | unchanged |
+| Net expectancy | −0.378 % | −0.376 % | unchanged |
+| Profit factor | 0.73 | 0.74 | unchanged |
+| Portfolio max DD | 3.44 % | 3.42 % | unchanged |
+| ML pooled Brier | 0.1966 | 0.1964 | unchanged |
+| Strategy-layer contradictions | 1,855 | 1,853 | **expected** — see below |
+
+**This harness deliberately cannot see Phase 2.** Its own docstring states it imports the
+engines and simulates them directly; it never calls `SignalService`, so the arbitration chain,
+hysteresis and lifecycle are outside its measurement. Strategy-layer contradictions therefore
+stay at ~1,853: every strategy still votes independently *before* arbitration. The acceptance
+criterion (0 symbol-bars with opposing LONG/SHORT in the delivered signal set) is enforced by
+`tests/test_phase2_arbitration.py::test_property_no_symbol_horizon_can_hold_two_opposing_signals`
+and by the arbiter's single-commitment-per-key invariant, **not** by this harness.
+
+What Phase 2 changed, structurally (test-enforced):
+
+1. **One adjudicated signal per (symbol, horizon)** — `SignalArbiter` runs a fixed top-down
+   chain (data quality → regime → HTF bias → setup → trigger → risk gate → ML veto → level
+   ownership). The first failing stage blocks the trade and every stage below it is recorded as
+   skipped, so a lower layer can never upgrade a decision made above it.
+2. **Hysteresis** — a committed bias needs a minimum hold (30 min), a cooldown (60 min) and a
+   +8 confidence margin to flip. A refused flip emits WAIT, never the opposite label.
+3. **One strategy owns the levels** — entry, stop and targets must name the same strategy in
+   the signal, the risk plan and the selected setup, otherwise `LEVEL_SOURCE` blocks.
+4. **Lifecycle** — NEW → TRIGGERED → ACTIVE → TARGET_HIT | STOP_HIT | EXPIRED | INVALIDATED,
+   with illegal transitions raising instead of asserting.
+5. **Disclaimers everywhere** — `SignalOut` and `ScreenerItem` now always carry
+   `disclaimer`, plus `reasons_pass[]`, `reasons_block[]` and `stage_trace[]`.
+
+**Known gap (next task):** because the harness never enters the service layer, the effect of
+arbitration on *delivered* signal count and expectancy is still unmeasured. Extending the
+harness to replay through `SignalArbiter` (or recording stage-level blocks in the decision
+ledger and aggregating them) is required before any Phase 2 alpha claim.

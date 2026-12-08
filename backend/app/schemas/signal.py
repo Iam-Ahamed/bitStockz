@@ -6,6 +6,13 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+# Attached to every signal payload: this system is decision support, never an order router.
+SIGNAL_DISCLAIMER = (
+    "Decision-support research only. Not investment advice and not an execution instruction; "
+    "signals are generated from historical/EOD data, carry model and data risk, and "
+    "automated trading is disabled in this platform."
+)
+
 
 class HorizonType(str, Enum):
     SCALPING = "scalping"
@@ -96,6 +103,13 @@ class SignalOut(BaseModel):
     shap_drivers: Dict[str, float]
     invalidation_condition: Optional[str] = None
     signal_status: str = "ACTIVE"
+    # Arbitration audit: the one adjudicated decision plus every stage that passed or blocked.
+    reasons_pass: List[str] = Field(default_factory=list)
+    reasons_block: List[str] = Field(default_factory=list)
+    stage_trace: List[Dict[str, Any]] = Field(default_factory=list)
+    lifecycle_state: Optional[str] = None
+    lifecycle_history: List[str] = Field(default_factory=list)
+    disclaimer: str = SIGNAL_DISCLAIMER
     is_duplicate: bool = False
     is_delayed_data: bool = False
     is_stale: bool = False

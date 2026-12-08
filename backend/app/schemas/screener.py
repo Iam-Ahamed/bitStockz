@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
-from app.schemas.signal import HorizonType, SignalAction
+from app.schemas.signal import SIGNAL_DISCLAIMER, HorizonType, SignalAction
 
 
 class ScreenerScanRequest(BaseModel):
@@ -95,6 +95,11 @@ class ScreenerItem(BaseModel):
     expires_at: str
     invalidation_condition: str
     signal_status: str = "ACTIVE"
+    # Arbitration audit for the single adjudicated signal behind this row.
+    reasons_pass: List[str] = Field(default_factory=list)
+    reasons_block: List[str] = Field(default_factory=list)
+    lifecycle_state: Optional[str] = None
+    disclaimer: str = SIGNAL_DISCLAIMER
     is_duplicate: bool = False
     is_delayed_data: bool = False
     is_stale: bool = False

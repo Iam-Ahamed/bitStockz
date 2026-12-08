@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.engines.alerts.notifier import AlertNotificationEngine, get_shared_alert_engine
+from app.engines.arbitration import SignalArbiter
 from app.engines.analysis.snapshot import (
     DIAGNOSTIC_TIMEFRAMES,
     build_analysis_snapshot,
@@ -61,11 +62,9 @@ from app.schemas.signal import (
 
 logger = get_logger(__name__)
 
+# Derived, never hand-maintained: the canonical snapshot owns the horizon -> timeframe map.
 HORIZON_DEFAULT_TIMEFRAME: Dict[HorizonType, str] = {
-    HorizonType.SCALPING: "5m",
-    HorizonType.INTRADAY: "15m",
-    HorizonType.SHORT_TERM: "1d",
-    HorizonType.SWING: "1d",
+    h: str(get_horizon_profile(h.value)["timeframe"]) for h in HorizonType
 }
 
 HORIZON_HOLDING_PERIOD: Dict[HorizonType, str] = {
@@ -98,6 +97,8 @@ class SignalService:
         self.ml_engine = MLPredictionEngine()
         self.mtf_engine = MultiTimeframeEngine(self.tech_engine)
         self.signal_engine = SignalGenerationEngine()
+        # Exactly one adjudicated signal per (symbol, horizon): chain + hysteresis + lifecycle.
+        self.arbiter = SignalArbiter()
         self.screener_engine = StockScreeningEngine()
         self.ranking_engine = RiskAdjustedRankingEngine()
         self.explainer = AIExplanationEngine()
@@ -366,6 +367,23 @@ class SignalService:
                 risk_reasons=list(signal.blocking_reasons),
                 entry_price=signal.risk_plan.entry_price,
             )
+
+        # Phase 2: ONE adjudicated signal per (symbol, horizon) — chain, hysteresis & lifecycle.
+        self.arbiter.arbitrate(
+            symbol=symbol.upper(),
+            exchange=exchange.upper(),
+            horizon=horizon.value,
+            candidate_action=signal.action,
+            confidence=signal.confidence_score,
+            regime=regime,
+            htf_bias=htf_bias,
+            signal=signal,
+            setup=best_setup.__dict__ if best_setup else None,
+            technical=technical,
+            ml=ml_pred,
+            is_stale=bool(is_stale),
+            price=float(technical.get("close") or 0.0),
+        )
 
         # Runtime invariant: single selected strategy object across all panels
         if selected_strategy_out is not None and signal.action != SignalAction.WAIT:
@@ -977,6 +995,22 @@ class SignalService:
                 event_risk_flags=ev_flags,
                 market_breadth_pct=breadth_pct,
             )
+            # Same single adjudicator as the stock-detail path.
+            self.arbiter.arbitrate(
+                symbol=inst.symbol,
+                exchange=inst.exchange,
+                horizon=horizon.value,
+                candidate_action=sig.action,
+                confidence=sig.confidence_score,
+                regime=regime,
+                htf_bias=snapshot.htf_bias,
+                signal=sig,
+                setup=best_setup.__dict__ if best_setup else None,
+                technical=tech,
+                ml=ml,
+                is_stale=bool(snapshot.is_stale),
+                price=float(tech.get("close") or 0.0),
+            )
 
             beta_gate_failed = any(
                 g.get("gate") == "MARKET_BETA_ALPHA" and not g.get("passed", True)
@@ -1130,6 +1164,9 @@ class SignalService:
                     expires_at=tracked.expires_at.isoformat(),
                     invalidation_condition=inval_cond,
                     signal_status=tracked.status,
+                    reasons_pass=list(sig.reasons_pass),
+                    reasons_block=list(sig.reasons_block),
+                    lifecycle_state=sig.lifecycle_state,
                     is_duplicate=is_dup,
                     is_delayed_data=bool(batch_reports[(inst.symbol, inst.exchange)].is_stale),
                     is_stale=bool(batch_reports[(inst.symbol, inst.exchange)].is_stale),
