@@ -45,7 +45,7 @@ async def list_tracked_signals() -> List[dict]:
 @router.get("", response_model=ScreenerResponse)
 async def scan_stocks(
     horizon: HorizonType = Query(HorizonType.SHORT_TERM),
-    universe: str = Query("ALL"),
+    universe: str = Query("NIFTY50"),
     category: Optional[str] = Query(None),
     action: Optional[SignalAction] = Query(None),
     sector: Optional[str] = Query(None),

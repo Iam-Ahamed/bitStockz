@@ -2,6 +2,7 @@
 
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.core.config import get_settings
 from app.engines.strategies.base import StrategyContext, StrategySetup
 
 
@@ -101,11 +102,22 @@ class DynamicStrategySelector:
 
         ranked = sorted(scored, key=lambda x: x.selection_score, reverse=True)
         best = ranked[0]
+        hp_best = best.historical_performance or {}
+        best_trades = int(hp_best.get("trades", 0) or 0)
+        min_tr = int(get_settings().MIN_STRATEGY_TRADES)
+        if best_trades >= min_tr:
+            edge_line = (
+                f"Historical edge: {hp_best.get('win_rate_pct', 0)}% win "
+                f"(95% Wilson {hp_best.get('wilson_lower_pct', 0)}%–{hp_best.get('wilson_upper_pct', 0)}%) "
+                f"across {best_trades} causal trades (PF={hp_best.get('profit_factor', 0)})."
+            )
+        else:
+            edge_line = f"Historical sample: {best_trades} trades (< {min_tr} minimum; win-rate hidden)."
 
         rationale = [
             f"Selected {best.strategy_name} ({best.direction}, horizon={best.horizon}) with selection score {best.selection_score:.1f}.",
             f"Regime={ctx.market_regime} | ATR%={atr_pct:.2f}% | Sector Mom={ctx.sector_momentum_pct:+.2f}% | MTF Weighted={mtf_score:+.1f}.",
-            f"Historical edge: {best.historical_performance.get('win_rate_pct', 0)}% win across {best.historical_performance.get('trades', 0)} trades (PF={best.historical_performance.get('profit_factor', 0)}).",
+            edge_line,
         ]
         if best.short_term_evaluation:
             rationale.append(

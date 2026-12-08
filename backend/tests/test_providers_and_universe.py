@@ -125,3 +125,70 @@ def test_provider_router_records_failure_and_fails_over() -> None:
     assert res.success is True
     assert res.provider_name == "mock_ok"
     assert any("Mock Fail Broker failed" in w for w in res.warnings)
+
+
+def test_top_1300_nse_universe_includes_groww_and_fast_search() -> None:
+    registry = InstrumentMasterRegistry()
+    nse_equities = [i for i in registry.list_all(exchange="NSE") if i.instrument_type == "EQUITY"]
+    assert len(nse_equities) >= 1300
+
+    groww = registry.get("GROWW", "NSE")
+    assert groww.symbol == "GROWW"
+    assert groww.yahoo_symbol == "GROWW.NS"
+    assert "Billionbrains" in groww.name
+    assert groww.isin == "INE0HOQ01053"
+
+    matches = registry.search("GROWW", limit=10)
+    assert len(matches) >= 1
+    assert matches[0].symbol == "GROWW"
+
+
+def test_fetch_batch_ohlcv_validates_bulk_candles() -> None:
+    from unittest.mock import patch
+    from app.engines.data_ingestion.indian_stock_data import IndianStockDataEngine
+    from app.engines.data_ingestion.providers.yfinance_fallback import YFinanceFallbackProvider
+
+    idx = pd.date_range("2026-09-01", periods=35, freq="B", tz=IST)
+    df = pd.DataFrame(
+        {"open": 100.0, "high": 102.0, "low": 99.0, "close": 101.0, "volume": 500_000},
+        index=idx,
+    )
+    yf_prov = YFinanceFallbackProvider()
+    router = MarketDataProviderRouter(providers=[yf_prov])
+    engine = IndianStockDataEngine(router=router)
+
+    fake_batch = {
+        ("RELIANCE", "NSE"): ProviderFetchResult(True, "yfinance_delayed", FreshnessStatus.HISTORICAL_EOD, df=df),
+        ("GROWW", "NSE"): ProviderFetchResult(True, "yfinance_delayed", FreshnessStatus.HISTORICAL_EOD, df=df),
+    }
+    with patch.object(yf_prov, "fetch_batch_candles", return_value=fake_batch):
+        reports = engine.fetch_batch_ohlcv([("RELIANCE", "NSE"), ("GROWW", "NSE")], timeframe="1d", min_bars=25)
+    assert reports[("RELIANCE", "NSE")].passed is True
+    assert reports[("GROWW", "NSE")].passed is True
+
+
+def test_bhavcopy_sqlite_store_roundtrip_and_quotes(tmp_path) -> None:
+    from app.engines.data_ingestion.bhavcopy_sync import NSEBhavcopyStore
+
+    store = NSEBhavcopyStore(db_path=tmp_path / "test_bhav.sqlite")
+    with store._connect() as conn:
+        conn.executemany(
+            "INSERT INTO synced_dates (trade_date, row_count, synced_at) VALUES (?, ?, ?)",
+            [("2026-12-04", 2, "2026-12-04T16:00:00Z"), ("2026-12-07", 2, "2026-12-07T16:00:00Z")],
+        )
+        conn.executemany(
+            "INSERT INTO eod_bars (symbol, trade_date, open, high, low, close, volume, traded_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                ("GROWW", "2026-12-04", 230.0, 242.0, 229.0, 241.0, 10_000_000, 2.4e9),
+                ("GROWW", "2026-12-07", 242.0, 243.0, 235.0, 236.34, 23_896_642, 5.6e9),
+            ],
+        )
+        conn.commit()
+
+    dfs = store.get_batch_dfs(["GROWW"])
+    assert "GROWW" in dfs and len(dfs["GROWW"]) == 2
+    assert float(dfs["GROWW"]["close"].iloc[-1]) == 236.34
+
+    quotes = store.get_latest_quotes()
+    assert quotes["GROWW"]["last_price"] == 236.34
+    assert quotes["GROWW"]["change_pct"] == round(((236.34 / 241.0) - 1.0) * 100.0, 2)

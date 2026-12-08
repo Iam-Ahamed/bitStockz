@@ -53,8 +53,23 @@
     }
   },
   "last_successful_scan_at": "2026-12-07T17:32:51.691733+05:30",
+  "last_strategy_health_at": "2026-12-07T21:05:06.220808+05:30",
   "failed_jobs_count": 0,
   "logs": [
+    {
+      "log_id": "LOG-16A61B37",
+      "timestamp": "2026-12-07T21:05:06.267891+05:30",
+      "level": "INFO",
+      "job": "STRATEGY_HEALTH_DAILY",
+      "message": "Resolved=0 ledger outcomes, disabled=0 strategies."
+    },
+    {
+      "log_id": "LOG-AC0FE24F",
+      "timestamp": "2026-12-07T21:03:09.661227+05:30",
+      "level": "INFO",
+      "job": "STRATEGY_HEALTH_DAILY",
+      "message": "Resolved=0 ledger outcomes, disabled=0 strategies."
+    },
     {
       "log_id": "LOG-0BC40464",
       "timestamp": "2026-12-07T17:32:51.782415+05:30",

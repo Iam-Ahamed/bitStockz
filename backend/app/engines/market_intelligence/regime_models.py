@@ -347,3 +347,32 @@ class QuantitativeRegimeDetector:
             "priors": REGIME_FAMILY_PRIORS.get(regime, {"tree": 1.0, "linear": 1.0, "sequence": 1.0}),
             "notes": notes,
         }
+
+    @staticmethod
+    def classify_causal_regime_series(df: pd.DataFrame) -> pd.Series:
+        """Strictly causal bar-by-bar 8-regime classification (includes UNUSUAL_MARKET_CONDITIONS)."""
+        if df is None or df.empty:
+            return pd.Series(dtype=object)
+        close = pd.to_numeric(df["close"], errors="coerce").ffill().fillna(0.0)
+        ret = close.pct_change().fillna(0.0)
+        mean_20 = ret.rolling(20, min_periods=5).mean().shift(1).fillna(0.0)
+        std_20 = ret.rolling(20, min_periods=5).std(ddof=1).shift(1).replace(0.0, np.nan)
+        shock_z = ((ret - mean_20) / std_20).abs().fillna(0.0)
+        recent_shock = shock_z.rolling(3, min_periods=1).max() >= 3.2
+
+        realized_vol = (ret.rolling(20, min_periods=5).std(ddof=1) * np.sqrt(252) * 100.0).fillna(15.0)
+        adx = pd.to_numeric(df.get("adx_14", pd.Series(18.0, index=df.index)), errors="coerce").fillna(18.0)
+        ema_21 = pd.to_numeric(df.get("ema_21", close), errors="coerce").fillna(close)
+        ema_50 = pd.to_numeric(df.get("ema_50", close), errors="coerce").fillna(close)
+        ema_slope = ema_21.diff(3).fillna(0.0)
+
+        out = pd.Series("SIDEWAYS_MARKET", index=df.index, dtype=object)
+        # Apply lowest precedence -> highest precedence
+        out = np.where((realized_vol <= 11.0) & (adx < 18.0), "LOW_VOLATILITY_MARKET", out)
+        out = np.where((close < ema_50) & ((ema_slope < 0) | (adx >= 16.0)), "WEAK_BEARISH_TREND", out)
+        out = np.where((adx >= 25.0) & (close < ema_21) & (ema_21 < ema_50) & (ema_slope < 0), "STRONG_BEARISH_TREND", out)
+        out = np.where((close > ema_50) & ((ema_slope > 0) | (adx >= 16.0)), "WEAK_BULLISH_TREND", out)
+        out = np.where((adx >= 25.0) & (close > ema_21) & (ema_21 > ema_50) & (ema_slope > 0), "STRONG_BULLISH_TREND", out)
+        out = np.where(realized_vol >= 26.0, "HIGH_VOLATILITY_MARKET", out)
+        out = np.where(recent_shock | (pd.RangeIndex(len(df)) < 25), "UNUSUAL_MARKET_CONDITIONS", out)
+        return pd.Series(out, index=df.index, dtype=object)

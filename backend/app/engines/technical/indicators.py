@@ -5,6 +5,8 @@ from typing import Any, Dict, Optional
 import numpy as np
 import pandas as pd
 
+from app.core.config import get_settings
+
 
 class TechnicalAnalysisEngine:
     """Computes trend, momentum, volatility, volume profile, pivots, Fib & RS indicators."""
@@ -170,15 +172,29 @@ class TechnicalAnalysisEngine:
         out["donchian_lower_20"] = low.rolling(20, min_periods=1).min()
         out["donchian_mid_20"] = (out["donchian_upper_20"] + out["donchian_lower_20"]) / 2.0
 
-        # 11. Relative Strength vs NIFTY (when benchmark DataFrame supplied)
+        # 11. Relative Strength & Rolling Beta vs NIFTY (when benchmark DataFrame supplied)
+        slope_bars = max(1, int(get_settings().ENTRY_HTF_EMA50_SLOPE_BARS))
+        out["ema_50_slope_pct"] = (out["ema_50"].pct_change(slope_bars) * 100.0).fillna(0.0)
+        out["dist_ema20_atr"] = ((close - out["ema_20"]) / atr_safe).fillna(0.0)
         if benchmark_df is not None and not benchmark_df.empty and "close" in benchmark_df.columns:
             bench_aligned = benchmark_df["close"].reindex(out.index, method="ffill")
             rs_ratio = (close / bench_aligned.replace(0.0, np.nan)).ffill()
             out["rs_vs_nifty"] = rs_ratio
             out["rs_vs_nifty_roc_10"] = (rs_ratio.pct_change(10) * 100.0).fillna(0.0)
+            stock_r1 = close.pct_change()
+            bench_r1 = bench_aligned.pct_change()
+            bench_var = bench_r1.rolling(60, min_periods=15).var(ddof=1).replace(0.0, np.nan)
+            cov_sb = stock_r1.rolling(60, min_periods=15).cov(bench_r1)
+            rolling_beta = (cov_sb / bench_var).clip(0.2, 2.5).fillna(1.0)
+            out["beta_vs_nifty"] = rolling_beta
+            stock_r10 = (close.pct_change(10) * 100.0).fillna(0.0)
+            bench_r10 = (bench_aligned.pct_change(10) * 100.0).fillna(0.0)
+            out["beta_adjusted_alpha_10_pct"] = stock_r10 - rolling_beta * bench_r10
         else:
             out["rs_vs_nifty"] = np.nan
             out["rs_vs_nifty_roc_10"] = 0.0
+            out["beta_vs_nifty"] = 1.0
+            out["beta_adjusted_alpha_10_pct"] = 0.0
 
         return out
 
@@ -341,6 +357,10 @@ class TechnicalAnalysisEngine:
             "donchian_upper_20": round(float(latest.get("donchian_upper_20", close)), 2),
             "donchian_lower_20": round(float(latest.get("donchian_lower_20", close)), 2),
             "rs_vs_nifty_roc_10": round(float(latest.get("rs_vs_nifty_roc_10", 0.0)), 2),
+            "ema_50_slope_pct": round(float(latest.get("ema_50_slope_pct", 0.0)), 3),
+            "dist_ema20_atr": round(float(latest.get("dist_ema20_atr", 0.0)), 2),
+            "beta_vs_nifty": round(float(latest.get("beta_vs_nifty", 1.0)), 2),
+            "beta_adjusted_alpha_10_pct": round(float(latest.get("beta_adjusted_alpha_10_pct", 0.0)), 2),
             **vp,
             **piv_fib,
             "technical_score": round(score, 2),

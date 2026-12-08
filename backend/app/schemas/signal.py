@@ -25,6 +25,13 @@ class RiskPlanOut(BaseModel):
 
     approved: bool
     rejection_reason: Optional[str] = None
+    risk_reasons: List[str] = Field(default_factory=list)
+    risk_warnings: List[str] = Field(default_factory=list)
+    position_size_multiplier: float = 1.0
+    strategy_id: Optional[str] = None
+    entry_type: Optional[str] = None  # BREAKOUT | PULLBACK | WATCH
+    limit_entry_price: Optional[float] = None
+    capped_at_htf_level: Optional[float] = None
     entry_price: float
     entry_zone: List[float] = Field(default_factory=list)
     stop_loss: Optional[float] = None
@@ -64,7 +71,13 @@ class SignalOut(BaseModel):
     horizon: HorizonType
     timeframe: str
     action: SignalAction
+    strategy_id: Optional[str] = None
     strategy_name: Optional[str] = None
+    blocking_reasons: List[str] = Field(default_factory=list)
+    entry_type: Optional[str] = None  # BREAKOUT | PULLBACK | WATCH
+    entry_quality_gates: List[Dict[str, Any]] = Field(default_factory=list)
+    beta_adjusted_alpha_pct: Optional[float] = None
+    market_beta: Optional[float] = None
     quality_level: str = "Moderate-quality setup"
     confidence_score: float = Field(..., ge=0.0, le=100.0)
     composite_score: float = Field(..., ge=-100.0, le=100.0)
@@ -84,6 +97,9 @@ class SignalOut(BaseModel):
     invalidation_condition: Optional[str] = None
     signal_status: str = "ACTIVE"
     is_duplicate: bool = False
+    is_delayed_data: bool = False
+    is_stale: bool = False
+    data_freshness_label: str = "LIVE"
     last_data_update: Optional[str] = None
     expires_at: Optional[datetime] = None
     generated_at: datetime

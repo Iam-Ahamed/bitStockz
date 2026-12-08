@@ -155,11 +155,16 @@ class IncrementalRefreshService:
             await db.rollback()
 
     async def _invalidate_symbol_caches(self, symbols: List[str]) -> int:
-        """Delete stale OHLCV, market overview, analysis, and screener keys from Redis in batches."""
-        invalidated = 0
+        """Delete stale OHLCV, market overview, analysis, and screener keys from Redis & provider cache."""
+        invalidated = self.data_engine.clear_caches(symbols)
+        try:
+            from app.services.signal_service import get_shared_signal_service
+            invalidated += get_shared_signal_service().clear_screener_cache()
+        except Exception:
+            pass
         client = await get_ready_redis_client()
         if client is None:
-            return 0
+            return invalidated
         try:
             patterns = [f"bitstockz:ohlcv:{s.upper()}:*" for s in symbols]
             patterns.extend([f"bitstockz:analysis:{s.upper()}:*" for s in symbols])
@@ -169,7 +174,7 @@ class IncrementalRefreshService:
                 async for key in client.scan_iter(match=pat):
                     keys_to_delete.append(key)
             if keys_to_delete:
-                invalidated = int(await client.delete(*keys_to_delete))
+                invalidated += int(await client.delete(*keys_to_delete))
         except Exception as exc:
             mark_redis_unavailable()
             logger.debug("redis_invalidation_skip", error=str(exc))

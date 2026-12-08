@@ -67,6 +67,52 @@ class Settings(BaseSettings):
     MIN_RISK_REWARD_RATIO: float = 1.5
     TARGET_SHORT_TERM_RETURN_MIN_PCT: float = 2.0
     TARGET_SHORT_TERM_RETURN_MAX_PCT: float = 3.0
+
+    # Configurable Signal Quality, Strategy Confirmation, ML Veto & Risk Gate Policy
+    MIN_ML_BULLISH_PROB_FOR_BUY: float = 0.55
+    MIN_ML_BEARISH_PROB_FOR_SELL: float = 0.55
+    MIN_STRATEGY_TRADES: int = 30
+    MIN_STRATEGY_PROFIT_FACTOR: float = 1.30
+    MIN_STRATEGY_EXPECTANCY_PCT: float = 0.0
+    WILSON_Z_SCORE: float = 1.96
+    MIN_STOP_ATR_MULT: float = 1.20
+    MAX_STOP_RISK_PCT: float = 8.0
+    UNUSUAL_REGIME_SIZE_MULT: float = 0.50
+    UNUSUAL_REGIME_MIN_RR: float = 2.00
+    UNUSUAL_REGIME_THRESHOLD_BOOST: float = 8.0
+    MTF_STRONG_THRESHOLD: float = 45.0
+    MTF_MODERATE_THRESHOLD: float = 20.0
+
+    # Configurable Phase 2 Entry-Quality Gate Thresholds
+    ENTRY_BREAKOUT_REL_VOL_MIN: float = 1.50
+    ENTRY_MAX_EMA20_ATR_EXTENSION: float = 2.00
+    ENTRY_MTF_RSI_OVERBOUGHT: float = 68.0
+    ENTRY_MIN_HTF_RR: float = 2.00
+    ENTRY_HTF_EMA50_SLOPE_BARS: int = 5
+    ENTRY_HIGH_BREADTH_PCT: float = 75.0
+    ENTRY_MIN_BETA_ALPHA_PCT: float = 0.25
+
+    # Configurable Phase 3 OOS Validation, Calibration, Triple-Barrier & Event Guard
+    ML_EMBARGO_BARS: int = 5
+    ML_TRIPLE_BARRIER_TP_ATR_MULT: float = 1.50
+    ML_TRIPLE_BARRIER_SL_ATR_MULT: float = 1.20
+    ML_CALIBRATION_BINS: int = 5
+    ML_SHAP_STABILITY_MIN_FOLDS: int = 2
+    ML_SHAP_MIN_SIGN_CONSISTENCY: float = 0.55
+    WF_MIN_EMBARGO_BARS: int = 7
+    EARNINGS_EXCLUSION_WINDOW_DAYS: int = 3
+    CORPORATE_ACTION_GUARD_DAYS: int = 3
+    CORPORATE_ACTION_UNADJUSTED_JUMP_PCT: float = 38.0
+
+    # Configurable Phase 4 Decision Ledger & Rolling Auto-Disable Policy
+    STRATEGY_ROLLING_OUTCOME_WINDOW: int = 30
+    STRATEGY_MIN_ROLLING_PF: float = 1.00
+    STRATEGY_AUTO_DISABLE_ENABLED: bool = True
+
+    # Scheduled Celery Background Scan Scope
+    CELERY_INTRADAY_SCAN_UNIVERSE: str = "NIFTY50"
+    CELERY_EOD_SCAN_UNIVERSE: str = "NIFTY200"
+
     ENABLE_DELAYED_FALLBACK: bool = True
     STALE_INTRADAY_THRESHOLD_SECONDS: int = 300
     STALE_DAILY_THRESHOLD_HOURS: int = 96

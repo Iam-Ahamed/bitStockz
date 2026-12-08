@@ -12,10 +12,10 @@ services:
     volumes:
       - timescale_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bitstockz_app} -d ${POSTGRES_DB:-bitstockz}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_USER:-bitstockz_app} -d ${POSTGRES_DB:-bitstockz}"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 8
 
   redis:
     image: redis:7-alpine
@@ -61,7 +61,7 @@ services:
       dockerfile: Dockerfile
     container_name: bitstockz-celery-worker
     restart: unless-stopped
-    command: celery -A app.workers.celery_app.celery_app worker --loglevel=info
+    command: celery -A app.workers.celery_app.celery_app worker --concurrency=2 --loglevel=info
     env_file:
       - .env
     environment:
@@ -77,6 +77,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import pathlib; assert any('celery' in p.read_text(errors='ignore') for p in pathlib.Path('/proc').glob('[0-9]*/cmdline'))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   celery_beat:
     build:
@@ -100,6 +106,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import pathlib; assert any('celery' in p.read_text(errors='ignore') for p in pathlib.Path('/proc').glob('[0-9]*/cmdline'))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   frontend:
     build:

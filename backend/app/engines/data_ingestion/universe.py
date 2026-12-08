@@ -3,7 +3,8 @@
 import csv
 import io
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, List, Optional
 
 
@@ -68,7 +69,7 @@ INDIAN_EQUITIES: List[UniverseInstrument] = [
     UniverseInstrument("AXISBANK", "AXISBANK.NS", "Axis Bank Ltd", "NSE", "Banking", isin="INE238A01034", bse_code="532215", index_memberships=("NIFTY50", "BANKNIFTY", "NIFTY500")),
     UniverseInstrument("KOTAKBANK", "KOTAKBANK.NS", "Kotak Mahindra Bank Ltd", "NSE", "Banking", isin="INE237A01028", bse_code="500247", index_memberships=("NIFTY50", "BANKNIFTY", "NIFTYFINSERVICE")),
     UniverseInstrument("SUNPHARMA", "SUNPHARMA.NS", "Sun Pharmaceutical Industries Ltd", "NSE", "Pharma", isin="INE044A01036", bse_code="524715", index_memberships=("NIFTY50", "NIFTYPHARMA", "NIFTY500")),
-    UniverseInstrument("TATAMOTORS", "TATAMOTORS.NS", "Tata Motors Ltd", "NSE", "Auto", isin="INE155A01022", bse_code="500570", index_memberships=("NIFTY50", "NIFTYAUTO", "NIFTY500")),
+    UniverseInstrument("TMPV", "TMPV.NS", "Tata Motors Passenger Vehicles Ltd", "NSE", "Auto", isin="INE155A01022", bse_code="500570", index_memberships=("NIFTY50", "NIFTYAUTO", "NIFTY500")),
     UniverseInstrument("MARUTI", "MARUTI.NS", "Maruti Suzuki India Ltd", "NSE", "Auto", isin="INE585B01010", bse_code="532500", index_memberships=("NIFTY50", "NIFTYAUTO", "NIFTY500")),
     UniverseInstrument("BAJFINANCE", "BAJFINANCE.NS", "Bajaj Finance Ltd", "NSE", "Financial Services", isin="INE296A01024", bse_code="500034", index_memberships=("NIFTY50", "NIFTYFINSERVICE", "NIFTY500")),
     UniverseInstrument("HAL", "HAL.NS", "Hindustan Aeronautics Ltd", "NSE", "Defence", isin="INE066F01020", bse_code="541154", index_memberships=("NIFTYNEXT50", "NIFTY100", "NIFTY200", "NIFTY500"), market_cap_tier="LARGE_CAP"),
@@ -83,7 +84,65 @@ INDIAN_EQUITIES: List[UniverseInstrument] = [
     UniverseInstrument("INFY", "INFY.BO", "Infosys Ltd (BSE)", "BSE", "IT", isin="INE009A01021", bse_code="500209", index_memberships=("SENSEX",), market_cap_tier="LARGE_CAP"),
 ]
 
-DEFAULT_INDIAN_UNIVERSE: List[UniverseInstrument] = INDIAN_INDICES + INDIAN_EQUITIES
+def _load_top_nse_snapshot() -> List[UniverseInstrument]:
+    """Load verified Top-1300 NSE active EQ equity snapshot (including index tiers & IPOs like GROWW)."""
+    curated_by_key: Dict[str, UniverseInstrument] = {
+        f"{item.exchange}:{item.symbol.upper()}": item for item in INDIAN_EQUITIES
+    }
+    snap_path = Path(__file__).resolve().parent / "data" / "nse_top1300.json"
+    merged: List[UniverseInstrument] = list(INDIAN_EQUITIES)
+    seen_keys = set(curated_by_key.keys())
+
+    if not snap_path.exists():
+        return merged
+
+    try:
+        records = json.loads(snap_path.read_text(encoding="utf-8"))
+    except Exception:
+        return merged
+
+    idx_by_key = {f"{item.exchange}:{item.symbol.upper()}": i for i, item in enumerate(merged)}
+    for rec in records:
+        sym = str(rec.get("symbol") or "").strip().upper()
+        exch = str(rec.get("exchange") or "NSE").strip().upper()
+        if not sym:
+            continue
+        key = f"{exch}:{sym}"
+        snap_memberships = tuple(rec.get("index_memberships") or ())
+        if key in seen_keys:
+            # Enrich curated seed row's index memberships while preserving curated sector/tier metadata
+            existing = merged[idx_by_key[key]]
+            combined_idx = tuple(dict.fromkeys((*existing.index_memberships, *snap_memberships)))
+            merged[idx_by_key[key]] = UniverseInstrument(
+                **{
+                    **existing.__dict__,
+                    "index_memberships": combined_idx,
+                    "isin": existing.isin or rec.get("isin"),
+                }
+            )
+            continue
+
+        merged.append(
+            UniverseInstrument(
+                symbol=sym,
+                yahoo_symbol=str(rec.get("yahoo_symbol") or f"{sym}.NS"),
+                name=str(rec.get("name") or sym),
+                exchange=exch,
+                sector=str(rec.get("sector") or "Equities"),
+                instrument_type="EQUITY",
+                isin=rec.get("isin"),
+                series=str(rec.get("series") or "EQ"),
+                lot_size=int(rec.get("lot_size") or 1),
+                tick_size=float(rec.get("tick_size") or 0.05),
+                index_memberships=snap_memberships,
+                market_cap_tier=str(rec.get("market_cap_tier") or "SMALL_CAP"),
+            )
+        )
+        seen_keys.add(key)
+    return merged
+
+
+DEFAULT_INDIAN_UNIVERSE: List[UniverseInstrument] = INDIAN_INDICES + _load_top_nse_snapshot()
 
 
 class InstrumentMasterRegistry:
@@ -186,6 +245,73 @@ class InstrumentMasterRegistry:
             updated += 1
         return updated
 
+    def search(
+        self,
+        query: str,
+        exchange: Optional[str] = None,
+        limit: int = 40,
+    ) -> List[UniverseInstrument]:
+        """Fast prefix-first substring search over loaded NSE/BSE instruments."""
+        q = (query or "").strip().lower()
+        items = self.list_all(exchange=exchange)
+        if not q:
+            return items[:limit]
+        exact: List[UniverseInstrument] = []
+        prefix: List[UniverseInstrument] = []
+        partial: List[UniverseInstrument] = []
+        for item in items:
+            sym_l = item.symbol.lower()
+            name_l = item.name.lower()
+            sec_l = (item.sector or "").lower()
+            isin_l = (item.isin or "").lower()
+            bse_l = (item.bse_code or "").lower()
+            if sym_l == q or bse_l == q or isin_l == q:
+                exact.append(item)
+            elif sym_l.startswith(q) or name_l.startswith(q):
+                prefix.append(item)
+            elif q in sym_l or q in name_l or q in sec_l or q in isin_l or q in bse_l:
+                partial.append(item)
+        return (exact + prefix + partial)[:max(1, limit)]
+
+    def load_nse_equity_l_csv(self, csv_text: str, max_new: int = 1300) -> int:
+        """Merge official NSE EQUITY_L.csv active EQ securities into the registry."""
+        reader = csv.DictReader(io.StringIO(csv_text))
+        added_or_updated = 0
+        for row in reader:
+            norm = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+            if norm.get("SERIES") != "EQ":
+                continue
+            sym = norm.get("SYMBOL", "").upper()
+            if not sym:
+                continue
+            key = f"NSE:{sym}"
+            existing = self._items.get(key)
+            isin = norm.get("ISIN NUMBER") or None
+            lot = int(float(norm.get("MARKET LOT") or 1))
+            name = norm.get("NAME OF COMPANY") or sym
+            if existing:
+                self._items[key] = UniverseInstrument(
+                    **{**existing.__dict__, "isin": existing.isin or isin, "lot_size": lot}
+                )
+            else:
+                if added_or_updated >= max_new:
+                    continue
+                self._items[key] = UniverseInstrument(
+                    symbol=sym,
+                    yahoo_symbol=f"{sym}.NS",
+                    name=name,
+                    exchange="NSE",
+                    sector="Equities",
+                    instrument_type="EQUITY",
+                    isin=isin,
+                    series="EQ",
+                    lot_size=lot,
+                    tick_size=0.05,
+                    market_cap_tier="SMALL_CAP",
+                )
+            added_or_updated += 1
+        return added_or_updated
+
     def load_angel_scrip_master_json(self, json_text: str) -> int:
         """Merge Angel One SmartAPI OpenAPIScripMaster.json entries."""
         records = json.loads(json_text)
@@ -219,3 +345,70 @@ class InstrumentMasterRegistry:
                 )
             updated += 1
         return updated
+
+    def search(
+        self,
+        query: str,
+        exchange: Optional[str] = None,
+        limit: int = 40,
+    ) -> List[UniverseInstrument]:
+        """Fast prefix-first substring search over loaded NSE/BSE instruments."""
+        q = (query or "").strip().lower()
+        items = self.list_all(exchange=exchange)
+        if not q:
+            return items[:limit]
+        exact: List[UniverseInstrument] = []
+        prefix: List[UniverseInstrument] = []
+        partial: List[UniverseInstrument] = []
+        for item in items:
+            sym_l = item.symbol.lower()
+            name_l = item.name.lower()
+            sec_l = (item.sector or "").lower()
+            isin_l = (item.isin or "").lower()
+            bse_l = (item.bse_code or "").lower()
+            if sym_l == q or bse_l == q or isin_l == q:
+                exact.append(item)
+            elif sym_l.startswith(q) or name_l.startswith(q):
+                prefix.append(item)
+            elif q in sym_l or q in name_l or q in sec_l or q in isin_l or q in bse_l:
+                partial.append(item)
+        return (exact + prefix + partial)[:max(1, limit)]
+
+    def load_nse_equity_l_csv(self, csv_text: str, max_new: int = 1300) -> int:
+        """Merge official NSE EQUITY_L.csv active EQ securities into the registry."""
+        reader = csv.DictReader(io.StringIO(csv_text))
+        added_or_updated = 0
+        for row in reader:
+            norm = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+            if norm.get("SERIES") != "EQ":
+                continue
+            sym = norm.get("SYMBOL", "").upper()
+            if not sym:
+                continue
+            key = f"NSE:{sym}"
+            existing = self._items.get(key)
+            isin = norm.get("ISIN NUMBER") or None
+            lot = int(float(norm.get("MARKET LOT") or 1))
+            name = norm.get("NAME OF COMPANY") or sym
+            if existing:
+                self._items[key] = UniverseInstrument(
+                    **{**existing.__dict__, "isin": existing.isin or isin, "lot_size": lot}
+                )
+            else:
+                if added_or_updated >= max_new:
+                    continue
+                self._items[key] = UniverseInstrument(
+                    symbol=sym,
+                    yahoo_symbol=f"{sym}.NS",
+                    name=name,
+                    exchange="NSE",
+                    sector="Equities",
+                    instrument_type="EQUITY",
+                    isin=isin,
+                    series="EQ",
+                    lot_size=lot,
+                    tick_size=0.05,
+                    market_cap_tier="SMALL_CAP",
+                )
+            added_or_updated += 1
+        return added_or_updated

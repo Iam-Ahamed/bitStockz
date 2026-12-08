@@ -5,6 +5,7 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from app.core.config import get_settings
 from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategySetup
 
 
@@ -75,8 +76,14 @@ class SupertrendAdxVolumeStrategy(BaseStrategy):
         direction = "BULLISH" if val > 0 else "BEARISH"
         t = ctx.technical
         entry = float(t["close"])
+        atr_val = float(t["atr_14"])
+        min_dist = float(get_settings().MIN_STOP_ATR_MULT) * max(atr_val, entry * 0.004)
         st_lvl = float(t["supertrend"])
-        sl = st_lvl if (val > 0 and st_lvl < entry) or (val < 0 and st_lvl > entry) else self._build_levels(direction, entry, float(t["atr_14"]))[0]
+        fallback_sl, _, _ = self._build_levels(direction, entry, atr_val)
+        if val > 0:
+            sl = min(st_lvl, entry - min_dist) if st_lvl < entry else fallback_sl
+        else:
+            sl = max(st_lvl, entry + min_dist) if st_lvl > entry else fallback_sl
         sl = round(sl, 2)
         risk = max(abs(entry - sl), entry * 0.003)
         t1 = round(entry + 1.8 * risk if val > 0 else entry - 1.8 * risk, 2)

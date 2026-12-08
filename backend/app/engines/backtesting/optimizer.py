@@ -50,17 +50,19 @@ class OptunaStrategyOptimizer:
                 "deployment_gate_reason": "At least 70 historical bars required for chronological Optuna walk-forward.",
             }
 
-        split_idx = max(45, int(n * train_ratio))
-        train_df = enriched.iloc[: max(35, split_idx - purge_bars)]
-        test_df = enriched.iloc[min(n - 1, split_idx + embargo_bars) :]
-        train_sigs = signals.reindex(train_df.index).fillna(0)
-        test_sigs = signals.reindex(test_df.index).fillna(0)
-
         hold_bounds = (
             (1, 5)
             if horizon == "scalping"
             else (2, 8) if horizon == "intraday" else (3, 12) if horizon == "short_term" else (8, 30)
         )
+        eff_purge = max(int(purge_bars), int(hold_bounds[1]))
+        eff_embargo = max(int(embargo_bars), int(hold_bounds[1]))
+
+        split_idx = max(45, int(n * train_ratio))
+        train_df = enriched.iloc[: max(35, split_idx - eff_purge)]
+        test_df = enriched.iloc[min(n - 1, split_idx + eff_embargo) :]
+        train_sigs = signals.reindex(train_df.index).fillna(0)
+        test_sigs = signals.reindex(test_df.index).fillna(0)
         tgt_bounds = (
             (0.004, 0.014)
             if horizon == "scalping"

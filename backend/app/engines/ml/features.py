@@ -6,6 +6,9 @@ import numpy as np
 import pandas as pd
 import polars as pl
 
+from app.core.config import get_settings
+from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
+
 FEATURE_COLUMNS = [
     "ret_1",
     "ret_3",
@@ -190,11 +193,10 @@ class FeatureEngineer:
         else:
             out["delivery_pct_val"] = 0.0
 
-        # Compute causal historical proxies on historical bars to prevent point-in-time macro leakage;
+        # Unified causal 8-regime series on historical bars (including UNUSUAL_MARKET_CONDITIONS);
         # apply point-in-time live context_meta strictly to the final observation row when supplied.
-        trend_score = np.where(df["ema_20"] > df["ema_50"], 2.0, -2.0)
-        high_vol_mask = out["realized_vol_20"] > 28.0
-        causal_regime = np.where(high_vol_mask, -3.0, trend_score)
+        causal_regime_names = QuantitativeRegimeDetector.classify_causal_regime_series(df)
+        causal_regime = causal_regime_names.map(REGIME_CODE_MAP).fillna(0.0).to_numpy(dtype=float)
         out["sector_momentum_pct"] = (out["ret_10"].fillna(0.0) * 100.0).clip(-25.0, 25.0)
         out["india_vix_level"] = 15.0
         out["market_breadth_pct"] = 50.0
@@ -241,6 +243,10 @@ class FeatureEngineer:
         atrs = feat_df["atr_14"].to_numpy(dtype=float)
         n = len(feat_df)
 
+        settings = get_settings()
+        tp_atr_mult = float(settings.ML_TRIPLE_BARRIER_TP_ATR_MULT)
+        sl_atr_mult = float(settings.ML_TRIPLE_BARRIER_SL_ATR_MULT)
+
         y_dir = np.full(n, np.nan)
         y_t1_sl = np.full(n, np.nan)
         y_fwd_ret = np.full(n, np.nan)
@@ -252,20 +258,23 @@ class FeatureEngineer:
             fut_close = closes[i + fwd_bars]
             fwd_r = (fut_close / entry) - 1.0
             y_fwd_ret[i] = fwd_r * 100.0
-            y_dir[i] = 1.0 if fwd_r >= target_ret * 0.5 else 0.0
 
-            # Triple-barrier path check: did price hit Target 1 before hitting 1.5*ATR stop?
-            t1_price = entry * (1.0 + target_ret)
-            sl_price = entry - 1.5 * max(atrs[i], entry * 0.005)
+            # Aligned Triple-Barrier path check: 1.5x ATR profit target vs 1.2x ATR stop over holding_bars
+            atr_safe = max(atrs[i], entry * 0.005)
+            t1_price = entry + tp_atr_mult * atr_safe
+            sl_price = entry - sl_atr_mult * atr_safe
             hit_t1_first = 0.0
+            hit_sl_first = False
             for j in range(i + 1, i + fwd_bars + 1):
                 if lows[j] <= sl_price:
                     hit_t1_first = 0.0
+                    hit_sl_first = True
                     break
                 if highs[j] >= t1_price:
                     hit_t1_first = 1.0
                     break
             y_t1_sl[i] = hit_t1_first
+            y_dir[i] = 1.0 if (hit_t1_first == 1.0 or (not hit_sl_first and fwd_r >= target_ret * 0.5)) else 0.0
 
         feat_df["y_dir"] = y_dir
         feat_df["y_t1_sl"] = y_t1_sl

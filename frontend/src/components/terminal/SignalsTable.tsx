@@ -40,14 +40,14 @@ type SortKey =
   | "sector";
 
 const UNIVERSES = [
-  { id: "ALL", label: "All Eligible NSE/BSE" },
-  { id: "NIFTY50", label: "NIFTY 50" },
+  { id: "NIFTY50", label: "NIFTY 50 (Fast)" },
   { id: "NIFTY100", label: "NIFTY 100" },
   { id: "NIFTY200", label: "NIFTY 200" },
   { id: "NIFTY500", label: "NIFTY 500" },
   { id: "MIDCAP", label: "Midcap" },
   { id: "SMALLCAP", label: "Smallcap" },
   { id: "BSE", label: "Selected BSE" },
+  { id: "ALL", label: "Top 1300 NSE + BSE" },
   { id: "CUSTOM", label: "Custom Watchlist" },
 ];
 

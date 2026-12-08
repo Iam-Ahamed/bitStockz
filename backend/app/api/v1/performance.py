@@ -16,6 +16,7 @@ from app.engines.backtesting.acceptance import (
 from app.engines.backtesting.costs import ExecutionCostConfig
 from app.engines.backtesting.optimizer import OptunaStrategyOptimizer
 from app.engines.backtesting.validation import StrategyValidationEngine
+from app.engines.backtesting.walkforward_report import WalkForwardComparisonRunner
 from app.engines.strategies.base import StrategyContext
 from app.models.backtest import BacktestRun, BacktestTrade
 from app.schemas.signal import HorizonType
@@ -36,6 +37,7 @@ _signal_service = get_shared_signal_service()
 _portfolio_service = get_shared_portfolio_service()
 _validator = StrategyValidationEngine(_signal_service.backtester)
 _optimizer = OptunaStrategyOptimizer(_signal_service.backtester, _validator)
+_wf_comparator = WalkForwardComparisonRunner()
 
 
 def _fetch_enriched_ctx(symbol: str, exchange: str, timeframe: str, horizon: HorizonType):
@@ -377,3 +379,28 @@ async def optimize_strategy_optuna(req: OptimizeRunRequest) -> Dict[str, Any]:
         )
 
     return await asyncio.to_thread(_opt_sync)
+
+
+@router.get("/walkforward-comparison")
+async def get_walkforward_comparison(
+    symbols: str = Query("RELIANCE,TCS,HDFCBANK,INFY,DOMS"),
+    horizon: HorizonType = Query(HorizonType.SHORT_TERM),
+) -> Dict[str, Any]:
+    """Run honest Before vs After walk-forward OOS comparison across multiple NSE equities."""
+    sym_list = [validate_symbol_input(s.strip()) for s in symbols.split(",") if s.strip()][:8]
+    if not sym_list:
+        raise HTTPException(status_code=400, detail="Provide at least one valid stock symbol.")
+
+    def _run_cmp_sync() -> Dict[str, Any]:
+        nifty_rep = _signal_service.data_engine.fetch_ohlcv("NIFTY50", timeframe="1d", period="2y", min_bars=60)
+        bench = nifty_rep.cleaned_df if nifty_rep.passed else None
+        datasets = []
+        for sym in sym_list:
+            rep = _signal_service.data_engine.fetch_ohlcv(symbol=sym, timeframe="1d", exchange="NSE", period="2y", min_bars=160)
+            if rep.passed and not rep.cleaned_df.empty:
+                datasets.append((sym, rep.cleaned_df, bench))
+        if not datasets:
+            raise HTTPException(status_code=404, detail="Insufficient 2y historical data across requested symbols.")
+        return _wf_comparator.run_on_datasets(datasets, horizon=horizon.value)
+
+    return await asyncio.to_thread(_run_cmp_sync)

@@ -67,7 +67,7 @@ export default function QuantTerminalPage() {
   const [screenerCategories, setScreenerCategories] = useState<ScreenerCategoryInfo[]>([]);
   const [savedScreeners, setSavedScreeners] = useState<SavedScreenerItem[]>([]);
   const [screenerFilters, setScreenerFilters] = useState<ScreenerFilterParams>({
-    universe: "ALL",
+    universe: "NIFTY50",
     category: "",
     action: "",
     sector: "",
@@ -362,7 +362,7 @@ export default function QuantTerminalPage() {
 
   const handleResetScreenerFilters = useCallback(() => {
     setScreenerFilters({
-      universe: "ALL",
+      universe: "NIFTY50",
       category: "",
       action: "",
       sector: "",

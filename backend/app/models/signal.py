@@ -1,7 +1,7 @@
 """Explainable trading signal ORM model."""
 
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -26,11 +26,19 @@ class TradingSignal(Base):
     action: Mapped[str] = mapped_column(String(8), nullable=False)  # BUY, SELL, WAIT
 
     signal_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    strategy_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     strategy_name: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    entry_type: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
     signal_status: Mapped[str] = mapped_column(String(24), nullable=False, default="ACTIVE")
     invalidation_condition: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     entry_zone: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    gate_pass_fail_map: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    risk_gate_audit: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    blocking_reasons: Mapped[List[str]] = mapped_column(JSON, nullable=False, default=list)
+    data_timestamp: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    data_freshness_label: Mapped[str] = mapped_column(String(24), nullable=False, default="LIVE")
+    realized_outcome: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
 
     confidence_score: Mapped[float] = mapped_column(Float, nullable=False)
     composite_score: Mapped[float] = mapped_column(Float, nullable=False)

@@ -2,7 +2,8 @@
 
 from typing import Dict, List, Optional
 
-from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategySetup
+from app.core.config import get_settings
+from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategySetup, assess_historical_edge
 from app.engines.strategies.combinations import (
     AdxEma50HtfStructureStrategy,
     AnchoredVwapVpObStrategy,
@@ -86,19 +87,66 @@ class StrategyRegistry:
         confirmed: List[StrategySetup] = []
         unconfirmed: List[StrategySetup] = []
 
+        settings = get_settings()
+        min_atr_mult = float(settings.MIN_STOP_ATR_MULT)
+        max_stop_pct = float(settings.MAX_STOP_RISK_PCT)
+        atr_val = float(ctx.technical.get("atr_14", 0.0))
+
         for strat in self._strategies:
             if horizon is not None and strat.horizon not in (horizon, "general"):
                 continue
             setup = strat.evaluate(ctx)
             if setup is None:
                 continue
-            if setup.risk_reward_ratio == 0.0 and setup.entry_price > 0 and setup.stop_loss_reference > 0 and setup.target_reference > 0:
+
+            # Enforce >= MIN_STOP_ATR_MULT * ATR(14) stop floor and valid level geometry
+            if setup.entry_price > 0 and atr_val > 0:
+                min_stop_dist = min_atr_mult * max(atr_val, setup.entry_price * 0.004)
+                cur_dist = abs(setup.entry_price - setup.stop_loss_reference)
+                if cur_dist < min_stop_dist:
+                    if setup.direction == "BULLISH":
+                        setup.stop_loss_reference = round(setup.entry_price - min_stop_dist, 2)
+                    else:
+                        setup.stop_loss_reference = round(setup.entry_price + min_stop_dist, 2)
+                setup.target_reference = round(
+                    max(setup.target_reference, setup.entry_price + 1.5 * abs(setup.entry_price - setup.stop_loss_reference))
+                    if setup.direction == "BULLISH"
+                    else min(setup.target_reference, setup.entry_price - 1.5 * abs(setup.entry_price - setup.stop_loss_reference)),
+                    2,
+                )
+
+            if setup.entry_price > 0 and setup.stop_loss_reference > 0 and setup.target_reference > 0:
                 exp_ret, rr, sl_dist = BaseStrategy._risk_metrics(
                     setup.entry_price, setup.stop_loss_reference, setup.target_reference
                 )
                 setup.expected_return_pct = exp_ret
                 setup.risk_reward_ratio = rr
                 setup.stop_loss_distance_pct = sl_dist
+
+            # Strict statistical edge confirmation gate (N>=30, PF>=1.3, E>0, Wilson CI > BE)
+            assessed_perf = assess_historical_edge(setup.historical_performance)
+            setup.historical_performance = assessed_perf
+            if not assessed_perf.get("statistically_valid", False):
+                setup.confirmed = False
+
+            # Daily rolling 30-trade live monitor: auto-disable strategies with rolling PF < 1.0
+            try:
+                from app.services.decision_ledger import get_shared_decision_ledger
+
+                disable_reason = get_shared_decision_ledger().is_strategy_disabled(strat.strategy_name)
+                if disable_reason:
+                    setup.confirmed = False
+                    assessed_perf["auto_disabled"] = True
+                    assessed_perf.setdefault("edge_failures", []).append(f"Auto-disabled: {disable_reason}")
+            except Exception:
+                pass
+
+            if setup.stop_loss_distance_pct > max_stop_pct:
+                setup.confirmed = False
+                assessed_perf["edge_failures"].append(
+                    f"Stop distance {setup.stop_loss_distance_pct:.1f}% > max {max_stop_pct:.1f}%"
+                )
+
             if setup.confirmed:
                 confirmed.append(setup)
             else:

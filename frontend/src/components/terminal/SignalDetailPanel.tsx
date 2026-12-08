@@ -92,7 +92,8 @@ export function SignalDetailPanel({
   const compEntries = Object.entries(signal.component_scores || {});
 
   const stopDist = rp.stop_loss ? Math.abs(rp.entry_price - rp.stop_loss) : rp.entry_price * 0.02;
-  const riskBudgetInr = (capitalInr * riskPct) / 100;
+  const sizeMult = rp.position_size_multiplier ?? 1.0;
+  const riskBudgetInr = ((capitalInr * riskPct) / 100) * sizeMult;
   const calcQty = stopDist > 0 ? Math.max(0, Math.floor(riskBudgetInr / stopDist)) : 0;
   const calcAllocInr = calcQty * rp.entry_price;
   const calcMaxLossInr = calcQty * stopDist;
@@ -108,6 +109,31 @@ export function SignalDetailPanel({
         ? 1 - bullProb
         : null;
 
+  const mlProdReady = Boolean(mlPrediction?.production_ready);
+  const mlConflictsSignal =
+    bullProb !== null &&
+    ((signal.action === "BUY" && bullProb < 0.5) || (signal.action === "SELL" && bullProb >= 0.5));
+  const mlBadgeText = !mlProdReady
+    ? "NOT PROD READY"
+    : bullProb === null
+      ? "ML READY"
+      : mlConflictsSignal
+        ? "ML CONFLICT"
+        : bullProb >= 0.55
+          ? "ML VALIDATED (BULL)"
+          : bearProb !== null && bearProb >= 0.55
+            ? "ML VALIDATED (BEAR)"
+            : "ML NEUTRAL";
+  const mlBadgeStyle = !mlProdReady || mlBadgeText === "ML NEUTRAL"
+    ? "bg-amber-500/15 text-amber-300"
+    : mlConflictsSignal
+      ? "bg-rose-500/15 text-rose-300"
+      : bullProb !== null && bullProb >= 0.55
+        ? "bg-emerald-500/15 text-emerald-400"
+        : "bg-rose-500/15 text-rose-300";
+
+  const canonicalStrategy = selectedStrategyName || signal.strategy_id || signal.strategy_name || "Multi-Engine";
+
   return (
     <aside className="flex h-full flex-col gap-3 overflow-y-auto rounded-lg border border-slate-800/90 bg-[#0f1623] p-3.5">
       {/* Header & Quick Actions */}
@@ -118,6 +144,17 @@ export function SignalDetailPanel({
             <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
               {signal.horizon.toUpperCase()}
             </span>
+            {(signal.is_stale || signal.is_delayed_data) && (
+              <span
+                className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                  signal.is_stale
+                    ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                    : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                }`}
+              >
+                {signal.data_freshness_label || (signal.is_stale ? "STALE_BLOCKED" : "DELAYED_EOD")}
+              </span>
+            )}
           </div>
           {signal.company_name && (
             <div className="text-[11px] text-slate-400">{signal.company_name}</div>
@@ -158,14 +195,8 @@ export function SignalDetailPanel({
           <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">
             AI Analysis Summary
           </span>
-          <span
-            className={`rounded px-1.5 py-0.5 font-mono text-[9px] ${
-              mlPrediction?.production_ready
-                ? "bg-emerald-500/15 text-emerald-400"
-                : "bg-amber-500/15 text-amber-300"
-            }`}
-          >
-            {mlPrediction?.production_ready ? "ML VALIDATED" : "NOT PROD READY"}
+          <span className={`rounded px-1.5 py-0.5 font-mono text-[9px] ${mlBadgeStyle}`}>
+            {mlBadgeText}
           </span>
         </div>
 
@@ -203,9 +234,7 @@ export function SignalDetailPanel({
         <div className="mt-2 space-y-1 text-[11px] text-slate-300">
           <div className="flex justify-between">
             <span className="text-slate-500">Strategy:</span>
-            <span className="font-mono text-slate-200">
-              {selectedStrategyName || signal.strategy_name || "Multi-Engine"}
-            </span>
+            <span className="font-mono text-slate-200">{canonicalStrategy}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-500">Market Regime:</span>
@@ -220,13 +249,21 @@ export function SignalDetailPanel({
           </div>
         </div>
 
-        {(Boolean(mlPrediction?.readiness_reason) || Boolean(rp.rejection_reason)) && (
+        {(Boolean(mlPrediction?.readiness_reason) ||
+          Boolean(rp.rejection_reason) ||
+          (signal.blocking_reasons?.length ?? 0) > 0 ||
+          (rp.risk_warnings?.length ?? 0) > 0) && (
           <div className="mt-2 space-y-1">
             {typeof mlPrediction?.readiness_reason === "string" && !mlPrediction?.production_ready && (
               <div className="rounded border border-amber-500/25 bg-amber-500/10 p-1.5 text-[10px] text-amber-300">
                 Warning: {mlPrediction.readiness_reason}
               </div>
             )}
+            {(rp.risk_warnings ?? []).map((w, idx) => (
+              <div key={idx} className="rounded border border-amber-500/25 bg-amber-500/10 p-1.5 text-[10px] text-amber-300">
+                Risk Notice: {w}
+              </div>
+            ))}
             {rp.rejection_reason && (
               <div className="rounded border border-rose-500/25 bg-rose-500/10 p-1.5 text-[10px] text-rose-300">
                 Risk Gate: {rp.rejection_reason}
@@ -242,11 +279,26 @@ export function SignalDetailPanel({
           <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
             Trade Setup &amp; Risk Plan
           </span>
-          <span className={`font-mono text-[10px] ${rp.approved ? "text-emerald-400" : "text-slate-400"}`}>
-            {rp.approved ? "RISK APPROVED" : "CAPITAL PRESERVED"}
+          <span className={`font-mono text-[10px] ${rp.approved ? "text-emerald-400" : "text-rose-400"}`}>
+            {rp.approved
+              ? sizeMult < 1
+                ? `RISK APPROVED (${(sizeMult * 100).toFixed(0)}% SIZE)`
+                : "RISK APPROVED"
+              : "CAPITAL PRESERVED"}
           </span>
         </div>
         <div className="divide-y divide-slate-800/60">
+          {signal.entry_type && (
+            <RiskRow
+              label="Entry Type"
+              value={
+                rp.limit_entry_price
+                  ? `${signal.entry_type} (${formatINR(rp.limit_entry_price)})`
+                  : signal.entry_type
+              }
+              tone={signal.entry_type === "WATCH" ? "bear" : "accent"}
+            />
+          )}
           <RiskRow
             label="Entry Zone"
             value={
@@ -256,7 +308,11 @@ export function SignalDetailPanel({
             }
           />
           <RiskRow label="Stop Loss (ATR)" value={formatINR(rp.stop_loss)} tone="bear" />
-          <RiskRow label="Target 1" value={formatINR(rp.target_1)} tone="bull" />
+          <RiskRow
+            label={rp.capped_at_htf_level ? "Target 1 (HTF Cap)" : "Target 1"}
+            value={formatINR(rp.target_1)}
+            tone="bull"
+          />
           <RiskRow label="Target 2" value={formatINR(rp.target_2)} tone="bull" />
           <RiskRow label="Target 3" value={formatINR(rp.target_3)} tone="bull" />
           <RiskRow
@@ -520,6 +576,31 @@ export function SignalDetailPanel({
       )}
 
       {/* Reasons Behind Prediction */}
+      {(signal.entry_quality_gates?.length ?? 0) > 0 && (
+        <div className="rounded-md border border-slate-800 bg-[#0b0f17] p-3">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+            <span>Entry Quality Gates</span>
+            <span className="font-mono text-[10px] text-sky-400">
+              {signal.entry_quality_gates!.filter((g) => g.passed).length}/
+              {signal.entry_quality_gates!.length} PASS
+            </span>
+          </div>
+          <div className="space-y-1 text-[10px]">
+            {signal.entry_quality_gates!.map((g) => (
+              <div key={g.gate} className="flex items-start gap-1.5">
+                <span className={g.passed ? "text-emerald-400" : "text-rose-400"}>
+                  {g.passed ? "✓" : "✗"}
+                </span>
+                <div>
+                  <span className="font-mono text-slate-300">{g.gate}: </span>
+                  <span className="text-slate-400">{g.reason}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="rounded-md border border-slate-800 bg-[#0b0f17] p-3">
         <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
           Reasons Behind Prediction

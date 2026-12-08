@@ -13,6 +13,7 @@ from app.engines.alerts.notifier import get_shared_alert_engine
 from app.engines.data_ingestion.nse_calendar import NSETradingCalendar
 from app.schemas.signal import HorizonType
 from app.services.automation_service import get_shared_automation_service
+from app.services.decision_ledger import get_shared_decision_ledger
 from app.services.mlops_service import get_shared_mlops_service
 
 router = APIRouter(prefix="/monitoring", tags=["Monitoring, Alerts & MLOps"])
@@ -189,3 +190,15 @@ async def run_controlled_learning_cycle(
 async def get_automation_logs() -> List[Dict[str, Any]]:
     status = await asyncio.to_thread(get_shared_automation_service().get_full_status)
     return status["logs"]
+
+
+@router.get("/strategy-health")
+async def get_strategy_health_status() -> Dict[str, Any]:
+    """Return rolling 30-trade strategy PF metrics and auto-disabled strategy status."""
+    return await asyncio.to_thread(get_shared_decision_ledger().get_health_summary)
+
+
+@router.post("/strategy-health/run")
+async def trigger_daily_strategy_health_check(_: str = Depends(require_auth)) -> Dict[str, Any]:
+    """Execute daily rolling 30-trade outcome verification & auto-disable job on demand."""
+    return await get_shared_automation_service().run_daily_strategy_health_check()

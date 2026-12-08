@@ -1,6 +1,6 @@
 """Signals endpoints for generating and retrieving persisted BUY/SELL/WAIT signals."""
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import desc, select
@@ -11,6 +11,7 @@ from app.db.session import get_db
 from app.models.instrument import Instrument
 from app.models.signal import TradingSignal
 from app.schemas.signal import HorizonType, RiskPlanOut, SignalAction, SignalOut
+from app.services.decision_ledger import get_shared_decision_ledger
 from app.services.signal_service import get_shared_signal_service
 
 router = APIRouter(prefix="/signals", tags=["Trading Signals"])
@@ -139,3 +140,21 @@ async def list_signal_history(
         )
         for t in tracked[:limit]
     ]
+
+
+@router.get("/ledger")
+async def get_signal_decision_ledger(
+    symbol: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+) -> Dict[str, Any]:
+    """Return full Signal Decision Ledger (strategy_id, gate map, risk audit, timestamps, outcomes)."""
+    clean_sym = validate_symbol_input(symbol) if symbol else None
+    ledger = get_shared_decision_ledger()
+    summary = ledger.get_health_summary()
+    return {
+        "entries": ledger.list_entries(symbol=clean_sym, limit=limit),
+        "total_ledger_entries": summary["total_ledger_entries"],
+        "disabled_strategies": summary["disabled_strategies"],
+        "strategy_rolling_metrics": summary["strategy_rolling_metrics"],
+        "last_health_check_at": summary["last_health_check_at"],
+    }

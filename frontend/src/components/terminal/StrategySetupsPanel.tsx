@@ -151,30 +151,43 @@ export function StrategySetupsPanel({
                 </div>
 
                 <div className="mt-1.5 flex flex-wrap gap-4 font-mono text-[10px] tabular-nums text-slate-400">
-                  <span>
-                    Historical ({s.historical_performance.trades ?? 0} trades): Win{" "}
-                    <span className="text-slate-200">
-                      {s.historical_performance.win_rate_pct ?? 0}%
+                  {Number(s.historical_performance.trades ?? 0) >= 30 ? (
+                    <>
+                      <span>
+                        Causal ({s.historical_performance.trades} trades): Win{" "}
+                        <span className="text-slate-200">
+                          {s.historical_performance.win_rate_pct ?? 0}%
+                        </span>
+                        {s.historical_performance.wilson_lower_pct !== undefined && (
+                          <span className="text-slate-500">
+                            {" "}[95% CI {String(s.historical_performance.wilson_lower_pct)}–{String(s.historical_performance.wilson_upper_pct)}%]
+                          </span>
+                        )}
+                      </span>
+                      <span>
+                        Avg Ret:{" "}
+                        <span
+                          className={
+                            (s.historical_performance.avg_return_pct ?? 0) >= 0
+                              ? "text-emerald-400"
+                              : "text-red-400"
+                          }
+                        >
+                          {s.historical_performance.avg_return_pct ?? 0}%
+                        </span>
+                      </span>
+                      <span>
+                        Profit Factor:{" "}
+                        <span className="text-sky-300">
+                          {s.historical_performance.profit_factor ?? 0}
+                        </span>
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-amber-300/90">
+                      Sample N={s.historical_performance.trades ?? 0} &lt; 30 minimum (historical stats suppressed)
                     </span>
-                  </span>
-                  <span>
-                    Avg Ret:{" "}
-                    <span
-                      className={
-                        (s.historical_performance.avg_return_pct ?? 0) >= 0
-                          ? "text-emerald-400"
-                          : "text-red-400"
-                      }
-                    >
-                      {s.historical_performance.avg_return_pct ?? 0}%
-                    </span>
-                  </span>
-                  <span>
-                    Profit Factor:{" "}
-                    <span className="text-sky-300">
-                      {s.historical_performance.profit_factor ?? 0}
-                    </span>
-                  </span>
+                  )}
                   {s.target_probability !== null && s.target_probability !== undefined && (
                     <span>
                       P(Target): <span className="text-emerald-300">{(s.target_probability * 100).toFixed(1)}%</span>

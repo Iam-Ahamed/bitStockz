@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from app.core.logging import get_logger
+from app.engines.data_ingestion.bhavcopy_sync import NSEBhavcopyStore, get_shared_bhavcopy_store
 from app.engines.data_ingestion.nse_calendar import NSETradingCalendar
 from app.engines.data_ingestion.providers.base import FreshnessStatus, ProviderFetchResult
 from app.engines.data_ingestion.providers.router import MarketDataProviderRouter
@@ -43,11 +44,13 @@ class IndianStockDataEngine:
         registry: Optional[InstrumentMasterRegistry] = None,
         router: Optional[MarketDataProviderRouter] = None,
         resampler: Optional[MultiTimeframeResampler] = None,
+        bhavcopy_store: Optional[NSEBhavcopyStore] = None,
     ) -> None:
         self.validator = validator or MarketDataValidator()
         self.registry = registry or InstrumentMasterRegistry()
         self.router = router or MarketDataProviderRouter()
         self.resampler = resampler or MultiTimeframeResampler()
+        self.bhavcopy_store = bhavcopy_store or get_shared_bhavcopy_store()
         self.last_fetch_meta: Dict[str, object] = {}
 
     def list_universe(
@@ -175,6 +178,28 @@ class IndianStockDataEngine:
             pass
         return 365
 
+    def clear_caches(self, symbols: Optional[List[str]] = None) -> int:
+        """Clear in-memory provider caches (e.g., on manual Refresh)."""
+        cleared = 0
+        for provider in self.router.providers:
+            fn = getattr(provider, "clear_cache", None)
+            if callable(fn):
+                cleared += int(fn(symbols) or 0)
+        return cleared
+
+    def _active_batch_provider(self, timeframe: str):
+        for provider in self.router.providers:
+            if not provider.is_configured():
+                continue
+            cap = provider.get_capabilities()
+            if timeframe not in cap.supported_timeframes:
+                continue
+            # Only use bulk download shortcut if the primary active provider supports fetch_batch_candles
+            if hasattr(provider, "fetch_batch_candles"):
+                return provider
+            return None
+        return None
+
     def fetch_batch_ohlcv(
         self,
         items: List[Tuple[str, str]],
@@ -188,6 +213,98 @@ class IndianStockDataEngine:
         results: Dict[Tuple[str, str], ValidationReport] = {}
         if not items:
             return results
+
+        # Use bulk multi-ticker provider batching when unmocked and primary active provider supports it
+        batch_provider = (
+            self._active_batch_provider(timeframe)
+            if len(items) > 1 and getattr(self.fetch_ohlcv, "__func__", None) is IndianStockDataEngine.fetch_ohlcv
+            else None
+        )
+        if batch_provider is not None:
+            now_ist = datetime.now(tz=IST)
+            days = self._parse_period_days(period) if period else DEFAULT_LOOKBACK_DAYS.get(timeframe, 365)
+            start_dt = now_ist - timedelta(days=days)
+            inst_map = {(sym, exch): self.get_instrument_meta(sym, exch) for sym, exch in items}
+
+            # Fast path for daily scans outside live trading session: read NSE EOD bars from SQLite Bhavcopy store
+            raw_fn = getattr(batch_provider.fetch_batch_candles, "__func__", None)
+            unmocked_yf_batch = (
+                raw_fn is not None
+                and getattr(raw_fn, "__name__", "") == "fetch_batch_candles"
+                and type(batch_provider).__name__ == "YFinanceFallbackProvider"
+            )
+            bhav_dfs: Dict[str, pd.DataFrame] = {}
+            session_status = NSETradingCalendar.get_session_status(now_ist)
+            if (
+                timeframe == "1d"
+                and unmocked_yf_batch
+                and session_status != "OPEN"
+                and self.bhavcopy_store.latest_synced_trade_date() is not None
+            ):
+                nse_eq_syms = [
+                    inst.symbol
+                    for inst in inst_map.values()
+                    if inst.exchange == "NSE" and inst.instrument_type == "EQUITY"
+                ]
+                if nse_eq_syms:
+                    bhav_dfs = self.bhavcopy_store.get_batch_dfs(
+                        nse_eq_syms, start_date=start_dt.date().isoformat(), end_date=now_ist.date().isoformat()
+                    )
+
+            missing_insts: List[UniverseInstrument] = []
+            for sym, exch in items:
+                inst = inst_map[(sym, exch)]
+                b_df = bhav_dfs.get(inst.symbol) if (inst.exchange == "NSE" and inst.instrument_type == "EQUITY") else None
+                if b_df is not None and len(b_df) >= max(min_bars, 25):
+                    report = self.validator.validate(
+                        df=b_df,
+                        min_bars=min_bars,
+                        timeframe=timeframe,
+                        now=now_ist,
+                        enforce_freshness=enforce_freshness,
+                    )
+                    if report.passed and not report.is_stale:
+                        report.warnings = ["Served fast from synced NSE UDiFF EOD Bhavcopy archive."] + report.warnings
+                        results[(sym, exch)] = report
+                        continue
+                missing_insts.append(inst)
+
+            raw_batch = (
+                batch_provider.fetch_batch_candles(
+                    instruments=missing_insts,
+                    timeframe=timeframe,
+                    start_dt=start_dt,
+                    end_dt=now_ist,
+                )
+                if missing_insts
+                else {}
+            )
+            for sym, exch in items:
+                if (sym, exch) in results:
+                    continue
+                inst = inst_map[(sym, exch)]
+                res = raw_batch.get((inst.symbol, inst.exchange))
+                if res is None or not res.success:
+                    results[(sym, exch)] = ValidationReport(
+                        passed=False,
+                        cleaned_df=pd.DataFrame(),
+                        warnings=[res.error or "No batch bars available."] if res else ["No batch response."],
+                        is_stale=True,
+                        stale_reason="Provider returned no candles.",
+                        allow_signal_generation=False,
+                    )
+                else:
+                    report = self.validator.validate(
+                        df=res.df,
+                        min_bars=min_bars,
+                        timeframe=timeframe,
+                        now=now_ist,
+                        enforce_freshness=enforce_freshness,
+                    )
+                    report.warnings = res.warnings + report.warnings
+                    results[(sym, exch)] = report
+            return results
+
         with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(items)))) as pool:
             futs = {
                 pool.submit(

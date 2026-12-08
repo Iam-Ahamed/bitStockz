@@ -42,6 +42,8 @@ class RiskAdjustedRankingEngine:
         risk_reward_ratio: Optional[float],
         avg_daily_turnover_cr: float,
         sector_momentum_pct: float = 0.0,
+        risk_approved: Optional[bool] = None,
+        suppress_stock_rs: bool = False,
     ) -> RankingAssessment:
         # 1. ML Probability Quality (rewards production-validated AUC & distance from 0.5)
         prod_ready = bool(ml.get("production_ready", False))
@@ -70,14 +72,14 @@ class RiskAdjustedRankingEngine:
         else:
             regime_pts = 1.5  # HIGH_VOLATILITY / UNUSUAL
 
-        # 5. Sector Strength & Relative Strength vs NIFTY
+        # 5. Sector Strength & Relative Strength vs NIFTY (suppressed if beta-explained in >75% breadth rally)
         rs_nifty = float(technical.get("rs_vs_nifty_roc_10", 0.0))
         if action == SignalAction.SELL:
             sector_pts = min(6.0, max(0.0, -sector_momentum_pct * 2.0 + 2.0))
-            rs_pts = min(8.0, max(0.0, -rs_nifty * 2.0 + 2.0))
+            rs_pts = 0.0 if suppress_stock_rs else min(8.0, max(0.0, -rs_nifty * 2.0 + 2.0))
         else:
             sector_pts = min(6.0, max(0.0, sector_momentum_pct * 2.0 + 2.0))
-            rs_pts = min(8.0, max(0.0, rs_nifty * 2.0 + 2.0))
+            rs_pts = 0.0 if suppress_stock_rs else min(8.0, max(0.0, rs_nifty * 2.0 + 2.0))
 
         # 6. Volume Confirmation
         rel_vol = float(technical.get("relative_volume", 1.0))
@@ -121,15 +123,20 @@ class RiskAdjustedRankingEngine:
         )
         ranking_score = round(float(np.clip(total, 0.0, 100.0)), 2)
 
-        # Assign explicit Signal Quality Level
+        # Assign explicit Signal Quality Level consistent with Risk Gate approval
         atr_pct = float(technical.get("atr_pct", 1.5))
-        if regime == "UNUSUAL_MARKET_CONDITIONS" or atr_pct >= 5.0:
-            quality_level = SignalQualityLevel.AVOID_HIGH_RISK.value
-        elif action == SignalAction.WAIT and ranking_score < 45.0:
-            quality_level = SignalQualityLevel.INSUFFICIENT_CONFIRMATION.value
-        elif action != SignalAction.WAIT and ranking_score >= 68.0 and (risk_reward_ratio or 0.0) >= 1.7:
+        if risk_approved is False or action == SignalAction.WAIT:
+            if regime == "UNUSUAL_MARKET_CONDITIONS" or atr_pct >= 5.0:
+                quality_level = SignalQualityLevel.AVOID_HIGH_RISK.value
+            elif ranking_score >= 42.0:
+                quality_level = SignalQualityLevel.WATCHLIST_CANDIDATE.value
+            else:
+                quality_level = SignalQualityLevel.INSUFFICIENT_CONFIRMATION.value
+        elif regime == "UNUSUAL_MARKET_CONDITIONS" or atr_pct >= 5.0:
+            quality_level = SignalQualityLevel.MODERATE_QUALITY.value
+        elif ranking_score >= 68.0 and (risk_reward_ratio or 0.0) >= 1.7:
             quality_level = SignalQualityLevel.HIGH_QUALITY.value
-        elif action != SignalAction.WAIT and ranking_score >= 52.0:
+        elif ranking_score >= 52.0:
             quality_level = SignalQualityLevel.MODERATE_QUALITY.value
         elif ranking_score >= 42.0:
             quality_level = SignalQualityLevel.WATCHLIST_CANDIDATE.value

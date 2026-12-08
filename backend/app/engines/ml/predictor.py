@@ -7,15 +7,19 @@ import pandas as pd
 import shap
 from sklearn.ensemble import GradientBoostingRegressor
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import TimeSeriesSplit
 from xgboost import XGBClassifier
 
+from app.core.config import get_settings
 from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
 from app.engines.ml.ai_indicators import compute_custom_ai_indicators
 from app.engines.ml.features import FEATURE_COLUMNS, FeatureEngineer, REGIME_CODE_MAP
 from app.engines.ml.model_manager import ModelManager
 from app.engines.ml.models_sequence import SequenceModelRunner
-from app.engines.ml.models_tabular import TabularModelSuite
+from app.engines.ml.models_tabular import (
+    TabularModelSuite,
+    calibrate_oof_probabilities,
+    purged_embargoed_splits,
+)
 
 
 class MLPredictionEngine:
@@ -123,6 +127,8 @@ class MLPredictionEngine:
                 "validation_accuracy": round(ens_acc, 4),
                 "validation_roc_auc": round(ens_auc, 4),
                 "brier_score": round(ens_brier, 4),
+                "calibration_method": str(saved_metrics.get("calibration_method", "platt")),
+                "expected_calibration_error": float(saved_metrics.get("expected_calibration_error", 0.0)),
                 "ml_score": round(float(np.clip(raw_score, -100.0, 100.0)), 2),
                 "per_model_metrics": {
                     k: {"accuracy": ens_acc, "roc_auc": ens_auc, "brier_score": ens_brier, "weight": round(float(weights.get(k, 1.0)) / w_sum, 4), "prob_calibrated": round(per_probs[k], 4)}
@@ -206,9 +212,11 @@ class MLPredictionEngine:
                 "shap_drivers": {},
             }
 
-        # 1. Fit & chronologically validate tabular models with true horizon purge_gap
+        # 1. Fit & chronologically validate tabular models with true horizon purge_gap & embargo >= fwd_bars
+        settings = get_settings()
+        eff_embargo = max(fwd_bars, int(settings.ML_EMBARGO_BARS))
         evals = self.tabular_suite.fit_and_evaluate(
-            X, y_dir, X_latest, purge_gap=fwd_bars, fast_mode=fast_screener_mode
+            X, y_dir, X_latest, purge_gap=fwd_bars, embargo_gap=eff_embargo, fast_mode=fast_screener_mode
         )
         priors = reg.get("priors", {"tree": 1.0, "linear": 1.0, "sequence": 1.0})
 
@@ -235,6 +243,7 @@ class MLPredictionEngine:
                 architecture=sequence_arch,
                 tabular_auc=best_tab_auc,
                 purge_gap=fwd_bars,
+                embargo_gap=eff_embargo,
                 latest_window=latest_win,
             )
 
@@ -246,47 +255,75 @@ class MLPredictionEngine:
         ensemble_bull_prob = float(np.clip(ensemble_bull_prob, 0.01, 0.99))
         ensemble_bear_prob = round(1.0 - ensemble_bull_prob, 4)
 
-        # Ensemble out-of-sample metrics
+        # Ensemble out-of-sample metrics + Platt-vs-Isotonic reliability curve + per-regime OOF breakdown
         ref_key = "xgboost" if "xgboost" in evals else next(iter(evals))
         valid_mask = evals[ref_key].oof_mask
         y_arr = y_dir.to_numpy(dtype=int)
-        oof_ens = sum(evals[k].oof_probs * norm_weights[k] for k in evals)
+        oof_ens_raw = sum(evals[k].oof_probs * norm_weights[k] for k in evals)
+        ens_cal = calibrate_oof_probabilities(oof_ens_raw, y_arr, valid_mask, ensemble_bull_prob)
+        if valid_mask.sum() >= 25 and ens_cal["is_calibrated"]:
+            ensemble_bull_prob = float(np.clip(ens_cal["latest_calibrated"], 0.01, 0.99))
+            ensemble_bear_prob = round(1.0 - ensemble_bull_prob, 4)
+        oof_ens = ens_cal["oof_calibrated"]
         if valid_mask.sum() >= 15 and len(np.unique(y_arr[valid_mask])) == 2:
             from sklearn.metrics import accuracy_score, brier_score_loss, roc_auc_score
 
             ens_acc = round(float(accuracy_score(y_arr[valid_mask], (oof_ens[valid_mask] >= 0.5).astype(int))), 4)
             ens_auc = round(float(roc_auc_score(y_arr[valid_mask], oof_ens[valid_mask])), 4)
-            ens_brier = round(float(brier_score_loss(y_arr[valid_mask], oof_ens[valid_mask])), 4)
+            ens_brier = float(ens_cal["brier_after"])
         else:
             ens_acc, ens_auc, ens_brier = 0.5, 0.5, 0.25
 
-        # 3. Probability of reaching Target 1 before Stop Loss (chronologically OOF-calibrated XGBoost)
+        # Per-regime OOF performance metrics on held-out folds
+        inv_regime = {float(v): k for k, v in REGIME_CODE_MAP.items()}
+        regime_oof_metrics: Dict[str, Dict[str, Any]] = {}
+        if valid_mask.sum() >= 10 and "regime_code" in X.columns:
+            from sklearn.metrics import accuracy_score as _acc_sc, brier_score_loss as _brier_sc, roc_auc_score as _auc_sc
+
+            reg_codes = X["regime_code"].to_numpy(dtype=float)
+            for r_code in np.unique(reg_codes[valid_mask]):
+                r_mask = valid_mask & (reg_codes == r_code)
+                cnt = int(np.sum(r_mask))
+                if cnt < 5:
+                    continue
+                r_name = inv_regime.get(float(r_code), "SIDEWAYS_MARKET")
+                r_y = y_arr[r_mask]
+                r_p = oof_ens[r_mask]
+                r_acc = round(float(_acc_sc(r_y, (r_p >= 0.5).astype(int))), 4)
+                r_brier = round(float(_brier_sc(r_y, r_p)), 4)
+                r_auc = round(float(_auc_sc(r_y, r_p)), 4) if len(np.unique(r_y)) == 2 else None
+                regime_oof_metrics[r_name] = {
+                    "samples": cnt,
+                    "accuracy": r_acc,
+                    "roc_auc": r_auc,
+                    "brier_score": r_brier,
+                }
+
+        # 3. Probability of reaching Target 1 before Stop Loss (purged+embargoed OOF-calibrated XGBoost)
         prob_t1_sl = ensemble_bull_prob
         t1_clf = None
         if y_t1_sl.nunique() >= 2 and len(X) >= 60:
             t1_oof = np.full(len(X), 0.5, dtype=float)
             t1_mask = np.zeros(len(X), dtype=bool)
             if not fast_screener_mode:
-                tscv = TimeSeriesSplit(n_splits=3, gap=min(fwd_bars, max(1, len(X) // 10)))
-                for tr_i, val_i in tscv.split(X):
+                for tr_i, val_i in purged_embargoed_splits(len(X), n_splits=3, purge_gap=fwd_bars, embargo_gap=eff_embargo):
                     if len(tr_i) >= 20 and y_t1_sl.iloc[tr_i].nunique() >= 2:
                         f_clf = XGBClassifier(n_estimators=70, learning_rate=0.05, max_depth=3, eval_metric="logloss", random_state=42, n_jobs=1)
                         f_clf.fit(X.iloc[tr_i], y_t1_sl.iloc[tr_i])
                         t1_oof[val_i] = f_clf.predict_proba(X.iloc[val_i])[:, 1]
                         t1_mask[val_i] = True
             t1_clf = XGBClassifier(
-                n_estimators=70, learning_rate=0.05, max_depth=3, eval_metric="logloss", random_state=42, n_jobs=1
+                n_estimators=40 if fast_screener_mode else 70,
+                learning_rate=0.05,
+                max_depth=3,
+                eval_metric="logloss",
+                random_state=42,
+                n_jobs=1,
             )
             t1_clf.fit(X, y_t1_sl)
             raw_t1 = float(t1_clf.predict_proba(X_latest)[0, 1])
-            if t1_mask.sum() >= 25 and len(np.unique(y_t1_sl.to_numpy(dtype=int)[t1_mask])) >= 2:
-                try:
-                    cal = LogisticRegression(C=1.0, max_iter=200).fit(t1_oof[t1_mask].reshape(-1, 1), y_t1_sl.iloc[t1_mask])
-                    prob_t1_sl = float(np.clip(cal.predict_proba(np.array([[raw_t1]]))[0, 1], 0.01, 0.99))
-                except Exception:
-                    prob_t1_sl = float(np.clip(raw_t1, 0.01, 0.99))
-            else:
-                prob_t1_sl = float(np.clip(raw_t1, 0.01, 0.99))
+            t1_cal = calibrate_oof_probabilities(t1_oof, y_t1_sl.to_numpy(dtype=int), t1_mask, raw_t1)
+            prob_t1_sl = float(t1_cal["latest_calibrated"])
 
         # 4. Expected return distribution
         ret_dist = (
@@ -333,13 +370,17 @@ class MLPredictionEngine:
             )
         )
 
-        # 6. SHAP Attribution
+        # 6. Cross-Fold SHAP Stability Pruning & Attribution
         if fast_screener_mode:
             imps = getattr(evals[ref_key].fitted_model, "feature_importances_", np.zeros(len(FEATURE_COLUMNS)))
             ranked_imps = sorted(zip(FEATURE_COLUMNS, imps), key=lambda x: abs(float(x[1])), reverse=True)[:8]
             shap_drivers = {k: round(float(v), 4) for k, v in ranked_imps}
+            shap_stability = {"status": "skipped_fast_screener", "pruned_features": [], "stable_features_count": len(FEATURE_COLUMNS)}
         else:
-            shap_drivers = self._compute_shap(evals[ref_key].fitted_model, X_latest)
+            shap_stability = self._audit_shap_stability(evals[ref_key].fold_models, X)
+            raw_shap = self._compute_shap(evals[ref_key].fitted_model, X_latest)
+            pruned_set = set(shap_stability.get("pruned_features", []))
+            shap_drivers = {k: v for k, v in raw_shap.items() if k not in pruned_set} or raw_shap
 
         # 7. 13 Custom AI Indicators
         ai_indicators = compute_custom_ai_indicators(
@@ -390,6 +431,12 @@ class MLPredictionEngine:
             "validation_accuracy": ens_acc,
             "validation_roc_auc": ens_auc,
             "brier_score": ens_brier,
+            "brier_score_uncalibrated": float(ens_cal["brier_before"]),
+            "calibration_method": str(ens_cal["method"]),
+            "expected_calibration_error": float(ens_cal["ece"]),
+            "reliability_curve": list(ens_cal["reliability_curve"]),
+            "regime_oof_metrics": regime_oof_metrics,
+            "shap_stability": shap_stability,
             "ml_score": round(float(np.clip(raw_score, -100.0, 100.0)), 2),
             "per_model_metrics": per_model_metrics,
             "sequence_model": seq_res,
@@ -401,7 +448,14 @@ class MLPredictionEngine:
                 "feature_columns": FEATURE_COLUMNS,
                 "t1_clf": t1_clf,
                 "ret_dist_baseline": ret_dist,
-                "metrics": {"validation_accuracy": ens_acc, "validation_roc_auc": ens_auc, "brier_score": ens_brier, "samples": int(len(X))},
+                "metrics": {
+                    "validation_accuracy": ens_acc,
+                    "validation_roc_auc": ens_auc,
+                    "brier_score": ens_brier,
+                    "calibration_method": str(ens_cal["method"]),
+                    "expected_calibration_error": float(ens_cal["ece"]),
+                    "samples": int(len(X)),
+                },
                 "production_ready": prod_ready,
             },
             "feature_matrix": X,
@@ -435,6 +489,58 @@ class MLPredictionEngine:
                 "p90_pct": round(float(np.percentile(y_fwd_ret, 90)), 3),
                 "std_pct": round(float(y_fwd_ret.std(ddof=1)), 3),
             }
+
+    @staticmethod
+    def _audit_shap_stability(
+        fold_models: list,
+        X: pd.DataFrame,
+    ) -> Dict[str, Any]:
+        """Compute cross-fold SHAP stability & prune zero/sign-flipping features across CV splits."""
+        settings = get_settings()
+        min_folds = int(settings.ML_SHAP_STABILITY_MIN_FOLDS)
+        min_cons = float(settings.ML_SHAP_MIN_SIGN_CONSISTENCY)
+        if not fold_models or len(fold_models) < min_folds:
+            return {"status": "insufficient_folds", "pruned_features": [], "stable_features_count": len(FEATURE_COLUMNS)}
+
+        fold_means: List[np.ndarray] = []
+        for f_model, val_idx in fold_models:
+            try:
+                sample_x = X.iloc[val_idx[: min(24, len(val_idx))]]
+                exp = shap.TreeExplainer(f_model)
+                svals = exp.shap_values(sample_x)
+                if isinstance(svals, list):
+                    arr = np.asarray(svals[-1], dtype=float)
+                elif np.ndim(svals) == 3:
+                    arr = np.asarray(svals, dtype=float)[:, :, -1]
+                else:
+                    arr = np.asarray(svals, dtype=float)
+                fold_means.append(np.mean(arr, axis=0))
+            except Exception:
+                continue
+
+        if len(fold_means) < min_folds:
+            return {"status": "skipped", "pruned_features": [], "stable_features_count": len(FEATURE_COLUMNS)}
+
+        mat = np.vstack(fold_means)  # (n_folds, n_features)
+        pruned: List[str] = []
+        stable: List[str] = []
+        for idx, col in enumerate(FEATURE_COLUMNS):
+            col_vals = mat[:, idx]
+            mean_abs = float(np.mean(np.abs(col_vals)))
+            pos_frac = float(np.mean(col_vals > 0))
+            neg_frac = float(np.mean(col_vals < 0))
+            consistency = max(pos_frac, neg_frac)
+            if mean_abs < 1e-4 or consistency < min_cons:
+                pruned.append(col)
+            else:
+                stable.append(col)
+        return {
+            "status": "evaluated",
+            "folds_evaluated": len(fold_means),
+            "stable_features_count": len(stable),
+            "pruned_features_count": len(pruned),
+            "pruned_features": pruned,
+        }
 
     @staticmethod
     def _compute_shap(model: Any, X_latest: pd.DataFrame) -> Dict[str, float]:

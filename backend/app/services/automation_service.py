@@ -15,6 +15,7 @@ from app.engines.alerts.monitoring_engine import SignalMonitoringEngine
 from app.engines.alerts.notifier import get_shared_alert_engine
 from app.engines.data_ingestion.nse_calendar import NSETradingCalendar
 from app.schemas.signal import HorizonType
+from app.services.decision_ledger import get_shared_decision_ledger
 from app.services.mlops_service import get_shared_mlops_service
 from app.services.portfolio_service import get_shared_portfolio_service
 from app.services.refresh_service import get_shared_refresh_service
@@ -72,6 +73,7 @@ class AutomationOrchestratorService:
             "auto_trading_enabled": False,  # Strictly locked disabled by default for safety
             "intervals": self._default_intervals(),
             "last_successful_scan_at": None,
+            "last_strategy_health_at": None,
             "failed_jobs_count": 0,
             "logs": [],
         }
@@ -90,6 +92,7 @@ class AutomationOrchestratorService:
             "auto_trading_enabled": False,  # Always enforce safety default
             "intervals": merged_intervals,
             "last_successful_scan_at": data.get("last_successful_scan_at"),
+            "last_strategy_health_at": data.get("last_strategy_health_at"),
             "failed_jobs_count": int(data.get("failed_jobs_count", 0)),
             "logs": list(data.get("logs", [])),
         }
@@ -195,6 +198,10 @@ class AutomationOrchestratorService:
 
             msg = f"Completed {interval} scan ({scr.eligible_count} eligible, {len(events)} monitoring events)"
             self.append_log("INFO", f"SCAN_{interval}", msg)
+
+            # Run daily rolling 30-trade strategy health check on daily/weekly scans or once per 24h
+            if interval in ("1d", "1wk"):
+                await self.run_daily_strategy_health_check()
             try:
                 await broadcast_ws_event(
                     {
@@ -224,9 +231,30 @@ class AutomationOrchestratorService:
     async def _scheduler_loop(self) -> None:
         logger.info("continuous_monitoring_loop_started")
         try:
-            await asyncio.wait_for(self._stop_event.wait(), timeout=35.0)
+            await asyncio.wait_for(self._stop_event.wait(), timeout=3.0)
+            return
         except asyncio.TimeoutError:
             pass
+
+        # Non-blocking startup warm-up: sync missing NSE Bhavcopy days & pre-warm NIFTY50 screener
+        try:
+            ref_svc = get_shared_refresh_service()
+            sig_svc = get_shared_signal_service()
+            allowed = {
+                i.symbol
+                for i in ref_svc.data_engine.list_universe(exchange="NSE")
+                if i.instrument_type == "EQUITY"
+            }
+            await asyncio.to_thread(
+                ref_svc.data_engine.bhavcopy_store.sync_recent_days,
+                calendar_days=210,
+                max_workers=8,
+                allowed_symbols=allowed,
+            )
+            await sig_svc.run_screener(horizon=HorizonType.SHORT_TERM, universe="NIFTY50", limit=25)
+        except Exception as exc:
+            logger.debug("startup_prewarm_skip", error=str(exc))
+
         while not self._stop_event.is_set():
             try:
                 state = self._load()
@@ -251,6 +279,17 @@ class AutomationOrchestratorService:
                             # Heavy fetch/ML work inside run_screener is offloaded to worker threads,
                             # keeping execute_scan_and_monitor on the main event loop for WS broadcasts.
                             await self.execute_scan_and_monitor(interval=iv, universe="NIFTY50")
+
+                    # Ensure daily rolling 30-trade strategy health check runs at least once every 24h
+                    last_health = state.get("last_strategy_health_at")
+                    health_due = True
+                    if last_health:
+                        try:
+                            health_due = (now - datetime.fromisoformat(last_health)).total_seconds() >= 86400
+                        except Exception:
+                            health_due = True
+                    if health_due:
+                        await self.run_daily_strategy_health_check()
             except Exception as exc:
                 logger.warning("scheduler_tick_error", error=str(exc))
 
@@ -258,6 +297,56 @@ class AutomationOrchestratorService:
                 await asyncio.wait_for(self._stop_event.wait(), timeout=20.0)
             except asyncio.TimeoutError:
                 pass
+
+    async def run_daily_strategy_health_check(self) -> Dict[str, Any]:
+        """Resolve mature signal ledger outcomes & auto-disable strategies with rolling 30-trade PF < 1.0."""
+        ref_svc = get_shared_refresh_service()
+        mlops = get_shared_mlops_service()
+        alert_eng = get_shared_alert_engine()
+        ledger = get_shared_decision_ledger()
+
+        ledger_outcomes = await asyncio.to_thread(
+            ledger.evaluate_outcomes_against_market,
+            ref_svc.data_engine,
+        )
+        mlops_outcomes = await asyncio.to_thread(mlops.verify_mature_outcomes)
+        auto_disable_res = await asyncio.to_thread(ledger.evaluate_rolling_auto_disable)
+
+        for strat_id in auto_disable_res.get("newly_disabled", []):
+            info = (auto_disable_res.get("disabled_strategies") or {}).get(strat_id, {})
+            ev = {
+                "alert_id": f"STRAT-{uuid.uuid4().hex[:8].upper()}",
+                "event_type": "STRATEGY_AUTO_DISABLED",
+                "symbol": strat_id,
+                "title": f"Strategy Auto-Disabled: {strat_id}",
+                "message": str(info.get("reason", f"{strat_id} breached rolling PF < 1.0 gate")),
+                "severity": "WARNING",
+                "acknowledged": False,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "metadata": info,
+            }
+            try:
+                await alert_eng.dispatch_event(ev)
+                await broadcast_ws_event({"event": "MONITORING_ALERT", "alert": ev})
+            except Exception:
+                pass
+
+        ts_iso = datetime.now(tz=IST).isoformat()
+        state = self._load()
+        state["last_strategy_health_at"] = ts_iso
+        self._save(state)
+        self.append_log(
+            "INFO",
+            "STRATEGY_HEALTH_DAILY",
+            f"Resolved={ledger_outcomes['newly_resolved']} ledger outcomes, disabled={auto_disable_res['disabled_count']} strategies.",
+        )
+        return {
+            "status": "COMPLETED",
+            "ledger_outcomes": ledger_outcomes,
+            "mlops_outcomes": mlops_outcomes,
+            "auto_disable": auto_disable_res,
+            "timestamp": ts_iso,
+        }
 
     def start_background_loop(self) -> None:
         if self._bg_task is None or self._bg_task.done():
@@ -288,6 +377,7 @@ class AutomationOrchestratorService:
         source = ref_svc.data_engine.last_fetch_meta.get("provider_name", "yfinance_delayed")
 
         ml_sum = mlops._load()
+        ledger_sum = get_shared_decision_ledger().get_health_summary()
         active_sigs = [t for t in sig_svc.duplicate_controller.list_tracked() if t.status == "ACTIVE"]
         unack_alerts = alert_eng.list_alerts(limit=100, unacknowledged_only=True)
 
@@ -298,6 +388,7 @@ class AutomationOrchestratorService:
             "safety_policy": "Automated real-money/broker execution is disabled by default; operating in analysis, alerting & paper-trading mode.",
             "last_data_refresh": ref_svc.last_successful_refresh_iso,
             "last_successful_scan": state.get("last_successful_scan_at"),
+            "last_strategy_health_at": state.get("last_strategy_health_at"),
             "last_model_prediction": ml_sum.get("last_model_prediction_at"),
             "last_successful_training": ml_sum.get("last_successful_training_at"),
             "provider_connection_status": "CONFIGURED_LIVE" if configured_provs else "DELAYED_FALLBACK_ACTIVE",
@@ -307,6 +398,8 @@ class AutomationOrchestratorService:
             "active_signals_count": len(active_sigs),
             "unacknowledged_alerts_count": len(unack_alerts),
             "failed_jobs_count": state.get("failed_jobs_count", 0),
+            "disabled_strategies_count": len(ledger_sum.get("disabled_strategies", {})),
+            "disabled_strategies": ledger_sum.get("disabled_strategies", {}),
             "scan_intervals": state["intervals"],
             "recent_refresh_jobs": ref_svc.list_jobs(limit=8),
             "logs": state.get("logs", [])[:35],

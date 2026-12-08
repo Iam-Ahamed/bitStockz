@@ -1,6 +1,6 @@
 """Stock screener Pydantic schemas covering 16 categories, filters, ranking & final signals."""
 
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -77,6 +77,9 @@ class ScreenerItem(BaseModel):
     # Context & MTF
     regime: str
     mtf_alignment_summary: str
+    entry_type: Optional[str] = None
+    entry_quality_gates: List[Dict[str, Any]] = Field(default_factory=list)
+    beta_adjusted_alpha_pct: Optional[float] = None
     sector_strength_pct: float = 0.0
     relative_strength_pct: float = 0.0
     relative_volume: float = 1.0
@@ -93,6 +96,9 @@ class ScreenerItem(BaseModel):
     invalidation_condition: str
     signal_status: str = "ACTIVE"
     is_duplicate: bool = False
+    is_delayed_data: bool = False
+    is_stale: bool = False
+    data_freshness_label: str = "LIVE"
 
 
 class ScreenerResponse(BaseModel):

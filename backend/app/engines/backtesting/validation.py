@@ -184,11 +184,13 @@ class StrategyValidationEngine:
     ) -> Dict[str, Any]:
         """Run full validation pipeline: chronological split, purged CV, walk-forward, sensitivity & MC."""
         n = len(enriched)
+        eff_purge = max(int(purge_bars), int(max_holding_bars))
+        eff_embargo = max(int(embargo_bars), int(max_holding_bars))
         split_idx = max(35, int(n * train_ratio))
 
-        # 1. Chronological In-Sample vs Out-of-Sample Split (with purge gap)
-        train_df = enriched.iloc[: max(30, split_idx - purge_bars)]
-        test_df = enriched.iloc[min(n - 1, split_idx + embargo_bars) :]
+        # 1. Chronological In-Sample vs Out-of-Sample Split (with purge & embargo >= max_holding_bars)
+        train_df = enriched.iloc[: max(30, split_idx - eff_purge)]
+        test_df = enriched.iloc[min(n - 1, split_idx + eff_embargo) :]
         is_sim = self.backtester.run_signal_series_backtest(
             enriched=train_df,
             signals=signals.reindex(train_df.index).fillna(0),
@@ -210,8 +212,8 @@ class StrategyValidationEngine:
             horizon=horizon,
         )
 
-        # 2. Walk-Forward + Purged Time-Series CV Folds
-        cv = PurgedTimeSeriesCV(n_splits=4, purge_bars=purge_bars, embargo_bars=embargo_bars)
+        # 2. Walk-Forward + Purged Time-Series CV Folds (embargo >= max_holding_bars)
+        cv = PurgedTimeSeriesCV(n_splits=4, purge_bars=eff_purge, embargo_bars=eff_embargo)
         wf_folds: List[Dict[str, Any]] = []
         all_oos_trades: List[SimulatedTrade] = []
         total_purged = 0
@@ -283,15 +285,17 @@ class StrategyValidationEngine:
             "chronological_split": {
                 "train_bars": len(train_df),
                 "test_bars": len(test_df),
-                "purge_bars": purge_bars,
-                "embargo_bars": embargo_bars,
+                "purge_bars": eff_purge,
+                "embargo_bars": eff_embargo,
                 "in_sample": is_summary,
                 "out_of_sample": oos_summary,
+                "oos_regime_performance": BacktestingEngine.summarize_by_regime(oos_sim["trades"]),
             },
             "walk_forward_purged_cv": {
                 "folds_count": len(wf_folds),
                 "total_purged_embargo_bars": total_purged,
                 "aggregate_oos": wf_oos_summary,
+                "aggregate_oos_by_regime": BacktestingEngine.summarize_by_regime(all_oos_trades),
                 "folds": wf_folds,
             },
             "monte_carlo": mc,
@@ -305,6 +309,7 @@ class StrategyValidationEngine:
                 "survivorship_bias_prevented": False,
                 "static_constituent_universe_warning": True,
                 "purged_and_embargoed": True,
+                "embargo_enforced_gte_holding": eff_embargo >= max_holding_bars,
             },
             "full_trades": full_sim["trades"],
             "full_sim": full_sim,

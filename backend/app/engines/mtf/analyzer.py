@@ -4,12 +4,13 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+from app.core.config import get_settings
 from app.engines.price_action.detector import PriceActionEngine
 from app.engines.technical.indicators import TechnicalAnalysisEngine
 
 
 class MultiTimeframeEngine:
-    """Evaluates role-specific multi-timeframe layers with horizon-weighted alignment."""
+    """Evaluates role-specific multi-timeframe layers with unified horizon-weighted alignment."""
 
     HORIZON_TIMEFRAMES: Dict[str, List[str]] = {
         "scalping": ["1m", "3m", "5m", "15m", "1h"],
@@ -39,6 +40,61 @@ class MultiTimeframeEngine:
     def __init__(self, technical_engine: TechnicalAnalysisEngine | None = None) -> None:
         self.technical_engine = technical_engine or TechnicalAnalysisEngine()
         self.pa_engine = PriceActionEngine()
+        self.settings = get_settings()
+
+    @classmethod
+    def classify_alignment(cls, items: List[Dict[str, Any]], horizon: str = "short_term") -> Dict[str, Any]:
+        """Compute canonical weighted MTF score and alignment label from ONE threshold table."""
+        settings = get_settings()
+        strong_th = float(settings.MTF_STRONG_THRESHOLD)
+        moderate_th = float(settings.MTF_MODERATE_THRESHOLD)
+
+        if not items:
+            return {
+                "mtf_score": 0.0,
+                "alignment_quality": "NEUTRAL_CONSOLIDATION",
+                "lower_tf_warnings": [],
+            }
+
+        weights_map = cls.HORIZON_TF_WEIGHTS.get(horizon, cls.HORIZON_TF_WEIGHTS["short_term"])
+        horizon_tfs = set(cls.HORIZON_TIMEFRAMES.get(horizon, ["1d"]))
+        weighted_sum = 0.0
+        total_weight = 0.0
+        scoped_items = [i for i in items if str(i.get("timeframe")) in horizon_tfs] or list(items)
+        for item in scoped_items:
+            w = float(item.get("weight") or weights_map.get(str(item.get("timeframe")), 0.15))
+            if w <= 0:
+                continue
+            weighted_sum += float(item.get("score", 0.0)) * w
+            total_weight += w
+
+        mtf_score = round(weighted_sum / total_weight, 2) if total_weight > 0 else 0.0
+        biases = [str(i.get("bias")) for i in scoped_items if i.get("bias") not in ("NEUTRAL", "SIDEWAYS", "UNCERTAIN", None)]
+
+        if len(biases) >= 2 and len(set(biases)) == 1 and abs(mtf_score) >= strong_th:
+            alignment_quality = "STRONG_CONFLUENCE"
+        elif abs(mtf_score) >= strong_th and len(set(biases)) <= 1:
+            alignment_quality = "STRONG_CONFLUENCE"
+        elif len(set(biases)) > 1:
+            alignment_quality = "MIXED_TIMEFRAMES"
+        elif abs(mtf_score) >= moderate_th:
+            alignment_quality = "MODERATE_CONFLUENCE"
+        else:
+            alignment_quality = "NEUTRAL_CONSOLIDATION"
+
+        lower_tf_warnings: List[str] = []
+        ltf_bearish = [str(i["timeframe"]) for i in items if i.get("timeframe") in ("1m", "3m", "5m") and i.get("bias") == "BEARISH"]
+        ltf_bullish = [str(i["timeframe"]) for i in items if i.get("timeframe") in ("1m", "3m", "5m") and i.get("bias") == "BULLISH"]
+        if mtf_score >= moderate_th and ltf_bearish:
+            lower_tf_warnings.append(f"Lower entry timeframes ({', '.join(ltf_bearish)}) currently bearish against higher-TF trend.")
+        elif mtf_score <= -moderate_th and ltf_bullish:
+            lower_tf_warnings.append(f"Lower entry timeframes ({', '.join(ltf_bullish)}) currently bullish against higher-TF downtrend.")
+
+        return {
+            "mtf_score": mtf_score,
+            "alignment_quality": alignment_quality,
+            "lower_tf_warnings": lower_tf_warnings,
+        }
 
     def evaluate(
         self,
@@ -50,14 +106,11 @@ class MultiTimeframeEngine:
         benchmark_df: Optional[pd.DataFrame] = None,
     ) -> Dict[str, Any]:
         """Score each timeframe according to its analytical role and compute weighted MTF score."""
-        items: List[Dict[str, Any]] = []
+        all_items: List[Dict[str, Any]] = []
         weights_map = self.HORIZON_TF_WEIGHTS.get(horizon, self.HORIZON_TF_WEIGHTS["short_term"])
         pre_enr = precomputed_enriched or {}
         pre_sum = precomputed_summaries or {}
         pre_pa = precomputed_pa or {}
-
-        weighted_sum = 0.0
-        total_weight = 0.0
 
         for tf, df in timeframe_dfs.items():
             if df is None or len(df) < 20:
@@ -76,7 +129,7 @@ class MultiTimeframeEngine:
             vol_state = "EXPANSION" if rel_vol >= 1.35 else ("LOW" if rel_vol < 0.7 else "NORMAL")
             weight = float(weights_map.get(tf, 0.15))
 
-            items.append(
+            all_items.append(
                 {
                     "timeframe": tf,
                     "role": self.TIMEFRAME_ROLES.get(tf, "SUPPORTING_LAYER"),
@@ -92,24 +145,19 @@ class MultiTimeframeEngine:
                     "score": layer_score,
                 }
             )
-            weighted_sum += layer_score * weight
-            total_weight += weight
 
-        mtf_score = round(weighted_sum / total_weight, 2) if total_weight > 0 else 0.0
-
-        biases = [i["bias"] for i in items if i["bias"] != "NEUTRAL"]
-        if len(biases) >= 2 and len(set(biases)) == 1:
-            alignment_quality = "STRONG_CONFLUENCE"
-        elif abs(mtf_score) >= 20.0:
-            alignment_quality = "MODERATE_CONFLUENCE"
-        elif len(set(biases)) > 1:
-            alignment_quality = "MIXED_TIMEFRAMES"
-        else:
-            alignment_quality = "NEUTRAL_CONSOLIDATION"
+        horizon_tfs = set(self.HORIZON_TIMEFRAMES.get(horizon, ["1d"]))
+        horizon_items = [i for i in all_items if i["timeframe"] in horizon_tfs] or list(all_items)
+        summary_cls = self.classify_alignment(horizon_items, horizon=horizon)
+        # Check full 7-TF diagnostics too for any entry-TF divergence warnings
+        full_cls = self.classify_alignment(all_items, horizon=horizon)
+        warnings = list(dict.fromkeys(summary_cls["lower_tf_warnings"] + full_cls["lower_tf_warnings"]))
 
         return {
-            "items": items,
-            "mtf_score": mtf_score,
-            "alignment_quality": alignment_quality,
+            "items": horizon_items,
+            "all_items": all_items,
+            "mtf_score": summary_cls["mtf_score"],
+            "alignment_quality": summary_cls["alignment_quality"],
+            "lower_tf_warnings": warnings,
             "horizon": horizon,
         }

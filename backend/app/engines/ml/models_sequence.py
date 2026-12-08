@@ -126,6 +126,7 @@ class SequenceModelRunner:
         epochs: int = 12,
         tabular_auc: float = 0.5,
         purge_gap: int = 5,
+        embargo_gap: Optional[int] = None,
         latest_window: Optional[np.ndarray] = None,
     ) -> Dict[str, Any]:
         """Gate deep learning behind sufficient sample depth & baseline tabular signal."""
@@ -170,8 +171,10 @@ class SequenceModelRunner:
         labels_arr = np.asarray(labels, dtype=np.float32)
         end_rows_arr = np.asarray(seq_end_rows, dtype=int)
 
-        tr_mask = end_rows_arr <= (split_row - max(1, purge_gap))
-        val_mask = end_rows_arr >= (split_row + seq_len + max(1, purge_gap))
+        eff_purge = max(1, int(purge_gap))
+        eff_embargo = max(eff_purge, int(embargo_gap if embargo_gap is not None else eff_purge))
+        tr_mask = end_rows_arr <= (split_row - eff_purge)
+        val_mask = end_rows_arr >= (split_row + seq_len + eff_embargo)
         if tr_mask.sum() < 20 or val_mask.sum() < 15:
             return {
                 "status": "gated_insufficient_data",

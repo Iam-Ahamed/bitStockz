@@ -27,11 +27,26 @@ _refresh_service = get_shared_refresh_service()
 async def list_instruments(
     exchange: Optional[str] = Query(None, pattern="^(NSE|BSE)$"),
     index: Optional[str] = Query(None),
+    q: Optional[str] = Query(None, max_length=64),
+    limit: Optional[int] = Query(None, ge=1, le=2500),
     db: AsyncSession = Depends(get_db),
 ) -> List[InstrumentOut]:
-    """List NSE/BSE tracked equities and indices with optional exchange/index filter."""
+    """List NSE/BSE tracked equities and indices with optional exchange/index/search filter."""
     return await _market_service.list_instruments_with_quotes(
-        db=db, exchange=exchange, index_filter=index
+        db=db, exchange=exchange, index_filter=index, query=q, limit=limit
+    )
+
+
+@router.get("/instruments/search", response_model=List[InstrumentOut])
+async def search_instruments(
+    q: str = Query(..., min_length=1, max_length=64),
+    exchange: Optional[str] = Query(None, pattern="^(NSE|BSE)$"),
+    limit: int = Query(30, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+) -> List[InstrumentOut]:
+    """Search across all loaded NSE/BSE instruments by symbol, company name, sector, or ISIN."""
+    return await _market_service.list_instruments_with_quotes(
+        db=db, exchange=exchange, query=q, limit=limit
     )
 
 
@@ -46,6 +61,28 @@ async def list_providers() -> List[ProviderCapabilityOut]:
     """Inspect configured Indian broker & exchange data providers and verified API limits."""
     caps = _market_service.data_engine.list_provider_capabilities()
     return [ProviderCapabilityOut(**c) for c in caps]
+
+
+@router.post("/bhavcopy/sync")
+async def sync_nse_bhavcopy(
+    calendar_days: int = Query(210, ge=5, le=365),
+    _: str = Depends(require_auth),
+) -> dict:
+    """Download missing NSE UDiFF EOD Bhavcopy archives into local fast SQLite store."""
+    import asyncio
+    allowed = {
+        i.symbol
+        for i in _market_service.data_engine.list_universe(exchange="NSE")
+        if i.instrument_type == "EQUITY"
+    }
+    res = await asyncio.to_thread(
+        _market_service.data_engine.bhavcopy_store.sync_recent_days,
+        calendar_days=calendar_days,
+        max_workers=10,
+        allowed_symbols=allowed,
+    )
+    _market_service._bhav_quotes_cache = None
+    return res
 
 
 @router.post("/refresh", response_model=RefreshResponse)

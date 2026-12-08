@@ -50,38 +50,46 @@ class MarketService:
         self.intel_engine = MarketIntelligenceEngine()
         self.ict_engine = ICTStrategyEngine()
         self._overview_cache: Optional[tuple[float, MarketOverviewResponse]] = None
+        self._bhav_quotes_cache: Optional[tuple[float, Dict[str, Dict[str, object]]]] = None
+        self._universe_seeded: bool = False
 
-    async def seed_universe(self, db: AsyncSession) -> List[Instrument]:
-        """Ensure core NSE/BSE equities and indices exist in PostgreSQL in a single bulk upsert."""
-        rows = [
-            {
-                "symbol": item.symbol,
-                "yahoo_symbol": item.yahoo_symbol,
-                "name": item.name,
-                "exchange": item.exchange,
-                "sector": item.sector,
-                "instrument_type": item.instrument_type,
-                "isin": item.isin,
-                "bse_code": item.bse_code,
-                "series": item.series,
-                "lot_size": item.lot_size,
-                "tick_size": item.tick_size,
-                "kite_token": item.kite_token,
-                "upstox_instrument_key": item.upstox_instrument_key,
-                "angel_token": item.angel_token,
-                "dhan_security_id": item.dhan_security_id,
-                "index_memberships": list(item.index_memberships),
-                "surveillance_tier": item.surveillance_tier,
-                "fno_ban_active": item.fno_ban_active,
-                "circuit_limit_pct": item.circuit_limit_pct,
-                "is_active": True,
-            }
-            for item in DEFAULT_INDIAN_UNIVERSE
-        ]
-        if rows:
-            stmt = pg_insert(Instrument).values(rows).on_conflict_do_nothing(index_elements=["yahoo_symbol"])
-            await db.execute(stmt)
-            await db.commit()
+    async def seed_universe(self, db: AsyncSession, force: bool = False) -> List[Instrument]:
+        """Ensure core NSE/BSE equities and indices exist in PostgreSQL using chunked bulk upserts."""
+        if not self._universe_seeded or force:
+            rows = [
+                {
+                    "symbol": item.symbol,
+                    "yahoo_symbol": item.yahoo_symbol,
+                    "name": item.name,
+                    "exchange": item.exchange,
+                    "sector": item.sector,
+                    "instrument_type": item.instrument_type,
+                    "isin": item.isin,
+                    "bse_code": item.bse_code,
+                    "series": item.series,
+                    "lot_size": item.lot_size,
+                    "tick_size": item.tick_size,
+                    "kite_token": item.kite_token,
+                    "upstox_instrument_key": item.upstox_instrument_key,
+                    "angel_token": item.angel_token,
+                    "dhan_security_id": item.dhan_security_id,
+                    "index_memberships": list(item.index_memberships),
+                    "surveillance_tier": item.surveillance_tier,
+                    "fno_ban_active": item.fno_ban_active,
+                    "circuit_limit_pct": item.circuit_limit_pct,
+                    "is_active": True,
+                }
+                for item in self.data_engine.list_universe()
+            ]
+            # Chunk into batches of 400 to stay safely under asyncpg's 32,767 bind-parameter limit
+            chunk_size = 400
+            for start in range(0, len(rows), chunk_size):
+                chunk = rows[start : start + chunk_size]
+                stmt = pg_insert(Instrument).values(chunk).on_conflict_do_nothing(index_elements=["yahoo_symbol"])
+                await db.execute(stmt)
+            if rows:
+                await db.commit()
+            self._universe_seeded = True
         res = await db.execute(select(Instrument).where(Instrument.is_active.is_(True)).order_by(Instrument.id))
         return list(res.scalars().all())
 
@@ -280,8 +288,10 @@ class MarketService:
         db: Optional[AsyncSession],
         exchange: Optional[str] = None,
         index_filter: Optional[str] = None,
+        query: Optional[str] = None,
+        limit: Optional[int] = None,
     ) -> List[InstrumentOut]:
-        """Return active NSE/BSE universe with optional exchange/index filter & cached quotes."""
+        """Return active NSE/BSE universe with optional exchange/index/search filter & cached quotes."""
         instruments: List[Instrument] = []
         if db is not None:
             try:
@@ -334,6 +344,27 @@ class MarketService:
                 for i in filtered
             ]
 
+        if query and query.strip():
+            q_low = query.strip().lower()
+            exact = []
+            prefix = []
+            partial = []
+            for item in source:
+                s_l = item.symbol.lower()
+                n_l = item.name.lower()
+                sec_l = (item.sector or "").lower()
+                isin_l = (item.isin or "").lower()
+                if s_l == q_low or isin_l == q_low:
+                    exact.append(item)
+                elif s_l.startswith(q_low) or n_l.startswith(q_low):
+                    prefix.append(item)
+                elif q_low in s_l or q_low in n_l or q_low in sec_l or q_low in isin_l:
+                    partial.append(item)
+            source = exact + prefix + partial
+
+        if limit is not None and limit > 0:
+            source = source[:limit]
+
         redis_client = await get_ready_redis_client()
         if redis_client is not None and source:
             try:
@@ -347,6 +378,19 @@ class MarketService:
                         item.volume = parsed.get("volume")
             except Exception:
                 mark_redis_unavailable()
+
+        if source and any(item.last_price is None for item in source):
+            now_m = time.monotonic()
+            if not self._bhav_quotes_cache or (now_m - self._bhav_quotes_cache[0]) >= 60.0:
+                self._bhav_quotes_cache = (now_m, self.data_engine.bhavcopy_store.get_latest_quotes())
+            bhav_quotes = self._bhav_quotes_cache[1]
+            for item in source:
+                if item.last_price is None and item.exchange == "NSE" and item.instrument_type == "EQUITY":
+                    q = bhav_quotes.get(item.symbol)
+                    if q:
+                        item.last_price = float(q["last_price"]) if q.get("last_price") is not None else None
+                        item.change_pct = float(q["change_pct"]) if q.get("change_pct") is not None else None
+                        item.volume = int(q["volume"]) if q.get("volume") is not None else None
 
         return source
 

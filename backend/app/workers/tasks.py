@@ -3,6 +3,7 @@
 import asyncio
 from typing import List, Optional
 
+from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.session import AsyncSessionLocal
 from app.engines.data_ingestion.nse_calendar import NSETradingCalendar
@@ -49,10 +50,28 @@ def scheduled_interval_scan(interval: str = "15m", horizon: str = "short_term") 
             "reason": f"Outside live market hours ({NSETradingCalendar.get_session_status()})",
         }
     service = get_shared_signal_service()
+    settings = get_settings()
+    if interval in ("1m", "3m"):
+        caps = service.data_engine.list_provider_capabilities()
+        has_live_broker = any(c.get("configured") and c.get("provider_name") != "yfinance_delayed" for c in caps)
+        if not has_live_broker:
+            return {
+                "skipped": True,
+                "interval": interval,
+                "reason": "1m/3m scheduled scan skipped without licensed real-time broker feed.",
+            }
+    is_intraday = interval in ("1m", "3m", "5m", "15m", "30m", "1h")
+    scan_universe = settings.CELERY_INTRADAY_SCAN_UNIVERSE if is_intraday else settings.CELERY_EOD_SCAN_UNIVERSE
     h = HorizonType(horizon)
-    res = asyncio.run(service.run_screener(horizon=h, limit=12))
-    logger.info("scheduled_interval_scan_completed", interval=interval, horizon=horizon, scanned=res.scanned_count)
-    return {"interval": interval, "horizon": horizon, "scanned_count": res.scanned_count, "eligible_count": res.eligible_count}
+    res = asyncio.run(service.run_screener(horizon=h, universe=scan_universe, limit=12))
+    logger.info(
+        "scheduled_interval_scan_completed",
+        interval=interval,
+        horizon=horizon,
+        universe=scan_universe,
+        scanned=res.scanned_count,
+    )
+    return {"interval": interval, "horizon": horizon, "universe": scan_universe, "scanned_count": res.scanned_count, "eligible_count": res.eligible_count}
 
 
 @celery_app.task(name="app.workers.tasks.scheduled_market_scan")

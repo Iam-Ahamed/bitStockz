@@ -296,53 +296,109 @@ class RiskManagementEngine:
         nearest_resistance: Optional[float] = None,
         capital_inr: Optional[float] = None,
         avg_daily_turnover_inr: float = 50_000_000.0,
+        regime: str = "SIDEWAYS_MARKET",
+        strategy_setup: Optional[Dict[str, Any]] = None,
     ) -> RiskPlanOut:
-        """Compute capital-protected trade parameters using cost-aware sizing or preserve capital."""
+        """Compute capital-protected trade parameters using single-source strategy levels + ATR floor."""
         if action == SignalAction.WAIT or entry_price <= 0 or atr_14 <= 0:
             return RiskPlanOut(
                 approved=False,
                 rejection_reason="No directional edge; capital preserved in WAIT state.",
+                risk_reasons=["No directional edge; capital preserved in WAIT state."],
+                strategy_id=str(strategy_setup.get("strategy_name")) if strategy_setup else None,
                 entry_price=round(entry_price, 2),
             )
 
         capital = capital_inr or self.settings.DEFAULT_CAPITAL_INR
-        stop_mult = self.HORIZON_ATR_STOP_MULT.get(horizon, 1.8)
+        min_atr_mult = float(self.settings.MIN_STOP_ATR_MULT)
+        stop_mult = max(self.HORIZON_ATR_STOP_MULT.get(horizon, 1.8), min_atr_mult)
         t1_pct, t2_pct = self.HORIZON_TARGET_PCT.get(horizon, (0.022, 0.032))
 
-        atr_stop_dist = atr_14 * stop_mult
+        atr_safe = max(atr_14, entry_price * 0.004)
+        min_stop_dist = atr_safe * min_atr_mult
+        atr_stop_dist = atr_safe * stop_mult
 
+        strat_id = str(strategy_setup.get("strategy_name")) if strategy_setup else None
+        strat_entry = float(strategy_setup["entry_price"]) if (strategy_setup and strategy_setup.get("entry_price")) else entry_price
+        strat_sl = strategy_setup.get("stop_loss_reference") if strategy_setup else None
+        strat_t1 = strategy_setup.get("target_reference") if strategy_setup else None
+        strat_t2 = strategy_setup.get("target_2_reference") if strategy_setup else None
+
+        size_mult = float(self.settings.UNUSUAL_REGIME_SIZE_MULT) if regime == "UNUSUAL_MARKET_CONDITIONS" else 1.0
+        eff_min_rr = (
+            max(self.settings.MIN_RISK_REWARD_RATIO, float(self.settings.UNUSUAL_REGIME_MIN_RR))
+            if regime == "UNUSUAL_MARKET_CONDITIONS"
+            else float(self.settings.MIN_RISK_REWARD_RATIO)
+        )
+        reasons: List[str] = []
+        warnings: List[str] = []
+        if regime == "UNUSUAL_MARKET_CONDITIONS":
+            warnings.append(
+                f"UNUSUAL_MARKET_CONDITIONS: position size reduced to {size_mult:.0%} and minimum R:R raised to 1:{eff_min_rr:.2f}."
+            )
+
+        entry_price = strat_entry
         if action == SignalAction.BUY:
-            raw_stop = entry_price - atr_stop_dist
-            if nearest_support and nearest_support < entry_price:
-                structural_stop = nearest_support * 0.996
-                stop_loss = max(raw_stop, min(structural_stop, entry_price - 0.8 * atr_14))
+            if strat_sl is not None and float(strat_sl) < entry_price:
+                stop_loss = float(strat_sl)
             else:
-                stop_loss = raw_stop
+                raw_stop = entry_price - atr_stop_dist
+                max_sl = entry_price - min_stop_dist
+                if nearest_support and nearest_support < max_sl:
+                    stop_loss = max(raw_stop, nearest_support * 0.996)
+                else:
+                    stop_loss = min(raw_stop, max_sl)
+
+            # Enforce hard MIN_STOP_ATR_MULT floor against noise sweeps
+            if (entry_price - stop_loss) < min_stop_dist:
+                stop_loss = entry_price - min_stop_dist
+                warnings.append(f"Expanded tight stop to {min_atr_mult:.1f}x ATR(14) floor (₹{stop_loss:.2f}).")
 
             risk_per_share = max(entry_price - stop_loss, 0.01)
-            min_rr = self.settings.MIN_RISK_REWARD_RATIO
-            target_1 = max(entry_price * (1.0 + t1_pct), entry_price + min_rr * risk_per_share)
-            if nearest_resistance and nearest_resistance > entry_price * (1.0 + t1_pct * 0.8):
-                target_1 = min(target_1, nearest_resistance)
-            target_2 = max(entry_price * (1.0 + t2_pct), entry_price + 2.2 * risk_per_share)
-            target_3 = max(entry_price * (1.0 + t2_pct * 1.45), entry_price + 3.0 * risk_per_share)
+            raw_t1 = float(strat_t1) if (strat_t1 is not None and float(strat_t1) > entry_price) else max(
+                entry_price * (1.0 + t1_pct), entry_price + eff_min_rr * risk_per_share
+            )
+            capped_level: Optional[float] = None
+            if nearest_resistance and nearest_resistance > entry_price * 1.002 and nearest_resistance < raw_t1:
+                target_1 = float(nearest_resistance)
+                capped_level = round(float(nearest_resistance), 2)
+            else:
+                target_1 = raw_t1
+            target_2 = float(strat_t2) if (strat_t2 is not None and float(strat_t2) > target_1) else max(
+                entry_price * (1.0 + t2_pct), entry_price + 2.2 * risk_per_share
+            )
+            target_3 = max(target_2 * 1.015, entry_price + 3.0 * risk_per_share)
             entry_zone = [round(entry_price - 0.25 * atr_14, 2), round(entry_price + 0.15 * atr_14, 2)]
             reward_per_share = target_1 - entry_price
         else:  # SELL
-            raw_stop = entry_price + atr_stop_dist
-            if nearest_resistance and nearest_resistance > entry_price:
-                structural_stop = nearest_resistance * 1.004
-                stop_loss = min(raw_stop, max(structural_stop, entry_price + 0.8 * atr_14))
+            if strat_sl is not None and float(strat_sl) > entry_price:
+                stop_loss = float(strat_sl)
             else:
-                stop_loss = raw_stop
+                raw_stop = entry_price + atr_stop_dist
+                min_sl = entry_price + min_stop_dist
+                if nearest_resistance and nearest_resistance > min_sl:
+                    stop_loss = min(raw_stop, nearest_resistance * 1.004)
+                else:
+                    stop_loss = max(raw_stop, min_sl)
+
+            if (stop_loss - entry_price) < min_stop_dist:
+                stop_loss = entry_price + min_stop_dist
+                warnings.append(f"Expanded tight short stop to {min_atr_mult:.1f}x ATR(14) floor (₹{stop_loss:.2f}).")
 
             risk_per_share = max(stop_loss - entry_price, 0.01)
-            min_rr = self.settings.MIN_RISK_REWARD_RATIO
-            target_1 = min(entry_price * (1.0 - t1_pct), entry_price - min_rr * risk_per_share)
-            if nearest_support and nearest_support < entry_price * (1.0 - t1_pct * 0.8):
-                target_1 = max(target_1, nearest_support)
-            target_2 = min(entry_price * (1.0 - t2_pct), entry_price - 2.2 * risk_per_share)
-            target_3 = min(entry_price * (1.0 - t2_pct * 1.45), entry_price - 3.0 * risk_per_share)
+            raw_t1 = float(strat_t1) if (strat_t1 is not None and float(strat_t1) < entry_price) else min(
+                entry_price * (1.0 - t1_pct), entry_price - eff_min_rr * risk_per_share
+            )
+            capped_level = None
+            if nearest_support and 0 < nearest_support < entry_price * 0.998 and nearest_support > raw_t1:
+                target_1 = float(nearest_support)
+                capped_level = round(float(nearest_support), 2)
+            else:
+                target_1 = raw_t1
+            target_2 = float(strat_t2) if (strat_t2 is not None and float(strat_t2) < target_1) else min(
+                entry_price * (1.0 - t2_pct), entry_price - 2.2 * risk_per_share
+            )
+            target_3 = min(target_2 * 0.985, entry_price - 3.0 * risk_per_share)
             entry_zone = [round(entry_price - 0.15 * atr_14, 2), round(entry_price + 0.25 * atr_14, 2)]
             reward_per_share = entry_price - target_1
 
@@ -350,28 +406,18 @@ class RiskManagementEngine:
         risk_pct = (risk_per_share / entry_price) * 100.0
         expected_ret_pct = (reward_per_share / entry_price) * 100.0
 
-        if round(rr_ratio, 4) < self.settings.MIN_RISK_REWARD_RATIO:
-            return RiskPlanOut(
-                approved=False,
-                rejection_reason=(
-                    f"Risk/Reward {rr_ratio:.2f} below minimum threshold "
-                    f"{self.settings.MIN_RISK_REWARD_RATIO:.2f}."
-                ),
-                entry_price=round(entry_price, 2),
-                entry_zone=entry_zone,
-                stop_loss=round(stop_loss, 2),
-                target_1=round(target_1, 2),
-                target_2=round(target_2, 2),
-                target_3=round(target_3, 2),
-                risk_reward_ratio=round(rr_ratio, 2),
-                expected_return_pct=round(expected_ret_pct, 2),
-                risk_pct_to_stop=round(risk_pct, 2),
+        if risk_pct > float(self.settings.MAX_STOP_RISK_PCT):
+            reasons.append(
+                f"Structural stop distance {risk_pct:.2f}% exceeds maximum {self.settings.MAX_STOP_RISK_PCT:.1f}% allowed risk."
             )
+        if round(rr_ratio, 4) < eff_min_rr:
+            reasons.append(f"Risk/Reward 1:{rr_ratio:.2f} below required minimum 1:{eff_min_rr:.2f}.")
 
         trade_mode = "INTRADAY" if horizon in (HorizonType.SCALPING, HorizonType.INTRADAY) else "DELIVERY"
+        eff_risk_pct = self.settings.MAX_RISK_PER_TRADE_PCT * size_mult
         sizing = self.calculate_position_size(
             capital_inr=capital,
-            risk_pct=self.settings.MAX_RISK_PER_TRADE_PCT,
+            risk_pct=eff_risk_pct,
             entry_price=entry_price,
             stop_loss=stop_loss,
             avg_daily_turnover_inr=avg_daily_turnover_inr,
@@ -379,10 +425,18 @@ class RiskManagementEngine:
             direction=action.value,
         )
         qty = sizing["final_quantity"]
+        if qty <= 0:
+            reasons.append("Share price or execution costs exceed allocated risk budget.")
 
+        approved = len(reasons) == 0 and qty > 0
         return RiskPlanOut(
-            approved=qty > 0,
-            rejection_reason=None if qty > 0 else "Share price exceeds cost-adjusted risk allocation budget.",
+            approved=approved,
+            rejection_reason="; ".join(reasons) if reasons else None,
+            risk_reasons=reasons,
+            risk_warnings=warnings + list(sizing.get("warnings", [])),
+            position_size_multiplier=size_mult,
+            strategy_id=strat_id,
+            capped_at_htf_level=capped_level,
             entry_price=round(entry_price, 2),
             entry_zone=entry_zone,
             stop_loss=round(stop_loss, 2),
@@ -392,7 +446,75 @@ class RiskManagementEngine:
             risk_reward_ratio=round(rr_ratio, 2),
             expected_return_pct=round(expected_ret_pct, 2),
             risk_pct_to_stop=round(risk_pct, 2),
-            suggested_quantity=qty,
-            capital_allocated_inr=sizing["allocated_capital_inr"],
-            max_loss_inr=sizing["max_loss_with_costs_inr"],
+            suggested_quantity=qty if approved else 0,
+            capital_allocated_inr=sizing["allocated_capital_inr"] if approved else 0.0,
+            max_loss_inr=sizing["max_loss_with_costs_inr"] if approved else 0.0,
         )
+
+    def evaluate_risk_gate(
+        self,
+        action: SignalAction,
+        entry_price: float,
+        atr_14: float,
+        horizon: HorizonType,
+        nearest_support: Optional[float] = None,
+        nearest_resistance: Optional[float] = None,
+        capital_inr: Optional[float] = None,
+        avg_daily_turnover_inr: float = 50_000_000.0,
+        regime: str = "SIDEWAYS_MARKET",
+        strategy_setup: Optional[Dict[str, Any]] = None,
+        event_risk_flags: Optional[List[str]] = None,
+        invalidation_condition: str = "",
+    ) -> Dict[str, Any]:
+        """Single authoritative risk gate returning {approved, reasons, warnings, position_size_multiplier, plan}."""
+        plan = self.build_risk_plan(
+            action=action,
+            entry_price=entry_price,
+            atr_14=atr_14,
+            horizon=horizon,
+            nearest_support=nearest_support,
+            nearest_resistance=nearest_resistance,
+            capital_inr=capital_inr,
+            avg_daily_turnover_inr=avg_daily_turnover_inr,
+            regime=regime,
+            strategy_setup=strategy_setup,
+        )
+        if action == SignalAction.WAIT:
+            return {
+                "approved": False,
+                "reasons": list(plan.risk_reasons),
+                "warnings": list(plan.risk_warnings),
+                "position_size_multiplier": plan.position_size_multiplier,
+                "plan": plan,
+            }
+
+        cap = capital_inr or self.settings.DEFAULT_CAPITAL_INR
+        inst_checks = self.evaluate_institutional_risk_checks(
+            capital_inr=cap,
+            new_allocation_inr=plan.capital_allocated_inr,
+            risk_to_stop_inr=plan.max_loss_inr,
+            rr_ratio=plan.risk_reward_ratio,
+            avg_daily_turnover_cr=avg_daily_turnover_inr / 1e7,
+            event_risk_flags=event_risk_flags,
+            invalidation_condition=invalidation_condition or str((strategy_setup or {}).get("invalidating_condition") or "ATR/structure stop"),
+        )
+        all_reasons = list(dict.fromkeys(list(plan.risk_reasons) + list(inst_checks["blocks"])))
+        all_warnings = list(dict.fromkeys(list(plan.risk_warnings) + list(inst_checks["warnings"])))
+        final_approved = bool(plan.approved and inst_checks["approved"] and len(all_reasons) == 0)
+
+        plan.approved = final_approved
+        plan.risk_reasons = all_reasons
+        plan.risk_warnings = all_warnings
+        plan.rejection_reason = "; ".join(all_reasons) if all_reasons else None
+        if not final_approved:
+            plan.suggested_quantity = 0
+            plan.capital_allocated_inr = 0.0
+            plan.max_loss_inr = 0.0
+
+        return {
+            "approved": final_approved,
+            "reasons": all_reasons,
+            "warnings": all_warnings,
+            "position_size_multiplier": plan.position_size_multiplier,
+            "plan": plan,
+        }

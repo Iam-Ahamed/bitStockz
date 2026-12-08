@@ -171,6 +171,13 @@ export interface RefreshResponse {
 export interface RiskPlan {
   approved: boolean;
   rejection_reason: string | null;
+  risk_reasons?: string[];
+  risk_warnings?: string[];
+  position_size_multiplier?: number;
+  strategy_id?: string | null;
+  entry_type?: string | null;
+  limit_entry_price?: number | null;
+  capped_at_htf_level?: number | null;
   entry_price: number;
   stop_loss: number | null;
   target_1: number | null;
@@ -206,7 +213,13 @@ export interface SignalOut {
   horizon: HorizonType;
   timeframe: string;
   action: SignalAction;
+  strategy_id?: string | null;
   strategy_name?: string | null;
+  blocking_reasons?: string[];
+  entry_type?: string | null;
+  entry_quality_gates?: Array<{ gate: string; passed: boolean; reason: string }>;
+  beta_adjusted_alpha_pct?: number | null;
+  market_beta?: number | null;
   quality_level?: string | null;
   confidence_score: number;
   composite_score: number;
@@ -228,6 +241,9 @@ export interface SignalOut {
   rationale: string[];
   component_scores: Record<string, number>;
   shap_drivers: Record<string, number>;
+  is_delayed_data?: boolean;
+  is_stale?: boolean;
+  data_freshness_label?: string;
   generated_at: string;
 }
 
@@ -300,8 +316,15 @@ export interface StrategySetup {
   historical_performance: {
     trades?: number;
     win_rate_pct?: number;
+    wilson_lower_pct?: number;
+    wilson_upper_pct?: number;
+    breakeven_win_rate_pct?: number;
     avg_return_pct?: number;
+    expectancy_pct?: number;
     profit_factor?: number;
+    sample_adequate?: boolean;
+    statistically_valid?: boolean;
+    edge_failures?: string[];
   };
   horizon?: string;
   expected_holding_period?: string;

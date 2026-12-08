@@ -8,6 +8,7 @@ import pandas as pd
 
 from app.engines.backtesting.costs import ExecutionCostCalculator, ExecutionCostConfig
 from app.engines.ict.ict_strategy import ICTStrategyEngine
+from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
 from app.engines.price_action.detector import PriceActionEngine
 from app.engines.smc.smart_money import SmartMoneyConceptsEngine
 from app.engines.strategies.base import StrategyContext
@@ -45,6 +46,48 @@ class BacktestingEngine:
     ) -> None:
         self.technical_engine = technical_engine or TechnicalAnalysisEngine()
         self.brokerage_bps = brokerage_bps
+
+    @staticmethod
+    def summarize_simulation(sim: Dict[str, Any], bars_evaluated: int) -> Dict[str, object]:
+        """Compute canonical Sharpe, Sortino, win-rate, profit-factor & expectancy from simulation output."""
+        trades: List[SimulatedTrade] = sim["trades"]
+        eq_returns: pd.Series = sim["equity_returns"]
+        sharpe = 0.0
+        if len(eq_returns) > 2 and eq_returns.std(ddof=1) > 0:
+            sharpe = float((eq_returns.mean() / eq_returns.std(ddof=1)) * np.sqrt(252))
+        downside = eq_returns[eq_returns < 0]
+        sortino = 0.0
+        if len(downside) > 2 and downside.std(ddof=1) > 0:
+            sortino = float((eq_returns.mean() / downside.std(ddof=1)) * np.sqrt(252))
+
+        wins = [t.pnl for t in trades if t.pnl > 0]
+        losses = [abs(t.pnl) for t in trades if t.pnl < 0]
+        win_rate = (len(wins) / len(trades) * 100.0) if trades else 0.0
+        profit_factor = (sum(wins) / sum(losses)) if losses else (99.99 if wins else 0.0)
+        win_rets = [t.return_pct for t in trades if t.return_pct > 0]
+        loss_rets = [abs(t.return_pct) for t in trades if t.return_pct < 0]
+        avg_return_pct = float(np.mean([t.return_pct for t in trades])) if trades else 0.0
+        avg_loss_pct = float(np.mean(loss_rets)) if loss_rets else 0.0
+        expectancy_pct = 0.0
+        if trades:
+            p_win = len(win_rets) / len(trades)
+            avg_w = float(np.mean(win_rets)) if win_rets else 0.0
+            expectancy_pct = p_win * avg_w - (1.0 - p_win) * avg_loss_pct
+
+        return {
+            "bars_evaluated": int(bars_evaluated),
+            "total_trades": len(trades),
+            "win_rate_pct": round(win_rate, 2),
+            "total_return_pct": sim["total_return_pct"],
+            "sharpe_ratio": round(sharpe, 2),
+            "sortino_ratio": round(sortino, 2),
+            "max_drawdown_pct": sim["max_drawdown_pct"],
+            "profit_factor": round(float(profit_factor), 2),
+            "expectancy_pct": round(expectancy_pct, 2),
+            "avg_return_pct": round(avg_return_pct, 2),
+            "avg_loss_pct": round(avg_loss_pct, 2),
+            "trades": trades,
+        }
 
     def run_ema_momentum_backtest(
         self,
@@ -89,64 +132,43 @@ class BacktestingEngine:
             max_holding_bars=max_holding_bars,
             horizon="short_term",
         )
-        trades: List[SimulatedTrade] = sim["trades"]
-        eq_returns: pd.Series = sim["equity_returns"]
-        sharpe = 0.0
-        if len(eq_returns) > 2 and eq_returns.std(ddof=1) > 0:
-            sharpe = float((eq_returns.mean() / eq_returns.std(ddof=1)) * np.sqrt(252))
-        downside = eq_returns[eq_returns < 0]
-        sortino = 0.0
-        if len(downside) > 2 and downside.std(ddof=1) > 0:
-            sortino = float((eq_returns.mean() / downside.std(ddof=1)) * np.sqrt(252))
-
-        wins = [t.pnl for t in trades if t.pnl > 0]
-        losses = [abs(t.pnl) for t in trades if t.pnl < 0]
-        win_rate = (len(wins) / len(trades) * 100.0) if trades else 0.0
-        profit_factor = (sum(wins) / sum(losses)) if losses else (99.99 if wins else 0.0)
-        win_rets = [t.return_pct for t in trades if t.return_pct > 0]
-        loss_rets = [abs(t.return_pct) for t in trades if t.return_pct < 0]
-        avg_return_pct = float(np.mean([t.return_pct for t in trades])) if trades else 0.0
-        avg_loss_pct = float(np.mean(loss_rets)) if loss_rets else 0.0
-        expectancy_pct = 0.0
-        if trades:
-            p_win = len(win_rets) / len(trades)
-            avg_w = float(np.mean(win_rets)) if win_rets else 0.0
-            expectancy_pct = p_win * avg_w - (1.0 - p_win) * avg_loss_pct
-
-        return {
-            "bars_evaluated": int(len(enriched)),
-            "total_trades": len(trades),
-            "win_rate_pct": round(win_rate, 2),
-            "total_return_pct": sim["total_return_pct"],
-            "sharpe_ratio": round(sharpe, 2),
-            "sortino_ratio": round(sortino, 2),
-            "max_drawdown_pct": sim["max_drawdown_pct"],
-            "profit_factor": round(float(profit_factor), 2),
-            "expectancy_pct": round(expectancy_pct, 2),
-            "avg_return_pct": round(avg_return_pct, 2),
-            "avg_loss_pct": round(avg_loss_pct, 2),
-            "trades": trades,
-        }
+        return self.summarize_simulation(sim, len(enriched))
 
     @staticmethod
     def _classify_bar_regime(row: pd.Series) -> str:
-        atr_pct = float(row.get("atr_pct", 1.5)) if pd.notna(row.get("atr_pct")) else 1.5
-        adx = float(row.get("adx_14", 18.0)) if pd.notna(row.get("adx_14")) else 18.0
-        close = float(row["close"])
-        ema_50 = float(row.get("ema_50", close)) if pd.notna(row.get("ema_50")) else close
-        if atr_pct >= 3.2:
-            return "HIGH_VOLATILITY_MARKET"
-        if atr_pct <= 1.0 and adx < 18.0:
-            return "LOW_VOLATILITY_MARKET"
-        if adx >= 22.0 and close > ema_50:
-            return "STRONG_BULLISH_TREND"
-        if close > ema_50:
-            return "WEAK_BULLISH_TREND"
-        if adx >= 22.0 and close < ema_50:
-            return "STRONG_BEARISH_TREND"
-        if close < ema_50 and adx >= 16.0:
-            return "WEAK_BEARISH_TREND"
-        return "SIDEWAYS_MARKET"
+        df_row = pd.DataFrame([row])
+        res = QuantitativeRegimeDetector.classify_causal_regime_series(df_row)
+        return str(res.iloc[0]) if not res.empty else "SIDEWAYS_MARKET"
+
+    @staticmethod
+    def summarize_by_regime(trades: List[SimulatedTrade]) -> List[Dict[str, Any]]:
+        """Group net trade statistics (PF, expectancy, win-rate, PnL) by entry market regime."""
+        regime_map: Dict[str, List[SimulatedTrade]] = {}
+        for t in trades:
+            regime_map.setdefault(t.regime, []).append(t)
+        rows: List[Dict[str, Any]] = []
+        for r, ts in sorted(regime_map.items(), key=lambda kv: len(kv[1]), reverse=True):
+            wins = [t for t in ts if t.pnl > 0]
+            losses = [t for t in ts if t.pnl < 0]
+            pw = len(wins) / len(ts)
+            avg_w = float(np.mean([t.return_pct for t in wins])) if wins else 0.0
+            avg_l = float(np.mean([abs(t.return_pct) for t in losses])) if losses else 0.0
+            exp_pct = round(pw * avg_w - (1.0 - pw) * avg_l, 2)
+            w_pnl = sum(t.pnl for t in wins)
+            l_pnl = sum(abs(t.pnl) for t in losses)
+            pf = round(w_pnl / l_pnl, 2) if l_pnl > 0 else (99.99 if w_pnl > 0 else 0.0)
+            rows.append(
+                {
+                    "regime": r,
+                    "trades": len(ts),
+                    "win_rate_pct": round(pw * 100.0, 2),
+                    "profit_factor": pf,
+                    "expectancy_pct": exp_pct,
+                    "avg_return_pct": round(float(np.mean([t.return_pct for t in ts])), 2),
+                    "pnl": round(sum(t.pnl for t in ts), 2),
+                }
+            )
+        return rows
 
     def run_signal_series_backtest(
         self,
@@ -162,6 +184,8 @@ class BacktestingEngine:
         execute_next_open: bool = True,
     ) -> Dict[str, Any]:
         """Causal walk-forward simulation with Indian statutory taxes, spread, impact & gap-through-stop fills."""
+        if not execute_next_open:
+            raise ValueError("Strict zero-lookahead policy enforces execute_next_open=True; same-bar close entry is forbidden.")
         if enriched is None or len(enriched) < 40:
             return {
                 "total_trades": 0,
@@ -197,6 +221,7 @@ class BacktestingEngine:
 
         sig_vals = signals.reindex(enriched.index).fillna(0).to_numpy()
         avg_turnovers = (enriched["close"] * enriched["volume"]).rolling(20, min_periods=1).mean().to_numpy()
+        causal_regimes = QuantitativeRegimeDetector.classify_causal_regime_series(enriched)
 
         start_idx = 25
         for i in range(start_idx, len(enriched)):
@@ -244,7 +269,7 @@ class BacktestingEngine:
                         opened_this_bar = True
                         entry_idx = i
                         entry_time = ts_str
-                        entry_regime = self._classify_bar_regime(sig_row)
+                        entry_regime = str(causal_regimes.iloc[sig_idx])
 
             # Evaluate stops/targets even on entry bar when entering at bar open (not on close-entry)
             if in_pos and (not opened_this_bar or execute_next_open):
@@ -535,20 +560,8 @@ class BacktestingEngine:
             for m, ts in sorted(monthly_map.items())
         ]
 
-        # Regime performance grouping
-        regime_map: Dict[str, List[SimulatedTrade]] = {}
-        for t in all_trades:
-            regime_map.setdefault(t.regime, []).append(t)
-        regime_performance = [
-            {
-                "regime": r,
-                "trades": len(ts),
-                "win_rate_pct": round(sum(1 for t in ts if t.pnl > 0) / len(ts) * 100.0, 2),
-                "avg_return_pct": round(float(np.mean([t.return_pct for t in ts])), 2),
-                "pnl": round(sum(t.pnl for t in ts), 2),
-            }
-            for r, ts in sorted(regime_map.items(), key=lambda kv: len(kv[1]), reverse=True)
-        ]
+        # Regime performance grouping (unified causal 8-regime model)
+        regime_performance = self.summarize_by_regime(all_trades)
 
         return {
             "bars_evaluated": int(len(enriched)),
