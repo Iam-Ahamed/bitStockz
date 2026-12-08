@@ -273,6 +273,55 @@ export function SignalDetailPanel({
         )}
       </div>
 
+      {/* E2. Arbitration Trace & Lifecycle (why the signal is WAIT or directional) */}
+      {((signal.stage_trace?.length ?? 0) > 0 || signal.lifecycle_state) && (
+        <div className="rounded-md border border-slate-800 bg-[#0b0f17] p-3">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+              Arbitration Trace
+            </span>
+            {signal.lifecycle_state && (
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                  ["TARGET_HIT", "ACTIVE", "TRIGGERED"].includes(signal.lifecycle_state)
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : ["STOP_HIT", "INVALIDATED", "EXPIRED"].includes(signal.lifecycle_state)
+                      ? "bg-rose-500/15 text-rose-300"
+                      : "bg-slate-700/40 text-slate-300"
+                }`}
+              >
+                {signal.lifecycle_state}
+              </span>
+            )}
+          </div>
+          <div className="space-y-1">
+            {(signal.stage_trace ?? []).map((step, idx) => (
+              <div key={idx} className="flex items-start gap-2 text-[10px]">
+                <span
+                  className={`mt-0.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
+                    step.skipped
+                      ? "bg-slate-600"
+                      : step.passed
+                        ? "bg-emerald-400"
+                        : "bg-rose-400"
+                  }`}
+                />
+                <div className="min-w-0">
+                  <span className="font-mono text-slate-300">{step.stage}</span>
+                  <span className="text-slate-500"> — {step.detail}</span>
+                </div>
+              </div>
+            ))}
+            {(signal.reasons_block?.length ?? 0) > 0 && (
+              <div className="mt-1 rounded border border-rose-500/25 bg-rose-500/10 p-1.5 text-[10px] text-rose-300">
+                Blocked: {signal.reasons_block!.slice(0, 3).join(" | ")}
+                {(signal.reasons_block!.length > 3 ? ` +${signal.reasons_block!.length - 3} more` : "")}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* F. Signal Trade Setup & Targets */}
       <div className="rounded-md border border-slate-800 bg-[#0b0f17] p-3">
         <div className="mb-1.5 flex items-center justify-between">

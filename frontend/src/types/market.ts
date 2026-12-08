@@ -216,6 +216,12 @@ export interface SignalOut {
   strategy_id?: string | null;
   strategy_name?: string | null;
   blocking_reasons?: string[];
+  reasons_pass?: string[];
+  reasons_block?: string[];
+  stage_trace?: Array<{ stage: string; passed: boolean; skipped: boolean; detail: string }>;
+  lifecycle_state?: string | null;
+  lifecycle_history?: string[];
+  disclaimer?: string;
   entry_type?: string | null;
   entry_quality_gates?: Array<{ gate: string; passed: boolean; reason: string }>;
   beta_adjusted_alpha_pct?: number | null;
@@ -424,6 +430,7 @@ export interface ScreenerItem {
   strategy_name: string;
   quality_level: string;
   ranking_score: number;
+  expected_value_pct?: number | null;
   confidence_score: number;
   composite_score: number;
   entry_price: number;
@@ -455,6 +462,10 @@ export interface ScreenerItem {
   expires_at: string;
   invalidation_condition: string;
   signal_status: string;
+  reasons_pass?: string[];
+  reasons_block?: string[];
+  stage_trace?: Array<{ stage: string; passed: boolean; skipped: boolean; detail: string }>;
+  lifecycle_state?: string | null;
   is_duplicate: boolean;
 }
 
