@@ -1,0 +1,604 @@
+{
+  "generated_at": "2026-12-08T07:54:45.844323+00:00",
+  "window": {
+    "start": "2024-01-01",
+    "end": "2026-06-30",
+    "trading_days_per_symbol": 615
+  },
+  "universe": [
+    "RELIANCE",
+    "TCS",
+    "INFY",
+    "HDFCBANK",
+    "ICICIBANK",
+    "SBIN",
+    "LT",
+    "ITC",
+    "BHARTIARTL",
+    "AXISBANK",
+    "KOTAKBANK",
+    "MARUTI"
+  ],
+  "config": {
+    "horizons": [
+      "short_term",
+      "general"
+    ],
+    "execution": "next bar open",
+    "costs": "indian statutory + spread/slippage/impact (DELIVERY)",
+    "atr_stop_mult": 1.8,
+    "hold_bars": {
+      "short_term": 7,
+      "general": 7,
+      "swing": 20
+    },
+    "target_pct": {
+      "short_term": 0.025,
+      "general": 0.025,
+      "swing": 0.06
+    },
+    "initial_capital_per_sleeve": 1000000.0
+  },
+  "signal_frequency": {
+    "strategy_signal_bars_total": 26769,
+    "strategy_signal_bars_per_day": 43.53,
+    "symbol_days_with_signal": 13075,
+    "symbol_signals_per_day": 21.26,
+    "per_symbol": {
+      "RELIANCE": 1350,
+      "TCS": 1268,
+      "INFY": 1236,
+      "HDFCBANK": 1241,
+      "ICICIBANK": 1063,
+      "SBIN": 1187,
+      "LT": 1250,
+      "ITC": 1210,
+      "BHARTIARTL": 1183,
+      "AXISBANK": 1275,
+      "KOTAKBANK": 1127,
+      "MARUTI": 1261
+    }
+  },
+  "trade_metrics": {
+    "trades": 10671,
+    "win_rate_pct": 52.55,
+    "expectancy_pct": -0.378,
+    "profit_factor": 0.73,
+    "avg_win_pct": 2.0,
+    "avg_loss_pct": 3.02,
+    "net_return_pct": -778.51,
+    "total_costs_inr": 6722576.48,
+    "max_consec_losses": 28
+  },
+  "drawdown": {
+    "portfolio_max_dd_pct": 3.44,
+    "sleeve_max_dd_pct": {
+      "mean": 5.73,
+      "worst": 17.58
+    },
+    "sleeves": 228
+  },
+  "contradictions": {
+    "conflicting_symbol_bars": 1855,
+    "symbols_with_conflict": 24,
+    "examples": [
+      {
+        "symbol": "RELIANCE",
+        "date": "2024-01-17",
+        "long_strategies": [
+          "ST_SUPERTREND_EMA50"
+        ],
+        "short_strategies": [
+          "ST_NR7_INSIDE_BAR_BREAKOUT"
+        ]
+      },
+      {
+        "symbol": "RELIANCE",
+        "date": "2024-01-23",
+        "long_strategies": [
+          "ST_SUPERTREND_EMA50"
+        ],
+        "short_strategies": [
+          "ST_NR7_INSIDE_BAR_BREAKOUT"
+        ]
+      },
+      {
+        "symbol": "TCS",
+        "date": "2024-02-07",
+        "long_strategies": [
+          "ST_DAILY_FVG_ORDER_BLOCK",
+          "ST_MULTI_TIMEFRAME_SMC",
+          "ST_SUPERTREND_EMA50"
+        ],
+        "short_strategies": [
+          "ST_RSI_DIVERGENCE"
+        ]
+      },
+      {
+        "symbol": "TCS",
+        "date": "2024-02-08",
+        "long_strategies": [
+          "ST_SUPERTREND_EMA50"
+        ],
+        "short_strategies": [
+          "ST_RSI_DIVERGENCE"
+        ]
+      },
+      {
+        "symbol": "INFY",
+        "date": "2024-01-23",
+        "long_strategies": [
+          "ST_SUPERTREND_EMA50"
+        ],
+        "short_strategies": [
+          "ST_RSI_DIVERGENCE"
+        ]
+      },
+      {
+        "symbol": "INFY",
+        "date": "2024-01-30",
+        "long_strategies": [
+          "ST_SUPERTREND_EMA50"
+        ],
+        "short_strategies": [
+          "ST_RSI_DIVERGENCE"
+        ]
+      },
+      {
+        "symbol": "HDFCBANK",
+        "date": "2024-01-16",
+        "long_strategies": [
+          "ST_DAILY_FVG_ORDER_BLOCK",
+          "ST_MULTI_TIMEFRAME_SMC"
+        ],
+        "short_strategies": [
+          "ST_SUPERTREND_EMA50"
+        ]
+      },
+      {
+        "symbol": "HDFCBANK",
+        "date": "2024-01-24",
+        "long_strategies": [
+          "ST_RSI_DIVERGENCE"
+        ],
+        "short_strategies": [
+          "ST_DAILY_FVG_ORDER_BLOCK",
+          "ST_MULTI_TIMEFRAME_SMC",
+          "ST_SUPERTREND_EMA50"
+        ]
+      }
+    ]
+  },
+  "per_symbol": [
+    {
+      "symbol": "RELIANCE",
+      "sleeves": 9,
+      "trades": 476,
+      "pnl": -393884.68
+    },
+    {
+      "symbol": "TCS",
+      "sleeves": 9,
+      "trades": 458,
+      "pnl": -360976.02
+    },
+    {
+      "symbol": "INFY",
+      "sleeves": 9,
+      "trades": 488,
+      "pnl": -416432.41
+    },
+    {
+      "symbol": "HDFCBANK",
+      "sleeves": 9,
+      "trades": 445,
+      "pnl": -393347.65
+    },
+    {
+      "symbol": "ICICIBANK",
+      "sleeves": 9,
+      "trades": 418,
+      "pnl": -387578.1
+    },
+    {
+      "symbol": "SBIN",
+      "sleeves": 9,
+      "trades": 481,
+      "pnl": -214772.46
+    },
+    {
+      "symbol": "LT",
+      "sleeves": 9,
+      "trades": 471,
+      "pnl": -622778.18
+    },
+    {
+      "symbol": "ITC",
+      "sleeves": 9,
+      "trades": 437,
+      "pnl": -146025.82
+    },
+    {
+      "symbol": "BHARTIARTL",
+      "sleeves": 9,
+      "trades": 446,
+      "pnl": -730218.29
+    },
+    {
+      "symbol": "AXISBANK",
+      "sleeves": 9,
+      "trades": 501,
+      "pnl": -355927.18
+    },
+    {
+      "symbol": "KOTAKBANK",
+      "sleeves": 9,
+      "trades": 425,
+      "pnl": -439490.77
+    },
+    {
+      "symbol": "MARUTI",
+      "sleeves": 9,
+      "trades": 453,
+      "pnl": 82493.68
+    },
+    {
+      "symbol": "RELIANCE",
+      "sleeves": 10,
+      "trades": 446,
+      "pnl": -316289.43
+    },
+    {
+      "symbol": "TCS",
+      "sleeves": 10,
+      "trades": 433,
+      "pnl": -336851.28
+    },
+    {
+      "symbol": "INFY",
+      "sleeves": 10,
+      "trades": 442,
+      "pnl": -333211.96
+    },
+    {
+      "symbol": "HDFCBANK",
+      "sleeves": 10,
+      "trades": 407,
+      "pnl": -359350.92
+    },
+    {
+      "symbol": "ICICIBANK",
+      "sleeves": 10,
+      "trades": 381,
+      "pnl": -297272.15
+    },
+    {
+      "symbol": "SBIN",
+      "sleeves": 10,
+      "trades": 438,
+      "pnl": -10918.58
+    },
+    {
+      "symbol": "LT",
+      "sleeves": 10,
+      "trades": 456,
+      "pnl": -488166.89
+    },
+    {
+      "symbol": "ITC",
+      "sleeves": 10,
+      "trades": 421,
+      "pnl": -4713.94
+    },
+    {
+      "symbol": "BHARTIARTL",
+      "sleeves": 10,
+      "trades": 442,
+      "pnl": -434158.46
+    },
+    {
+      "symbol": "AXISBANK",
+      "sleeves": 10,
+      "trades": 454,
+      "pnl": -392494.57
+    },
+    {
+      "symbol": "KOTAKBANK",
+      "sleeves": 10,
+      "trades": 385,
+      "pnl": -465843.69
+    },
+    {
+      "symbol": "MARUTI",
+      "sleeves": 10,
+      "trades": 467,
+      "pnl": 33152.8
+    }
+  ],
+  "per_strategy": {
+    "ADX_EMA50_HTF_STRUCTURE": {
+      "trades": 769,
+      "win_rate_pct": 54.23,
+      "expectancy_pct": -0.344,
+      "profit_factor": 0.77,
+      "avg_win_pct": 2.01,
+      "avg_loss_pct": 3.13,
+      "net_return_pct": -49.24,
+      "total_costs_inr": 482176.89,
+      "max_consec_losses": 10
+    },
+    "ANCHORED_VWAP_VP_ORDER_BLOCK": {
+      "trades": 626,
+      "win_rate_pct": 57.99,
+      "expectancy_pct": -0.166,
+      "profit_factor": 0.86,
+      "avg_win_pct": 2.01,
+      "avg_loss_pct": 3.17,
+      "net_return_pct": -22.26,
+      "total_costs_inr": 397945.03,
+      "max_consec_losses": 7
+    },
+    "ATR_DONCHIAN_RS_NIFTY": {
+      "trades": 303,
+      "win_rate_pct": 51.16,
+      "expectancy_pct": -0.409,
+      "profit_factor": 0.72,
+      "avg_win_pct": 2.1,
+      "avg_loss_pct": 3.04,
+      "net_return_pct": -24.37,
+      "total_costs_inr": 193495.6,
+      "max_consec_losses": 10
+    },
+    "BOLLINGER_SQUEEZE_MACD_VOLUME": {
+      "trades": 164,
+      "win_rate_pct": 54.27,
+      "expectancy_pct": -0.214,
+      "profit_factor": 0.83,
+      "avg_win_pct": 1.94,
+      "avg_loss_pct": 2.77,
+      "net_return_pct": -7.02,
+      "total_costs_inr": 106385.03,
+      "max_consec_losses": 7
+    },
+    "EMA20_PULLBACK_FVG_ENGULFING": {
+      "trades": 195,
+      "win_rate_pct": 48.21,
+      "expectancy_pct": -0.626,
+      "profit_factor": 0.59,
+      "avg_win_pct": 1.86,
+      "avg_loss_pct": 2.94,
+      "net_return_pct": -23.92,
+      "total_costs_inr": 125520.85,
+      "max_consec_losses": 7
+    },
+    "EMA_9_20_VWAP_RSI": {
+      "trades": 1158,
+      "win_rate_pct": 51.04,
+      "expectancy_pct": -0.465,
+      "profit_factor": 0.68,
+      "avg_win_pct": 1.97,
+      "avg_loss_pct": 3.0,
+      "net_return_pct": -102.83,
+      "total_costs_inr": 716780.76,
+      "max_consec_losses": 12
+    },
+    "ORB_VWAP_REL_VOLUME": {
+      "trades": 538,
+      "win_rate_pct": 52.04,
+      "expectancy_pct": -0.415,
+      "profit_factor": 0.71,
+      "avg_win_pct": 2.03,
+      "avg_loss_pct": 3.07,
+      "net_return_pct": -43.57,
+      "total_costs_inr": 338522.9,
+      "max_consec_losses": 10
+    },
+    "RSI_OBV_DIVERGENCE_SUPPORT": {
+      "trades": 329,
+      "win_rate_pct": 58.66,
+      "expectancy_pct": -0.138,
+      "profit_factor": 0.89,
+      "avg_win_pct": 1.97,
+      "avg_loss_pct": 3.13,
+      "net_return_pct": -9.52,
+      "total_costs_inr": 212671.21,
+      "max_consec_losses": 10
+    },
+    "ST_20D_HIGH_BREAKOUT": {
+      "trades": 532,
+      "win_rate_pct": 49.62,
+      "expectancy_pct": -0.457,
+      "profit_factor": 0.69,
+      "avg_win_pct": 2.08,
+      "avg_loss_pct": 2.95,
+      "net_return_pct": -46.6,
+      "total_costs_inr": 334526.19,
+      "max_consec_losses": 8
+    },
+    "ST_DAILY_BOS_RETEST": {
+      "trades": 263,
+      "win_rate_pct": 46.01,
+      "expectancy_pct": -0.633,
+      "profit_factor": 0.6,
+      "avg_win_pct": 2.04,
+      "avg_loss_pct": 2.91,
+      "net_return_pct": -32.37,
+      "total_costs_inr": 168220.8,
+      "max_consec_losses": 9
+    },
+    "ST_DAILY_FVG_ORDER_BLOCK": {
+      "trades": 918,
+      "win_rate_pct": 51.63,
+      "expectancy_pct": -0.416,
+      "profit_factor": 0.71,
+      "avg_win_pct": 1.99,
+      "avg_loss_pct": 2.99,
+      "net_return_pct": -72.44,
+      "total_costs_inr": 570583.2,
+      "max_consec_losses": 12
+    },
+    "ST_EMA20_PULLBACK": {
+      "trades": 566,
+      "win_rate_pct": 51.24,
+      "expectancy_pct": -0.355,
+      "profit_factor": 0.74,
+      "avg_win_pct": 1.94,
+      "avg_loss_pct": 2.77,
+      "net_return_pct": -38.96,
+      "total_costs_inr": 361493.8,
+      "max_consec_losses": 9
+    },
+    "ST_MULTI_TIMEFRAME_SMC": {
+      "trades": 918,
+      "win_rate_pct": 51.63,
+      "expectancy_pct": -0.416,
+      "profit_factor": 0.71,
+      "avg_win_pct": 1.99,
+      "avg_loss_pct": 2.99,
+      "net_return_pct": -72.44,
+      "total_costs_inr": 570583.2,
+      "max_consec_losses": 12
+    },
+    "ST_NR7_INSIDE_BAR_BREAKOUT": {
+      "trades": 652,
+      "win_rate_pct": 52.15,
+      "expectancy_pct": -0.393,
+      "profit_factor": 0.72,
+      "avg_win_pct": 2.0,
+      "avg_loss_pct": 3.0,
+      "net_return_pct": -50.0,
+      "total_costs_inr": 411147.14,
+      "max_consec_losses": 7
+    },
+    "ST_RSI_DIVERGENCE": {
+      "trades": 333,
+      "win_rate_pct": 56.46,
+      "expectancy_pct": -0.252,
+      "profit_factor": 0.81,
+      "avg_win_pct": 1.95,
+      "avg_loss_pct": 3.11,
+      "net_return_pct": -17.19,
+      "total_costs_inr": 213983.81,
+      "max_consec_losses": 10
+    },
+    "ST_SUPERTREND_EMA50": {
+      "trades": 993,
+      "win_rate_pct": 53.07,
+      "expectancy_pct": -0.376,
+      "profit_factor": 0.74,
+      "avg_win_pct": 2.03,
+      "avg_loss_pct": 3.09,
+      "net_return_pct": -70.73,
+      "total_costs_inr": 621469.54,
+      "max_consec_losses": 10
+    },
+    "ST_VOLUME_EXPANSION_BREAKOUT": {
+      "trades": 324,
+      "win_rate_pct": 47.84,
+      "expectancy_pct": -0.594,
+      "profit_factor": 0.63,
+      "avg_win_pct": 2.09,
+      "avg_loss_pct": 3.06,
+      "net_return_pct": -37.15,
+      "total_costs_inr": 205566.76,
+      "max_consec_losses": 8
+    },
+    "SUPERTREND_ADX_VOLUME": {
+      "trades": 596,
+      "win_rate_pct": 56.54,
+      "expectancy_pct": -0.226,
+      "profit_factor": 0.84,
+      "avg_win_pct": 2.03,
+      "avg_loss_pct": 3.16,
+      "net_return_pct": -24.8,
+      "total_costs_inr": 377730.34,
+      "max_consec_losses": 9
+    },
+    "VWAP_RECLAIM_SWEEP_CHOCH": {
+      "trades": 494,
+      "win_rate_pct": 51.82,
+      "expectancy_pct": -0.332,
+      "profit_factor": 0.75,
+      "avg_win_pct": 1.99,
+      "avg_loss_pct": 2.83,
+      "net_return_pct": -33.1,
+      "total_costs_inr": 313773.43,
+      "max_consec_losses": 12
+    }
+  },
+  "ml": {
+    "per_symbol": {
+      "RELIANCE": {
+        "n_oos": 1152,
+        "brier": 0.1974,
+        "base_rate": 0.2708
+      },
+      "TCS": {
+        "n_oos": 1152,
+        "brier": 0.1903,
+        "base_rate": 0.2578
+      },
+      "INFY": {
+        "n_oos": 1152,
+        "brier": 0.1749,
+        "base_rate": 0.2318
+      },
+      "HDFCBANK": {
+        "n_oos": 1152,
+        "brier": 0.187,
+        "base_rate": 0.2526
+      },
+      "ICICIBANK": {
+        "n_oos": 1152,
+        "brier": 0.1923,
+        "base_rate": 0.2656
+      },
+      "SBIN": {
+        "n_oos": 1152,
+        "brier": 0.2124,
+        "base_rate": 0.3229
+      },
+      "LT": {
+        "n_oos": 1152,
+        "brier": 0.2211,
+        "base_rate": 0.3307
+      },
+      "ITC": {
+        "n_oos": 1152,
+        "brier": 0.1702,
+        "base_rate": 0.224
+      },
+      "BHARTIARTL": {
+        "n_oos": 1152,
+        "brier": 0.2041,
+        "base_rate": 0.3021
+      },
+      "AXISBANK": {
+        "n_oos": 1152,
+        "brier": 0.2048,
+        "base_rate": 0.2891
+      },
+      "KOTAKBANK": {
+        "n_oos": 1152,
+        "brier": 0.2041,
+        "base_rate": 0.2917
+      },
+      "MARUTI": {
+        "n_oos": 1152,
+        "brier": 0.2006,
+        "base_rate": 0.3073
+      }
+    },
+    "n_features": 32,
+    "pooled_brier": 0.1966,
+    "pooled_accuracy": 0.723,
+    "pooled_n_oos": 13824,
+    "pooled_base_rate": 0.2789,
+    "brier_skill_vs_base_rate": 0.0224,
+    "per_model_brier": {
+      "xgboost": 0.197,
+      "lightgbm": 0.1965,
+      "logistic_regression": 0.1963
+    }
+  }
+}

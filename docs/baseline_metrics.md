@@ -1,0 +1,172 @@
+# bitStockz — Phase 0 Baseline Metrics
+
+**Purpose:** freeze the *current* signal stack's measured behaviour so every later phase (arbitration layer, meta-labelling, new strategies, tiered scanner) can be judged against a real number instead of an opinion.
+
+**Rule for this document:** every number below was computed by `backend/scripts/baseline_metrics.py` on `docs/baseline_metrics.json`. Nothing here is estimated, copied from a dashboard, or carried over from `AUDIT.md`.
+
+| Field | Value |
+|---|---|
+| Repo commit | `98f9b1e` ("Second with docker setup") |
+| Generated (UTC) | 2026-12-08T07:19:43Z |
+| Window | 2024-01-01 → 2026-06-30 |
+| Bars per symbol | 615 trading days |
+| Universe | RELIANCE, TCS, INFY, HDFCBANK, ICICIBANK, SBIN, LT, ITC, BHARTIARTL, AXISBANK, KOTAKBANK, MARUTI (12 fixed large caps) |
+| Bar interval | 1d (daily), NSE, via `IndianStockDataEngine.fetch_ohlcv` + `MarketDataValidator` |
+| Horizons | `short_term` and `general` (both replayable on daily bars) |
+| Strategies replayed | 19 (10 registry "general" + 9 short-term; intraday/scalping/swing need intraday bars and are out of scope for this daily baseline) |
+| Execution | **next bar open**, gap-through-stop fills at the open |
+| Costs | full Indian statutory stack (STT, exchange, SEBI, stamp, GST, DP) + half-spread + slippage + √participation impact, `DELIVERY` mode |
+| Risk geometry | 2.5 % target, 1.8 × ATR(14) stop, 7-bar time stop, 1 % capital risk per trade, ₹10,00,000 per sleeve |
+| Seeds / randomness | none in the measurement path (deterministic engines) |
+
+## Reproduce
+
+```bash
+cd backend
+./.venv/Scripts/python.exe scripts/baseline_metrics.py --json ../docs/baseline_metrics.json
+# faster, skips the ML calibration block:
+./.venv/Scripts/python.exe scripts/baseline_metrics.py --no-ml
+```
+
+## 1. Headline baseline
+
+| Metric | Baseline | Definition used here |
+|---|---|---|
+| Signals per trading day (symbol-level) | **21.27** | symbol-days where ≥1 strategy emitted ±1 ÷ 615 days |
+| Signal bars per trading day (strategy-level) | **43.52** | all strategy signal bars ÷ 615 days |
+| Trades simulated | **10,670** | one position per (symbol, strategy) sleeve at a time |
+| Win rate | **52.54 %** | net-of-cost PnL > 0 |
+| Expectancy after costs | **−0.378 %** per trade | `p_win·avg_win − (1−p_win)·avg_loss`, net returns |
+| Average winner / loser | **+2.00 % / −3.01 %** | net returns; the payoff ratio is **0.66** |
+| Profit factor | **0.73** | gross wins ÷ gross losses |
+| Portfolio max drawdown | **3.44 %** | equal-capital 228-sleeve book, monthly equity |
+| Per-sleeve max drawdown | mean **5.72 %**, worst **17.58 %** | worst single (symbol, strategy) run |
+| Max consecutive losses | **28** | pooled, chronological |
+| Total execution costs paid | **₹67,22,795** | ≈ **₹630 per trade**, ≈ 0.19 % of a ₹3.3 lakh notional |
+| Contradictions | **1,851 symbol-bars** in **24/24** symbol-runs | same symbol+bar emitting both LONG and SHORT |
+| ML Brier score (calibrated, pooled OOS) | **0.1968** | vs base-rate Brier **0.2011** → skill **+0.0214** |
+| ML pooled accuracy | 72.28 % | base rate 27.89 % → majority-class baseline is 72.11 % |
+
+**Reading of the headline:** the current stack produces plenty of signals (21 symbol-days/day) at a believable hit rate (52.5 %) and still loses money, because the average winner (+2.00 %) is smaller than the average loser (−3.01 %). Signals are *not* too few — they are mis-priced in risk terms. That is the exact problem the arbitration + meta-labelling phases are supposed to solve, and it means "more signals" must be bought with a higher payoff ratio, not with a lower bar.
+
+## 2. Per-strategy baseline (all negative)
+
+| Strategy | Trades | Win rate % | Expectancy % (net) | Profit factor | Net PnL % of 1M sleeve |
+|---|---|---|---|---|---|
+| `EMA_9_20_VWAP_RSI` | 1159 | 51.08 | -0.463 | 0.68 | -102.48 |
+| `ST_SUPERTREND_EMA50` | 993 | 53.07 | -0.376 | 0.74 | -70.73 |
+| `ST_DAILY_FVG_ORDER_BLOCK` | 917 | 51.69 | -0.411 | 0.71 | -71.53 |
+| `ST_MULTI_TIMEFRAME_SMC` | 917 | 51.69 | -0.411 | 0.71 | -71.53 |
+| `ADX_EMA50_HTF_STRUCTURE` | 769 | 54.23 | -0.344 | 0.77 | -49.24 |
+| `ST_NR7_INSIDE_BAR_BREAKOUT` | 653 | 52.22 | -0.389 | 0.73 | -49.61 |
+| `ANCHORED_VWAP_VP_ORDER_BLOCK` | 626 | 57.83 | -0.175 | 0.86 | -23.22 |
+| `SUPERTREND_ADX_VOLUME` | 596 | 56.54 | -0.226 | 0.84 | -24.80 |
+| `ST_EMA20_PULLBACK` | 566 | 51.24 | -0.355 | 0.74 | -38.96 |
+| `ORB_VWAP_REL_VOLUME` | 539 | 51.95 | -0.417 | 0.71 | -43.79 |
+| `ST_20D_HIGH_BREAKOUT` | 532 | 49.62 | -0.452 | 0.70 | -46.10 |
+| `VWAP_RECLAIM_SWEEP_CHOCH` | 494 | 51.82 | -0.332 | 0.75 | -33.10 |
+| `ST_RSI_DIVERGENCE` | 332 | 56.33 | -0.259 | 0.80 | -17.55 |
+| `RSI_OBV_DIVERGENCE_SUPPORT` | 328 | 58.54 | -0.145 | 0.88 | -9.89 |
+| `ST_VOLUME_EXPANSION_BREAKOUT` | 324 | 47.84 | -0.594 | 0.63 | -37.15 |
+| `ATR_DONCHIAN_RS_NIFTY` | 304 | 50.99 | -0.412 | 0.72 | -24.60 |
+| `ST_DAILY_BOS_RETEST` | 263 | 46.01 | -0.633 | 0.60 | -32.37 |
+| `EMA20_PULLBACK_FVG_ENGULFING` | 194 | 47.94 | -0.651 | 0.58 | -24.67 |
+| `BOLLINGER_SQUEEZE_MACD_VOLUME` | 164 | 54.27 | -0.214 | 0.83 | -7.02 |
+
+**0 of 19 strategies has positive net expectancy.** The least-bad group (RSI/OBV divergence, anchored VWAP, Bollinger squeeze: PF 0.83–0.88) wins more often and loses less; the worst (`ST_DAILY_BOS_RETEST`, `EMA20_PULLBACK_FVG_ENGULFING`, `ST_VOLUME_EXPANSION_BREAKOUT`) is below a 1:1.6 payoff requirement.
+
+Note the duplication already visible in this table: `ST_DAILY_FVG_ORDER_BLOCK` and `ST_MULTI_TIMEFRAME_SMC` are byte-identical in results (same 917 trades, same PnL) — two registry entries sharing one signal rule. The arbitration layer must collapse them, not double-count them.
+
+## 3. Contradiction baseline
+
+| Measure | Baseline |
+|---|---|
+| Symbol-bars with simultaneous LONG and SHORT strategies | **1,851** |
+| Symbol-runs affected | **24 of 24** (every symbol, both horizons) |
+| Contradiction rate | **1,851 / 14,760 symbol-bars = 12.5 %** |
+
+Examples (verbatim from the run):
+
+| Symbol | Date | LONG side | SHORT side |
+|---|---|---|---|
+| RELIANCE | 2024-01-17 | `ST_SUPERTREND_EMA50` | `ST_NR7_INSIDE_BAR_BREAKOUT` |
+| TCS | 2024-02-07 | `ST_DAILY_FVG_ORDER_BLOCK`, `ST_MULTI_TIMEFRAME_SMC`, `ST_SUPERTREND_EMA50` | `ST_RSI_DIVERGENCE` |
+| HDFCBANK | 2024-01-24 | `ST_RSI_DIVERGENCE` | `ST_DAILY_FVG_ORDER_BLOCK`, `ST_MULTI_TIMEFRAME_SMC`, `ST_SUPERTREND_EMA50` |
+
+The production pipeline resolves these by weighted voting (`SignalGenerationEngine`, fixed 0.25/0.15/0.20/0.15/0.15/0.10 weights), which is why the DOMS case in `AUDIT.md` could print a BUY while the ML lean was 27 % bullish. The Phase 2 target is **0** of these per symbol+horizon, not "fewer".
+
+## 4. ML calibration baseline
+
+Measured by replaying the production feature builder (`FeatureEngineer.prepare_supervised_dataset`, triple-barrier `y_t1_sl`, 32 causal features) through the production tabular suite in purged/embargoed chronological CV, then scoring the *calibrated* OOF probabilities against realized barrier outcomes. 13,824 out-of-sample predictions.
+
+| Metric | Baseline |
+|---|---|
+| Pooled calibrated Brier | **0.1968** |
+| Base-rate Brier (always predict 27.89 %) | 0.2011 |
+| Brier skill score vs base rate | **+2.14 %** |
+| Pooled accuracy | 72.28 % (majority-class floor: 72.11 %) |
+| Per-model Brier | XGBoost 0.1972 · LightGBM 0.1967 · Logistic 0.1964 |
+| Per-symbol Brier range | 0.170 (ITC) – 0.221 (LT) |
+
+**Two things this establishes:** (a) the deep/ensemble *sequence* models are not needed to beat boosting here — a plain logistic regression on the same 32 features is the best-calibrated model, which supports moving `torch` to an optional extra in Phase 1; (b) headline "accuracy" of ~72 % is the class-imbalance floor, not skill. Any future report claiming >70 % accuracy must be read as "predicted the majority class", which is exactly the leakage/fooling red flag the brief calls out.
+
+## 5. Honest limitations of this baseline
+
+1. **Uniform trade geometry, not strategy-native geometry.** The replay uses the production backtester's fixed 2.5 % / 1.8 × ATR / 7-bar plan for every strategy, because `BaseStrategy.evaluate()` only scores the *latest* bar — there is no historical replay of each strategy's own entry/stop/targets. So these numbers measure "the stack's signals under one consistent risk plan", not "each strategy's published levels". Making strategy-native geometry replayable is a Phase 1 deliverable; the baseline must be re-run with it and both numbers kept.
+2. **Static universe (survivorship bias).** The 12 names are today's large caps. There is no point-in-time constituent history, so absolute returns are optimistic in sign-neutral ways. `StrategyValidationEngine` already flags `survivorship_bias_prevented: False`.
+3. **12 symbols, daily bars, two horizons.** Absolute PnL is not a portfolio forecast; ratios (win rate, expectancy, PF) are the comparable quantities.
+4. **No intraday coverage.** Scalping/intraday/swing-on-intraday strategies are excluded because 1m/5m history is not retained far enough back for a fixed 2.5-year window.
+5. **Contradictions are measured at the strategy layer**, i.e. the most permissive definition. The user-visible contradiction (screener vs detail page) is not replayed here because it needs a live DB row-set; the Phase 1 test will assert equality of direction/score/levels directly.
+
+## 6. What "better" must mean after each phase
+
+Any later phase is only an improvement if the re-run of `scripts/baseline_metrics.py` shows, on the same window/universe:
+
+| Gate | Baseline | Required |
+|---|---|---|
+| Contradictions (symbol-bars) | 1,851 | **0** |
+| Live strategies with positive net expectancy | 0 / 19 | all that are published as live |
+| Pooled expectancy after costs | −0.378 % | **> 0**, with ≥ 300 trades |
+| Profit factor | 0.73 | **> 1.30** |
+| Brier skill vs base rate | +0.0214 | **improved** and reliability error within tolerance |
+| Signals per day | 21.27 symbol-days | **≥ baseline** without lowering expectancy |
+| Portfolio max drawdown | 3.44 % | not worse by more than 25 % |
+
+Reporting rule: a phase that raises signal count while expectancy stays negative is a regression, not progress, and must be reported as such.
+
+---
+
+## 7. Phase 1 re-measurement (foundation fixes)
+
+Re-ran the identical harness after the Phase 1 changes (`docs/baseline_metrics_phase1.json`).
+Phase 1 fixes correctness and ownership, not alpha, so trade statistics must be unchanged —
+and they are, within data-refetch jitter of one trade:
+
+| Metric | Phase 0 | Phase 1 | Verdict |
+|---|---|---|---|
+| Signals per day (symbol-level) | 21.27 | 21.26 | unchanged |
+| Signal bars per day | 43.52 | 43.53 | unchanged |
+| Trades | 10,670 | 10,671 | unchanged (±1 bar of refetched history) |
+| Win rate | 52.54 % | 52.55 % | unchanged |
+| Net expectancy | −0.378 % | −0.378 % | unchanged |
+| Profit factor | 0.73 | 0.73 | unchanged |
+| Portfolio max DD | 3.44 % | 3.44 % | unchanged |
+| ML pooled Brier | 0.1968 | 0.1966 | unchanged |
+| Strategy-layer contradictions | 1,851 | 1,855 | **expected** — unchanged until Phase 2 arbitration |
+
+What did change, structurally (and is now enforced by tests):
+
+1. **Screener and stock detail share one snapshot** — one lookback (`1y`), one scoring timeframe
+   set (`1d` + resampled `1wk`), one feature pipeline, one liquidity number. The detail page's
+   7-timeframe panel is diagnostic only and cannot move the score.
+2. **One scheduler owner** — Celery beat runs scans; the in-process loop starts only with
+   `SCHEDULER_MODE=inprocess`, and both read the same interval table.
+3. **Shared state** — automation, alerts, MLOps, decision ledger, portfolio and recent signals
+   read/write through one `StateStore` (Postgres `signal_state` table, JSON fallback).
+4. **Hardening** — three heavy POST routes now require auth and per-user admission control,
+   the limiter is a true sliding window, and mock detection is an injected capability, not
+   bound-method identity sniffing.
+
+Contradictions stay at ~1,855 because they are emitted *inside* the strategy layer: every
+strategy still votes independently. Suppressing them is Phase 2's arbitration chain, and its
+success criterion remains **0 symbol-bars with opposing LONG/SHORT per horizon**.
