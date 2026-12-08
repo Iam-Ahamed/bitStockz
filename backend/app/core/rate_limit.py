@@ -64,18 +64,25 @@ class SlidingWindowLimiterMiddleware(BaseHTTPMiddleware):
         return response
 
     async def _check_limit(self, key: str, limit: int, window_sec: int) -> Tuple[bool, int, int]:
+        """True sliding window: Redis sorted-set of request timestamps, no fixed buckets."""
         now = time.time()
-        # Try Redis sliding bucket quickly; skip immediately when Redis is in cooldown
         client = await get_ready_redis_client()
         if client is not None:
             try:
-                redis_key = f"bitstockz:rl:{key}:{int(now // window_sec)}"
-                count = await client.incr(redis_key)
-                if count == 1:
-                    await client.expire(redis_key, window_sec + 5)
+                redis_key = f"bitstockz:rl:{key}"
+                cutoff = now - window_sec
+                pipe = client.pipeline()
+                pipe.zremrangebyscore(redis_key, 0, cutoff)
+                pipe.zadd(redis_key, {f"{now:.6f}": now})
+                pipe.zcard(redis_key)
+                pipe.expire(redis_key, window_sec + 5)
+                results = await pipe.execute()
+                count = int(results[2])
                 if count > limit:
-                    return False, 0, max(1, int(window_sec - (now % window_sec)))
-                return True, limit - int(count), 0
+                    oldest = await client.zrange(redis_key, 0, 0, withscores=True)
+                    retry = max(1, int(window_sec - (now - float(oldest[0][1])))) if oldest else window_sec
+                    return False, 0, retry
+                return True, max(0, limit - count), 0
             except Exception:
                 mark_redis_unavailable()
         with self._lock:

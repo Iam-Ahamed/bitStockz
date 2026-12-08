@@ -2,8 +2,10 @@
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query, Request
 
+from app.core.concurrency import heavy_job_slot
+from app.core.security import require_auth
 from app.engines.screener.categories import ScreenerCategory
 from app.schemas.screener import ScreenerResponse, ScreenerScanRequest
 from app.schemas.signal import HorizonType, SignalAction
@@ -78,23 +80,25 @@ async def scan_stocks(
     )
 
 
-@router.post("/scan", response_model=ScreenerResponse)
-async def scan_custom_universe(req: ScreenerScanRequest) -> ScreenerResponse:
-    """Scan a user-defined custom watchlist or preset universe with full multi-criteria filters."""
-    return await _signal_service.run_screener(
-        horizon=req.horizon,
-        universe=req.universe,
-        custom_symbols=req.custom_symbols,
-        category_filter=req.category,
-        action_filter=req.action,
-        sector_filter=req.sector,
-        market_cap_filter=req.market_cap,
-        strategy_filter=req.strategy,
-        holding_period_filter=req.holding_period,
-        regime_filter=req.regime,
-        min_expected_return=req.min_expected_return,
-        min_rr=req.min_rr,
-        min_reliability=req.min_reliability,
-        min_rel_volume=req.min_rel_volume,
-        limit=req.limit,
-    )
+@router.post("/scan", response_model=ScreenerResponse, dependencies=[Depends(require_auth)])
+async def scan_custom_universe(req: ScreenerScanRequest, request: Request) -> ScreenerResponse:
+    """Scan a custom watchlist/preset universe (authenticated, per-user concurrency capped)."""
+    principal = getattr(request.state, "principal", "dev-anonymous")
+    async with heavy_job_slot(principal, "screener_scan"):
+        return await _signal_service.run_screener(
+            horizon=req.horizon,
+            universe=req.universe,
+            custom_symbols=req.custom_symbols,
+            category_filter=req.category,
+            action_filter=req.action,
+            sector_filter=req.sector,
+            market_cap_filter=req.market_cap,
+            strategy_filter=req.strategy,
+            holding_period_filter=req.holding_period,
+            regime_filter=req.regime,
+            min_expected_return=req.min_expected_return,
+            min_rr=req.min_rr,
+            min_reliability=req.min_reliability,
+            min_rel_volume=req.min_rel_volume,
+            limit=req.limit,
+        )

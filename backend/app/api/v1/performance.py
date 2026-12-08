@@ -5,9 +5,10 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from app.core.security import validate_symbol_input
+from app.core.concurrency import heavy_job_slot
+from app.core.security import require_auth, validate_symbol_input
 from app.db.session import try_get_db_session
 from app.engines.backtesting.acceptance import (
     StrategyAcceptanceEvaluator,
@@ -149,9 +150,10 @@ async def get_performance_summary(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.post("/validate")
-async def validate_strategy(req: ValidationRunRequest) -> Dict[str, Any]:
+@router.post("/validate", dependencies=[Depends(require_auth)])
+async def validate_strategy(req: ValidationRunRequest, request: Request) -> Dict[str, Any]:
     """Run chronological split, purged CV + embargo, Monte Carlo, sensitivity & acceptance rules off loop."""
+    principal = getattr(request.state, "principal", "dev-anonymous")
     clean_sym = validate_symbol_input(req.symbol)
 
     def _validate_sync():
@@ -290,7 +292,8 @@ async def validate_strategy(req: ValidationRunRequest) -> Dict[str, Any]:
         }
         return payload, trades, summ, max_dd, mode, strat.strategy_name
 
-    payload, trades, summ, max_dd, mode, strat_name = await asyncio.to_thread(_validate_sync)
+    async with heavy_job_slot(principal, "performance_validate"):
+        payload, trades, summ, max_dd, mode, strat_name = await asyncio.to_thread(_validate_sync)
 
     # Persist BacktestRun + BacktestTrade rows in PostgreSQL when available
     db = await try_get_db_session()
@@ -338,9 +341,10 @@ async def validate_strategy(req: ValidationRunRequest) -> Dict[str, Any]:
     return payload
 
 
-@router.post("/optimize")
-async def optimize_strategy_optuna(req: OptimizeRunRequest) -> Dict[str, Any]:
-    """Run Optuna hyperparameter optimization strictly on chronological In-Sample bars off event loop."""
+@router.post("/optimize", dependencies=[Depends(require_auth)])
+async def optimize_strategy_optuna(req: OptimizeRunRequest, request: Request) -> Dict[str, Any]:
+    """Run Optuna optimization on chronological In-Sample bars, queued per user."""
+    principal = getattr(request.state, "principal", "dev-anonymous")
     clean_sym = validate_symbol_input(req.symbol)
 
     def _opt_sync() -> Dict[str, Any]:
@@ -378,7 +382,8 @@ async def optimize_strategy_optuna(req: OptimizeRunRequest) -> Dict[str, Any]:
             acceptance_thresholds=thresholds,
         )
 
-    return await asyncio.to_thread(_opt_sync)
+    async with heavy_job_slot(principal, "performance_optimize"):
+        return await asyncio.to_thread(_opt_sync)
 
 
 @router.get("/walkforward-comparison")
