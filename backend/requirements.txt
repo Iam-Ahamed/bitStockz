@@ -21,6 +21,12 @@ polars>=1.10.0
 numpy>=2.0.0
 yfinance>=0.2.50
 
+# Deep sequence models (LSTM/Transformer/TFT). CPU-only wheel index in Dockerfile:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+# Baseline measurement showed gradient boosting (and plain logistic regression) match or
+# beat the sequence stack on 1d bars, so torch is imported lazily and is optional at runtime.
+torch>=2.5.0
+
 # AI / Machine Learning & Optimization
 scikit-learn>=1.5.0
 xgboost>=2.1.0

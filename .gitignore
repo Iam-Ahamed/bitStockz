@@ -29,6 +29,19 @@ backend/artifacts/
 *.pt
 *.onnx
 
+# Generated runtime artifacts (must never be tracked)
+backend/mlruns/
+backend/catboost_info/
+backend/celerybeat-schedule
+backend/celerybeat-schedule.*
+backend/data/*.sqlite
+backend/data/*.sqlite-*
+backend/data/*_state.json
+backend/data/*.json
+backend/data/signal_decision_ledger.json
+backend/data/logs/
+backend/*.db
+
 # IDE / OS
 .vscode/
 .idea/

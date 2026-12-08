@@ -3,9 +3,28 @@
 from typing import Any, Dict, List, Optional, Type
 
 import numpy as np
-import torch
-import torch.nn as nn
 from sklearn.metrics import accuracy_score, brier_score_loss, roc_auc_score
+
+try:  # clear, actionable error instead of a bare ImportError deep in a stack trace
+    import torch
+    import torch.nn as nn
+
+    TORCH_AVAILABLE = True
+    TORCH_IMPORT_ERROR: Optional[str] = None
+except ImportError as exc:  # pragma: no cover - exercised only without torch installed
+    torch = None  # type: ignore[assignment]
+    nn = None  # type: ignore[assignment]
+    TORCH_AVAILABLE = False
+    TORCH_IMPORT_ERROR = (
+        "PyTorch is required for deep sequence models. Install the CPU wheel with: "
+        "pip install torch --index-url https://download.pytorch.org/whl/cpu"
+    )
+
+
+def require_torch() -> None:
+    """Raise a clear RuntimeError when sequence models are used without PyTorch."""
+    if not TORCH_AVAILABLE:
+        raise RuntimeError(TORCH_IMPORT_ERROR or "PyTorch is not installed.")
 
 
 class LSTMClassifierNet(nn.Module):

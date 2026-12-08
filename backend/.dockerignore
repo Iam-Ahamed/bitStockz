@@ -8,3 +8,6 @@ mlruns/
 catboost_info/
 *.sqlite
 *.db
+celerybeat-schedule
+celerybeat-schedule.*
+logs/
