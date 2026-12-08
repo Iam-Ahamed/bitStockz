@@ -96,6 +96,9 @@ class Settings(BaseSettings):
     ENTRY_BREAKOUT_REL_VOL_MIN: float = 1.50
     ENTRY_MAX_EMA20_ATR_EXTENSION: float = 2.00
     ENTRY_MTF_RSI_OVERBOUGHT: float = 68.0
+    # Minimum number of distinct timeframes that must simultaneously exceed the RSI
+    # threshold before the cross-timeframe overbought gate can fire.
+    ENTRY_MTF_RSI_MIN_TIMEFRAMES: int = 2
     ENTRY_MIN_HTF_RR: float = 2.00
     ENTRY_HTF_EMA50_SLOPE_BARS: int = 5
     ENTRY_HIGH_BREADTH_PCT: float = 75.0

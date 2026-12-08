@@ -169,6 +169,68 @@ def test_overextension_blocks_both_ema20_atr_stretch_and_mtf_rsi_overbought() ->
     assert _gate_map(res_rsi)["OVEREXTENSION"]["passed"] is False
 
 
+def test_overextension_mtf_rsi_ladder_fires_on_canonical_timeframes_and_reports_skips() -> None:
+    """Gate 2 must be live on the canonical 1d+1wk ladder (production never supplies 1h/30m)."""
+    # Case A: both canonical timeframes overbought -> blocks
+    data_ob = _clean_bullish_inputs()
+    data_ob["mtf"]["all_items"] = [
+        {"timeframe": "1wk", "rsi_14": 71.0, "nearest_resistance": 1250.0},
+        {"timeframe": "1d", "rsi_14": 70.5, "nearest_resistance": 1200.0},
+    ]
+    res_ob = EntryQualityEvaluator.evaluate(
+        proposed_action=SignalAction.BUY,
+        technical=data_ob["technical"],
+        price_action=data_ob["price_action"],
+        smc=data_ob["smc"],
+        ict=data_ob["ict"],
+        mtf=data_ob["mtf"],
+        risk_per_share=35.0,
+    )
+    gate_ob = _gate_map(res_ob)["OVEREXTENSION"]
+    assert gate_ob["passed"] is False
+    assert gate_ob["mtf_rsi_evaluable"] is True
+    assert gate_ob["mtf_rsi_timeframes_evaluated"] == 2
+    assert gate_ob["mtf_rsi_overbought_timeframes"] == 2
+    assert "overbought" in gate_ob["reason"].lower()
+
+    # Case B: only one timeframe overbought -> does not block, and the ladder is still evaluable
+    data_one = _clean_bullish_inputs()
+    data_one["mtf"]["all_items"] = [
+        {"timeframe": "1wk", "rsi_14": 55.0, "nearest_resistance": 1250.0},
+        {"timeframe": "1d", "rsi_14": 70.5, "nearest_resistance": 1200.0},
+    ]
+    res_one = EntryQualityEvaluator.evaluate(
+        proposed_action=SignalAction.BUY,
+        technical=data_one["technical"],
+        price_action=data_one["price_action"],
+        smc=data_one["smc"],
+        ict=data_one["ict"],
+        mtf=data_one["mtf"],
+        risk_per_share=35.0,
+    )
+    gate_one = _gate_map(res_one)["OVEREXTENSION"]
+    assert gate_one["passed"] is True
+    assert gate_one["mtf_rsi_evaluable"] is True
+    assert gate_one["mtf_rsi_overbought_timeframes"] == 1
+
+    # Case C: single timeframe (intraday horizons) -> explicitly reported as not evaluable
+    data_single = _clean_bullish_inputs()
+    data_single["mtf"]["all_items"] = [{"timeframe": "15m", "rsi_14": 72.0}]
+    res_single = EntryQualityEvaluator.evaluate(
+        proposed_action=SignalAction.BUY,
+        technical=data_single["technical"],
+        price_action=data_single["price_action"],
+        smc=data_single["smc"],
+        ict=data_single["ict"],
+        mtf=data_single["mtf"],
+        risk_per_share=35.0,
+    )
+    gate_single = _gate_map(res_single)["OVEREXTENSION"]
+    assert gate_single["passed"] is True
+    assert gate_single["mtf_rsi_evaluable"] is False
+    assert "not evaluable" in gate_single["reason"].lower()
+
+
 def test_supply_proximity_caps_t1_and_blocks_low_rr_or_active_supply_zone() -> None:
     """Gate 3 & RiskPlan: Cap T1 at overhead HTF supply/resistance, reject R:R < 2.0 & inside supply zone."""
     # Case A: Overhead resistance too close -> R:R < 2.0 blocks BUY

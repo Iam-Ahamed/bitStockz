@@ -120,40 +120,64 @@ class EntryQualityEvaluator:
         if not g1_pass:
             blocking.append(g1_reason)
 
-        # Gate 2: Overextension ((close - EMA20)/ATR > 2.0 OR RSI > 68 on 1h, 30m & daily)
+        # Gate 2: Overextension ((close - EMA20)/ATR > 2.0 OR RSI overbought across the MTF ladder)
         max_ext = float(settings.ENTRY_MAX_EMA20_ATR_EXTENSION)
         rsi_th = float(settings.ENTRY_MTF_RSI_OVERBOUGHT)
-        rsi_1h = rsi_by_tf.get("1h")
-        rsi_30m = rsi_by_tf.get("30m")
-        rsi_1d = rsi_by_tf.get("1d", daily_rsi)
-        all_three_ob = (
-            rsi_1h is not None and rsi_30m is not None and rsi_1h > rsi_th and rsi_30m > rsi_th and rsi_1d > rsi_th
-        )
-        all_three_os = (
-            rsi_1h is not None
-            and rsi_30m is not None
-            and rsi_1h < (100.0 - rsi_th)
-            and rsi_30m < (100.0 - rsi_th)
-            and rsi_1d < (100.0 - rsi_th)
-        )
+        min_tfs = max(2, int(settings.ENTRY_MTF_RSI_MIN_TIMEFRAMES))
+        # Every supplied MTF item that carries an RSI participates in the ladder check, so the
+        # gate stays live on the canonical timeframe set instead of silently never firing.
+        rsi_ladder = {tf: rsi for tf, rsi in rsi_by_tf.items() if rsi is not None}
+        evaluable = len(rsi_ladder) >= min_tfs
+        if is_buy:
+            overbought_tfs = sorted(tf for tf, rsi in rsi_ladder.items() if rsi > rsi_th)
+        else:
+            overbought_tfs = sorted(tf for tf, rsi in rsi_ladder.items() if rsi < (100.0 - rsi_th))
+        ob_count = len(overbought_tfs)
+        ladder_overbought = evaluable and ob_count >= min_tfs
+        if evaluable:
+            ladder_txt = (
+                f"MTF RSI ladder overbought on {ob_count}/{len(rsi_ladder)} timeframes "
+                f"({', '.join(overbought_tfs) or 'none'}"
+                f"{'>' if is_buy else '<'} {rsi_th:.0f})."
+            )
+        else:
+            ladder_txt = (
+                f"MTF RSI ladder not evaluable: only {len(rsi_ladder)} timeframe(s) carry RSI "
+                f"(need {min_tfs}); the cross-timeframe overbought check was skipped."
+            )
         if is_buy:
             ext_fail = dist_ema20_atr > max_ext
-            g2_pass = not ext_fail and not all_three_ob
+            g2_pass = not ext_fail and not ladder_overbought
             if ext_fail:
-                g2_reason = f"Overextended above EMA20: (close - EMA20)/ATR = {dist_ema20_atr:.2f} > {max_ext:.1f}."
-            elif all_three_ob:
-                g2_reason = f"Multi-TF overbought: RSI(14) > {rsi_th:.0f} on 1d ({rsi_1d:.1f}), 1h ({rsi_1h:.1f}), and 30m ({rsi_30m:.1f})."
+                g2_reason = (
+                    f"Overextended above EMA20: (close - EMA20)/ATR = {dist_ema20_atr:.2f} > {max_ext:.1f}. {ladder_txt}"
+                )
+            elif ladder_overbought:
+                g2_reason = (
+                    f"Multi-timeframe overbought: RSI(14) > {rsi_th:.0f} on {', '.join(overbought_tfs)}. {ladder_txt}"
+                )
             else:
-                g2_reason = f"Extension normal ((close - EMA20)/ATR = {dist_ema20_atr:.2f}, daily RSI={rsi_1d:.1f})."
+                g2_reason = (
+                    f"Extension normal ((close - EMA20)/ATR = {dist_ema20_atr:.2f}, daily RSI={daily_rsi:.1f}). {ladder_txt}"
+                )
         else:
             ext_fail = dist_ema20_atr < -max_ext
-            g2_pass = not ext_fail and not all_three_os
+            g2_pass = not ext_fail and not ladder_overbought
             g2_reason = (
-                f"Overextended below EMA20 ({dist_ema20_atr:.2f} ATR) or multi-TF oversold."
+                f"Overextended below EMA20 ({dist_ema20_atr:.2f} ATR) or multi-timeframe oversold. {ladder_txt}"
                 if not g2_pass
-                else f"Short extension normal ({dist_ema20_atr:.2f} ATR)."
+                else f"Short extension normal ({dist_ema20_atr:.2f} ATR). {ladder_txt}"
             )
-        gates.append({"gate": "OVEREXTENSION", "passed": g2_pass, "reason": g2_reason})
+        gates.append(
+            {
+                "gate": "OVEREXTENSION",
+                "passed": g2_pass,
+                "reason": g2_reason,
+                "mtf_rsi_evaluable": evaluable,
+                "mtf_rsi_timeframes_evaluated": len(rsi_ladder),
+                "mtf_rsi_overbought_timeframes": ob_count,
+            }
+        )
         if not g2_pass:
             blocking.append(g2_reason)
 
