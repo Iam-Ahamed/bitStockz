@@ -1,5 +1,11 @@
 """Pytest shared fixtures generating deterministic synthetic OHLCV market series."""
 
+import os
+
+# Unit tests must not share arbiter direction memory through the on-disk state store;
+# persistence is covered explicitly via injected stores in test_phase5_6_remaining.py.
+os.environ.setdefault("ARBITER_STATE_BACKEND", "off")
+
 import numpy as np
 import pandas as pd
 import pytest

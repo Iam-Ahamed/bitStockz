@@ -378,6 +378,133 @@ class Nr7InsideBarBreakoutStrategy(_BaseShortTermStrategy):
         return self._finalize(ctx, d, sigs, "NR7 / Inside Bar volatility compression breakout", "Breakout bar midpoint failed", 72.0)
 
 
+def _rsi(series: pd.Series, period: int = 2) -> pd.Series:
+    """Wilder RSI on a price series (default period 2 for Connors-style mean reversion)."""
+    delta = series.diff()
+    gain = delta.clip(lower=0.0)
+    loss = (-delta).clip(lower=0.0)
+    avg_gain = gain.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+    rs = avg_gain / avg_loss.replace(0.0, np.nan)
+    return (100.0 - (100.0 / (1.0 + rs))).fillna(50.0)
+
+
+class Rsi2MeanReversionStrategy(_BaseShortTermStrategy):
+    """RSI(2) extreme mean reversion, restricted to range/low-volatility regimes."""
+
+    strategy_name = "ST_RSI2_MEAN_REVERSION"
+
+    _RANGE_REGIMES = ("SIDEWAYS_MARKET", "LOW_VOLATILITY_MARKET")
+
+    def _regime_ok(self, ctx: StrategyContext) -> bool:
+        return ctx.market_regime in self._RANGE_REGIMES or ctx.htf_bias == "NEUTRAL"
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        rsi2 = _rsi(df["close"], 2)
+        above_200 = df["close"] > df["ema_200"] if "ema_200" in df.columns else pd.Series(True, index=df.index)
+        below_200 = df["close"] < df["ema_200"] if "ema_200" in df.columns else pd.Series(False, index=df.index)
+        bull = (rsi2 < 10.0) & above_200
+        bear = (rsi2 > 90.0) & below_200
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        if not self._regime_ok(ctx):
+            return None
+        sigs = self.signal_series(ctx)
+        val = int(sigs.iloc[-1])
+        if val == 0:
+            return None
+        d = "BULLISH" if val > 0 else "BEARISH"
+        rsi2_val = float(_rsi(ctx.enriched_df["close"], 2).iloc[-1])
+        return self._finalize(
+            ctx,
+            d,
+            sigs,
+            f"RSI(2)={rsi2_val:.1f} extreme in {ctx.market_regime} regime",
+            "RSI(2) normalised back inside 10-90 band",
+            66.0,
+        )
+
+
+class DeliverySpikeStrategy(_BaseShortTermStrategy):
+    """Delivery-percentage z-score spike confirming directional conviction (bhavcopy data)."""
+
+    strategy_name = "ST_DELIVERY_SPIKE"
+
+    def _delivery_z(self, df: pd.DataFrame) -> Optional[pd.Series]:
+        if "delivery_pct" not in df.columns:
+            return None
+        dp = pd.to_numeric(df["delivery_pct"], errors="coerce")
+        if dp.notna().sum() < 25:
+            return None
+        mu = dp.rolling(20, min_periods=10).mean()
+        sd = dp.rolling(20, min_periods=10).std().replace(0.0, np.nan)
+        return ((dp - mu) / sd).fillna(0.0)
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        z = self._delivery_z(df)
+        if z is None:
+            return pd.Series(0, index=df.index, dtype=int)
+        up_day = df["close"] > df["open"]
+        down_day = df["close"] < df["open"]
+        bull = (z >= 1.5) & up_day & (df["close"] > df["close"].shift(1))
+        bear = (z <= -1.5) & down_day & (df["close"] < df["close"].shift(1))
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        sigs = self.signal_series(ctx)
+        val = int(sigs.iloc[-1])
+        if val == 0:
+            return None
+        d = "BULLISH" if val > 0 else "BEARISH"
+        z = self._delivery_z(ctx.enriched_df)
+        z_val = float(z.iloc[-1]) if z is not None else 0.0
+        return self._finalize(
+            ctx,
+            d,
+            sigs,
+            f"Delivery % z-score {z_val:+.2f} with confirming price bar",
+            "Delivery spike faded below 1.0 z-score",
+            70.0,
+        )
+
+
+class GapFillStrategy(_BaseShortTermStrategy):
+    """Overnight gap fade: gaps beyond ~1.2% tend to fill back toward the prior close."""
+
+    strategy_name = "ST_GAP_FILL"
+
+    _GAP_PCT = 1.2
+
+    def signal_series(self, ctx: StrategyContext) -> pd.Series:
+        df = ctx.enriched_df
+        prev_close = df["close"].shift(1)
+        gap_pct = ((df["open"] - prev_close) / prev_close.replace(0.0, np.nan)) * 100.0
+        # Fade the gap while price has not yet retraced to the prior close.
+        bull = (gap_pct <= -self._GAP_PCT) & (df["close"] < prev_close)
+        bear = (gap_pct >= self._GAP_PCT) & (df["close"] > prev_close)
+        return pd.Series(np.where(bull, 1, np.where(bear, -1, 0)), index=df.index)
+
+    def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
+        sigs = self.signal_series(ctx)
+        val = int(sigs.iloc[-1])
+        if val == 0:
+            return None
+        d = "BULLISH" if val > 0 else "BEARISH"
+        df = ctx.enriched_df
+        gap_pct = float((((df["open"].iloc[-1] - df["close"].iloc[-2]) / df["close"].iloc[-2]) * 100.0))
+        return self._finalize(
+            ctx,
+            d,
+            sigs,
+            f"{gap_pct:+.2f}% overnight gap fading toward prior close",
+            "Gap fully filled (price crossed prior close)",
+            64.0,
+        )
+
+
 SHORT_TERM_STRATEGIES: List[BaseStrategy] = [
     DailyBosRetestStrategy(),
     DailyFvgOrderBlockStrategy(),
@@ -389,4 +516,7 @@ SHORT_TERM_STRATEGIES: List[BaseStrategy] = [
     MultiTimeframeSmcStrategy(),
     SupertrendEma50Strategy(),
     Nr7InsideBarBreakoutStrategy(),
+    Rsi2MeanReversionStrategy(),
+    DeliverySpikeStrategy(),
+    GapFillStrategy(),
 ]

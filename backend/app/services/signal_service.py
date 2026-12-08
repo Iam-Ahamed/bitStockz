@@ -4,7 +4,7 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import pandas as pd
 from sqlalchemy import select
@@ -29,6 +29,7 @@ from app.engines.mtf.analyzer import MultiTimeframeEngine
 from app.engines.price_action.detector import PriceActionEngine
 from app.engines.screener.categories import classify_screener_categories
 from app.engines.screener.eligibility import StockEligibilityFilter
+from app.engines.screener.portfolio_constraints import apply_portfolio_constraints
 from app.engines.screener.ranking import RiskAdjustedRankingEngine
 from app.engines.screener.screener import StockScreeningEngine
 from app.engines.signals.deduplicator import SignalDuplicateController
@@ -108,6 +109,76 @@ SECTOR_INDEX_MAP: Dict[str, str] = {
     "Pharma": "NIFTYPHARMA",
     "FMCG": "NIFTYFMCG",
 }
+
+# Phase 5 scanner presets: named filter bundles over the same canonical pipeline.
+# A preset only fills arguments the caller left unset; ``horizon`` is always applied
+# because the preset name implies the holding period.
+SCANNER_PRESETS: Dict[str, Dict[str, Any]] = {
+    "INTRADAY_MOMENTUM": {
+        "horizon": HorizonType.INTRADAY,
+        "min_rel_volume": 1.5,
+        "min_rr": 1.5,
+    },
+    "BREAKOUT_WATCH": {
+        "min_rr": 1.8,
+        "min_rel_volume": 1.3,
+    },
+    "PULLBACK_BUYS": {
+        "action": SignalAction.BUY,
+        "min_rr": 1.5,
+    },
+    "MEAN_REVERSION": {
+        "regime": "SIDEWAYS_MARKET",
+        "min_rr": 1.5,
+    },
+    "SWING_LEADERS": {
+        "horizon": HorizonType.SWING,
+        "min_expected_return": 3.0,
+        "min_rr": 1.8,
+    },
+    "HIGH_PROBABILITY_ONLY": {
+        "min_reliability": 0.60,
+        "min_rr": 1.8,
+    },
+}
+
+
+def resolve_scanner_preset(
+    preset: Optional[str],
+    *,
+    horizon: HorizonType,
+    action_filter: Optional[SignalAction],
+    regime_filter: Optional[str],
+    min_expected_return: Optional[float],
+    min_rr: Optional[float],
+    min_reliability: Optional[float],
+    min_rel_volume: Optional[float],
+) -> Dict[str, Any]:
+    """Merge a named preset into scan arguments (explicit args always win)."""
+    cfg = SCANNER_PRESETS.get((preset or "").strip().upper())
+    if not cfg:
+        return {
+            "horizon": horizon,
+            "action_filter": action_filter,
+            "regime_filter": regime_filter,
+            "min_expected_return": min_expected_return,
+            "min_rr": min_rr,
+            "min_reliability": min_reliability,
+            "min_rel_volume": min_rel_volume,
+        }
+    return {
+        "horizon": cfg.get("horizon", horizon),
+        "action_filter": action_filter if action_filter is not None else cfg.get("action"),
+        "regime_filter": regime_filter if regime_filter is not None else cfg.get("regime"),
+        "min_expected_return": (
+            min_expected_return if min_expected_return is not None else cfg.get("min_expected_return")
+        ),
+        "min_rr": min_rr if min_rr is not None else cfg.get("min_rr"),
+        "min_reliability": (
+            min_reliability if min_reliability is not None else cfg.get("min_reliability")
+        ),
+        "min_rel_volume": min_rel_volume if min_rel_volume is not None else cfg.get("min_rel_volume"),
+    }
 
 
 class SignalService:
@@ -800,8 +871,27 @@ class SignalService:
         min_reliability: Optional[float] = None,
         min_rel_volume: Optional[float] = None,
         limit: int = 12,
+        preset: Optional[str] = None,
     ) -> ScreenerResponse:
         """Scan eligible Indian equities via parallel batch fetch, cached benchmarks & fast ML inference."""
+        resolved = resolve_scanner_preset(
+            preset,
+            horizon=horizon,
+            action_filter=action_filter,
+            regime_filter=regime_filter,
+            min_expected_return=min_expected_return,
+            min_rr=min_rr,
+            min_reliability=min_reliability,
+            min_rel_volume=min_rel_volume,
+        )
+        horizon = resolved["horizon"]
+        action_filter = resolved["action_filter"]
+        regime_filter = resolved["regime_filter"]
+        min_expected_return = resolved["min_expected_return"]
+        min_rr = resolved["min_rr"]
+        min_reliability = resolved["min_reliability"]
+        min_rel_volume = resolved["min_rel_volume"]
+
         tf = HORIZON_DEFAULT_TIMEFRAME[horizon]
         unmocked_batch = supports_live_batch_fetch(self.data_engine)
         candidates = StockEligibilityFilter.select_universe(
@@ -845,6 +935,7 @@ class SignalService:
                     min_reliability=min_reliability,
                     min_rel_volume=min_rel_volume,
                 )
+                ranked = apply_portfolio_constraints(ranked)
                 return ScreenerResponse(
                     horizon=horizon,
                     timeframe=tf,
@@ -1169,6 +1260,7 @@ class SignalService:
                     strategy_name=strategy_name,
                     quality_level=rank_assess.quality_level,
                     ranking_score=rank_assess.ranking_score,
+                    expected_value_pct=rank_assess.expected_value_pct,
                     confidence_score=sig.confidence_score,
                     composite_score=sig.composite_score,
                     entry_price=sig.risk_plan.entry_price,
@@ -1205,6 +1297,7 @@ class SignalService:
                     signal_status=tracked.status,
                     reasons_pass=list(sig.reasons_pass),
                     reasons_block=list(sig.reasons_block),
+                    stage_trace=[dict(t) for t in (getattr(sig, "stage_trace", None) or [])],
                     lifecycle_state=sig.lifecycle_state,
                     is_duplicate=is_dup,
                     is_delayed_data=bool(batch_reports[(inst.symbol, inst.exchange)].is_stale),
@@ -1245,6 +1338,7 @@ class SignalService:
             min_reliability=min_reliability,
             min_rel_volume=min_rel_volume,
         )
+        ranked = apply_portfolio_constraints(ranked)
 
         return ScreenerResponse(
             horizon=horizon,
@@ -1277,6 +1371,7 @@ class SignalService:
         min_reliability: Optional[float] = None,
         min_rel_volume: Optional[float] = None,
         limit: int = 12,
+        preset: Optional[str] = None,
     ) -> ScreenerResponse:
         """Scan eligible Indian equities off the async event loop."""
         return await asyncio.to_thread(
@@ -1296,6 +1391,7 @@ class SignalService:
             min_reliability,
             min_rel_volume,
             limit,
+            preset,
         )
 
 

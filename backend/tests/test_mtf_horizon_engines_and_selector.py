@@ -31,14 +31,14 @@ def _make_df(periods: int = 260, trend: float = 0.0015, vol_scale: int = 1_500_0
 def test_all_four_horizon_strategy_counts_and_execution() -> None:
     assert len(SCALPING_STRATEGIES) == 10
     assert len(INTRADAY_STRATEGIES) == 10
-    assert len(SHORT_TERM_STRATEGIES) == 10
+    assert len(SHORT_TERM_STRATEGIES) == 13
     assert len(SWING_STRATEGIES) == 12
 
     registry = StrategyRegistry()
     catalog = registry.get_catalog()
     assert len(catalog["scalping"]) == 10
     assert len(catalog["intraday"]) == 10
-    assert len(catalog["short_term"]) == 10
+    assert len(catalog["short_term"]) == 13
     assert len(catalog["swing"]) == 12
 
     df = _make_df(260)

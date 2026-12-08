@@ -9,8 +9,11 @@ same symbol and horizon.
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.engines.arbitration.chain import (
     ArbitrationChain,
     ArbitrationContext,
@@ -28,6 +31,10 @@ from app.engines.arbitration.lifecycle import (
     SignalLifecycleState,
 )
 from app.schemas.signal import SignalAction
+
+logger = get_logger(__name__)
+
+_STATE_DOMAIN = "arbiter_state"
 
 
 @dataclass
@@ -52,13 +59,110 @@ class SignalArbiter:
         chain: Optional[ArbitrationChain] = None,
         policy: Optional[HysteresisPolicy] = None,
         tracker: Optional[LifecycleTracker] = None,
+        state_store: Any = None,
     ) -> None:
+        settings = get_settings()
         self.chain = chain or ArbitrationChain()
-        self.policy = policy or HysteresisPolicy()
+        self.policy = policy or HysteresisPolicy(
+            cooldown_seconds=float(settings.HYSTERESIS_COOLDOWN_SECONDS),
+            min_hold_seconds=float(settings.HYSTERESIS_MIN_HOLD_SECONDS),
+            flip_confidence_margin=float(settings.HYSTERESIS_FLIP_CONFIDENCE_MARGIN),
+        )
         self.tracker = tracker or LifecycleTracker()
         self._lock = threading.RLock()
         self._committed: Dict[str, CommittedSignal] = {}
         self._lifecycle: Dict[str, SignalLifecycleState] = {}
+        self._hydrated = False
+        self._dirty = False
+        # Direction memory is shared state: without it the API and Celery workers each
+        # keep their own hysteresis view and can disagree about a symbol's bias.
+        self._store = state_store
+        if self._store is None and (settings.ARBITER_STATE_BACKEND or "json").lower() != "off":
+            try:
+                from app.services.state_store import get_state_store
+
+                self._store = get_state_store(
+                    _STATE_DOMAIN,
+                    Path(__file__).resolve().parents[3] / "data" / "arbiter_state.json",
+                )
+            except Exception as exc:  # pragma: no cover - defensive
+                logger.debug("arbiter_state_store_unavailable", error=str(exc))
+                self._store = None
+
+    # ------------------------------------------------------------ shared state
+
+    @staticmethod
+    def _iso(dt: Optional[datetime]) -> Optional[str]:
+        return dt.isoformat() if dt is not None else None
+
+    @staticmethod
+    def _parse_dt(raw: Any) -> Optional[datetime]:
+        if not raw:
+            return None
+        try:
+            return datetime.fromisoformat(str(raw))
+        except Exception:
+            return None
+
+    def _hydrate(self) -> None:
+        """Load committed directions once per process (Postgres/JSON via StateStore)."""
+        if self._hydrated or self._store is None:
+            self._hydrated = True
+            return
+        try:
+            payload = self._store.read() or {}
+        except Exception as exc:
+            logger.debug("arbiter_state_read_skipped", error=str(exc))
+            self._hydrated = True
+            return
+        for key, rec in (payload.get("committed") or {}).items():
+            try:
+                action = SignalAction(str(rec.get("action")))
+            except Exception:
+                continue
+            self._committed[key] = CommittedSignal(
+                action=action,
+                confidence=float(rec.get("confidence") or 0.0),
+                committed_at=self._parse_dt(rec.get("committed_at")) or datetime.now(timezone.utc),
+                last_changed_at=self._parse_dt(rec.get("last_changed_at")) or datetime.now(timezone.utc),
+                entry_price=rec.get("entry_price"),
+                stop_loss=rec.get("stop_loss"),
+                target_1=rec.get("target_1"),
+                expires_at=self._parse_dt(rec.get("expires_at")),
+            )
+        for key, raw_state in (payload.get("lifecycle") or {}).items():
+            try:
+                self._lifecycle[key] = SignalLifecycleState(str(raw_state))
+            except Exception:
+                continue
+        self._hydrated = True
+
+    def _persist(self) -> None:
+        """Write direction memory back through the shared store (best effort)."""
+        if self._store is None or not self._dirty:
+            return
+        self._dirty = False
+        try:
+            self._store.write(
+                {
+                    "committed": {
+                        k: {
+                            "action": v.action.value,
+                            "confidence": v.confidence,
+                            "committed_at": self._iso(v.committed_at),
+                            "last_changed_at": self._iso(v.last_changed_at),
+                            "entry_price": v.entry_price,
+                            "stop_loss": v.stop_loss,
+                            "target_1": v.target_1,
+                            "expires_at": self._iso(v.expires_at),
+                        }
+                        for k, v in self._committed.items()
+                    },
+                    "lifecycle": {k: v.value for k, v in self._lifecycle.items()},
+                }
+            )
+        except Exception as exc:
+            logger.debug("arbiter_state_write_skipped", error=str(exc))
 
     @staticmethod
     def key(symbol: str, exchange: str, horizon: str) -> str:
@@ -89,6 +193,7 @@ class SignalArbiter:
         px = price if price is not None else float(getattr(signal.risk_plan, "entry_price", 0.0) or 0.0)
 
         with self._lock:
+            self._hydrate()
             chain_res: ChainResult = self.chain.evaluate(
                 ArbitrationContext(
                     symbol=symbol.upper(),
@@ -196,6 +301,7 @@ class SignalArbiter:
                     plan.rejection_reason = "; ".join(merged)
 
             # --- Commit exactly one direction for this key ---
+            self._dirty = True
             if final_action in DIRECTIONAL_ACTIONS:
                 same_bias = previous is not None and previous.action == final_action
                 self._committed[key] = CommittedSignal(
@@ -224,6 +330,7 @@ class SignalArbiter:
             else:
                 self._lifecycle[key] = state
 
+            self._persist()
             return ArbitrationResult(
                 action=final_action,
                 reasons_pass=reasons_pass,
@@ -245,6 +352,8 @@ class SignalArbiter:
         with self._lock:
             self._committed.clear()
             self._lifecycle.clear()
+            self._dirty = True
+            self._persist()
 
 
 _shared_arbiter: Optional[SignalArbiter] = None

@@ -30,7 +30,7 @@ def _build_ctx(df: pd.DataFrame) -> StrategyContext:
 def test_ten_strategies_registered_and_reproducible(synthetic_uptrend_df: pd.DataFrame) -> None:
     registry = StrategyRegistry()
     assert len(registry.list_strategy_names(horizon="general")) == 10
-    assert len(registry.list_strategy_names()) == 52
+    assert len(registry.list_strategy_names()) == 55
 
     ctx1 = _build_ctx(synthetic_uptrend_df)
     ctx2 = _build_ctx(synthetic_uptrend_df)

@@ -60,9 +60,16 @@ class OptunaStrategyOptimizer:
 
         split_idx = max(45, int(n * train_ratio))
         train_df = enriched.iloc[: max(35, split_idx - eff_purge)]
-        test_df = enriched.iloc[min(n - 1, split_idx + eff_embargo) :]
+        # Untouched holdout: the final ~15% of history is never used for tuning OR gating;
+        # it only reports what the deployed params would have done on truly unseen data.
+        holdout_n = max(10, int(n * 0.15))
+        holdout_df = enriched.iloc[-holdout_n:]
+        gate_end = n - holdout_n
+        test_start = min(max(35, split_idx + eff_embargo), gate_end - 5)
+        test_df = enriched.iloc[test_start:gate_end]
         train_sigs = signals.reindex(train_df.index).fillna(0)
         test_sigs = signals.reindex(test_df.index).fillna(0)
+        holdout_sigs = signals.reindex(holdout_df.index).fillna(0)
         tgt_bounds = (
             (0.004, 0.014)
             if horizon == "scalping"
@@ -121,7 +128,50 @@ class OptunaStrategyOptimizer:
             horizon=horizon,
         )
 
+        # Untouched-holdout replay: reported for honesty, never feeds auto_deploy.
+        holdout_sim = self.backtester.run_signal_series_backtest(
+            enriched=holdout_df,
+            signals=holdout_sigs,
+            strategy_name=strategy_name,
+            target_return_pct=best_tgt,
+            atr_stop_mult=best_atr,
+            max_holding_bars=best_hold,
+            cost_config=cost_config,
+            horizon=horizon,
+        )
+        holdout_summ = self.validator._summarize_trades(holdout_sim["trades"])
+
+        # Parameter stability: one-at-a-time perturbation of the best params on IS data.
+        # A sharp optimum (tiny neighbour change collapses expectancy) is an overfit tell.
         is_summ = self.validator._summarize_trades(is_sim["trades"])
+        is_exp = float(is_summ["expectancy_pct"])
+        stability_degradations: Dict[str, float] = {}
+        perturbations = [
+            ("atr_stop_mult", best_atr - 0.1, best_atr + 0.1),
+            ("target_return_pct", max(0.002, best_tgt - 0.002), best_tgt + 0.002),
+            ("max_holding_bars", max(hold_bounds[0], best_hold - 1), min(hold_bounds[1], best_hold + 1)),
+        ]
+        for pname, lo, hi in perturbations:
+            worst = is_exp
+            for pv in {lo, hi}:
+                kw = {
+                    "atr_stop_mult": best_atr,
+                    "target_return_pct": best_tgt,
+                    "max_holding_bars": best_hold,
+                    pname: pv,
+                }
+                psim = self.backtester.run_signal_series_backtest(
+                    enriched=train_df,
+                    signals=train_sigs,
+                    strategy_name=strategy_name,
+                    cost_config=cost_config,
+                    horizon=horizon,
+                    **kw,
+                )
+                worst = min(worst, float(self.validator._summarize_trades(psim["trades"])["expectancy_pct"]))
+            stability_degradations[pname] = round(is_exp - worst, 3)
+        stability_ok = all(v <= max(0.05, abs(is_exp) * 0.5) for v in stability_degradations.values())
+
         oos_summ = self.validator._summarize_trades(oos_sim["trades"])
 
         # Build regime performance on OOS trades for independent acceptance gating
@@ -167,6 +217,7 @@ class OptunaStrategyOptimizer:
         # Never auto-deploy unless independent OOS metrics AND acceptance checks both pass!
         auto_deploy = bool(
             acceptance.accepted
+            and stability_ok
             and oos_summ["expectancy_pct"] > 0.0
             and oos_summ["profit_factor"] > 1.05
         )
@@ -188,6 +239,15 @@ class OptunaStrategyOptimizer:
             },
             "in_sample": is_summ,
             "out_of_sample": oos_summ,
+            "untouched_holdout": {
+                **holdout_summ,
+                "max_drawdown_pct": holdout_sim["max_drawdown_pct"],
+                "note": "Final ~15% of history; reported only, never used for tuning or gating.",
+            },
+            "parameter_stability": {
+                "one_at_a_time_expectancy_degradation": stability_degradations,
+                "stable": stability_ok,
+            },
             "oos_max_drawdown_pct": oos_sim["max_drawdown_pct"],
             "acceptance_report": acceptance.to_dict(),
             "auto_deploy_approved": auto_deploy,

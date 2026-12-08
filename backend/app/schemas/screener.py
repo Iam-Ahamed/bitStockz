@@ -24,6 +24,7 @@ class ScreenerScanRequest(BaseModel):
     min_rr: Optional[float] = None
     min_reliability: Optional[float] = None
     min_rel_volume: Optional[float] = None
+    preset: Optional[str] = None  # INTRADAY_MOMENTUM | BREAKOUT_WATCH | PULLBACK_BUYS | MEAN_REVERSION | SWING_LEADERS | HIGH_PROBABILITY_ONLY
     limit: int = Field(16, ge=1, le=30)
 
 
@@ -53,6 +54,7 @@ class ScreenerItem(BaseModel):
 
     # Risk-adjusted ranking score (explicitly distinct from calibrated probabilities)
     ranking_score: float
+    expected_value_pct: Optional[float] = None  # EV = p*reward - (1-p)*risk - costs, % of entry
     confidence_score: float
     composite_score: float
 
@@ -98,6 +100,7 @@ class ScreenerItem(BaseModel):
     # Arbitration audit for the single adjudicated signal behind this row.
     reasons_pass: List[str] = Field(default_factory=list)
     reasons_block: List[str] = Field(default_factory=list)
+    stage_trace: List[Dict[str, Any]] = Field(default_factory=list)
     lifecycle_state: Optional[str] = None
     disclaimer: str = SIGNAL_DISCLAIMER
     is_duplicate: bool = False

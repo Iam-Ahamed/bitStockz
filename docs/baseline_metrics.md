@@ -214,3 +214,46 @@ What Phase 2 changed, structurally (test-enforced):
 arbitration on *delivered* signal count and expectancy is still unmeasured. Extending the
 harness to replay through `SignalArbiter` (or recording stage-level blocks in the decision
 ledger and aggregating them) is required before any Phase 2 alpha claim.
+
+## 9. Phases 3–6 completion notes (2026-12-08)
+
+Verified state before this pass: Phase 3 meta-labeling machinery (candidate-only triple-barrier
+labels, sample-uniqueness weights, purged/embargoed CV, isotonic calibration, ECE, precision@k,
+expectancy-by-bucket, leakage/lookahead tests) was already implemented and tested. Drift detection
+(PSI + performance drift → retrain gating) exists in `mlops_service`; strategy-level auto-disable
+exists via the decision ledger. This pass closed the remaining gaps:
+
+1. **Phase 1/2 leftovers** — hysteresis constants are now settings
+   (`HYSTERESIS_COOLDOWN_SECONDS`, `HYSTERESIS_MIN_HOLD_SECONDS`, `HYSTERESIS_FLIP_CONFIDENCE_MARGIN`);
+   arbiter committed-direction + lifecycle memory persists through the shared `StateStore`
+   (`arbiter_state` domain, `ARBITER_STATE_BACKEND=json|postgres|off`) so API and workers share
+   one hysteresis view; frontend version unified to 0.2.0. No CI exists in this repo, so "pin
+   Python 3.12 in CI" remains satisfied only via `pyproject` (`>=3.12,<3.13`) and the Dockerfile
+   (`python:3.12-slim`) — a CI workflow is still absent.
+2. **Phase 4 strategies** — added `ST_RSI2_MEAN_REVERSION` (RSI(2) extremes, range/low-vol regimes
+   only), `ST_DELIVERY_SPIKE` (delivery-% z-score ≥1.5 with confirming bar; abstains without
+   bhavcopy delivery data), `ST_GAP_FILL` (≥1.2% overnight gap fade). All go through the same
+   `_finalize` path: next-open-costed historical edge, Wilson-CI gating, MIN_STOP_ATR floor.
+   Catalog is now 55 strategies (was 52).
+3. **Phase 5 scanner** — `RiskAdjustedRankingEngine` now computes `expected_value_pct`
+   (`p*reward − (1−p)*risk − 0.20% costs`, preferring the validated meta-label side probability)
+   and blends it into the ranking score; `ScreenerItem`/`SignalOut` expose it. New
+   `apply_portfolio_constraints` caps concurrent directional signals
+   (`PORTFOLIO_MAX_CONCURRENT_SIGNALS`), per-sector count (`PORTFOLIO_MAX_PER_SECTOR`) and
+   cumulative capital-at-risk (`PORTFOLIO_MAX_CAPITAL_AT_RISK_PCT` at `MAX_RISK_PER_TRADE_PCT`
+   per signal). Six scanner presets (`INTRADAY_MOMENTUM`, `BREAKOUT_WATCH`, `PULLBACK_BUYS`,
+   `MEAN_REVERSION`, `SWING_LEADERS`, `HIGH_PROBABILITY_ONLY`) resolve via `?preset=` on
+   GET /screener and `preset` on POST /screener/scan; explicit filters always win. Correlation
+   limits are approximated by the sector cap — a dedicated correlation matrix is not implemented.
+4. **Phase 6 evidence & UI** — walk-forward reports now include `deflated_sharpe_ratio`
+   (expected-max-null selection hurdle subtracted; documented approximation, not the full
+   Bailey-LdP PSK/DSR) and `mc_drawdown_bands_pct` (500-draw bootstrap p5/p50/p95). Frontend
+   `SignalDetailPanel` renders the full `stage_trace`, lifecycle badge and block reasons;
+   `ScreenerItem` now carries `stage_trace` too. `frontend/Dockerfile` uses `npm ci` and the
+   Next.js `standalone` output (`node server.js`).
+
+**Not done / honest gaps:** Optuna search-space limits and a dedicated untouched holdout are only
+partially enforced; parameter-stability checks are not implemented; F&O (OI/PCR) and
+cross-sectional momentum strategies remain absent (no F&O data pipeline); correlation limits are
+sector-cap proxy only; the arbitration-aware re-measurement of delivered signal metrics flagged in
+§8 is still open.

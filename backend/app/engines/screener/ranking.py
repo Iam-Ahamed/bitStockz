@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
+from app.core.config import get_settings
 from app.engines.strategies.base import StrategySetup
 from app.schemas.signal import SignalAction
 
@@ -23,6 +24,7 @@ class RankingAssessment:
     ranking_score: float  # 0-100 risk-adjusted rank (explicitly NOT a calibrated probability)
     quality_level: str
     score_breakdown: Dict[str, float]
+    expected_value_pct: Optional[float] = None  # EV = p*reward - (1-p)*risk - costs, in % of entry
 
 
 class RiskAdjustedRankingEngine:
@@ -106,6 +108,38 @@ class RiskAdjustedRankingEngine:
         uncertainty = float(ml.get("prediction_uncertainty") if ml.get("prediction_uncertainty") is not None else 0.5)
         uncertainty_penalty = uncertainty * 15.0
 
+        # 11. Expected Value (Phase 5): p*reward - (1-p)*risk - roundtrip costs, in % of entry.
+        #     Prefers the validated meta-label P(target before stop) for the signal's side;
+        #     falls back to the direction-adjusted calibrated bullish probability.
+        expected_value_pct: Optional[float] = None
+        side_prob: Optional[float] = None
+        meta = ml.get("meta_label") or {}
+        if str(meta.get("status") or "") == "validated":
+            side_prob = (
+                meta.get("bullish_probability")
+                if action == SignalAction.BUY
+                else meta.get("bearish_probability")
+            )
+            side_prob = float(side_prob) if side_prob is not None else None
+        if side_prob is None:
+            t1_prob = ml.get("prob_target1_before_sl")
+            bull_p = ml.get("bullish_probability")
+            base_p = t1_prob if t1_prob is not None else bull_p
+            if base_p is not None:
+                base_p = float(base_p)
+                side_prob = base_p if action == SignalAction.BUY else (1.0 - base_p)
+        if side_prob is not None and action != SignalAction.WAIT:
+            reward_pct = float(expected_return_pct or 0.0)
+            rr = float(risk_reward_ratio or 0.0)
+            risk_pct = (reward_pct / rr) if rr > 0 else reward_pct
+            cost_pct = float(get_settings().EV_ROUNDTRIP_COST_PCT)
+            expected_value_pct = round(
+                side_prob * reward_pct - (1.0 - side_prob) * risk_pct - cost_pct, 4
+            )
+            ev_pts = float(np.clip(expected_value_pct * 6.0, -12.0, 14.0))
+        else:
+            ev_pts = 0.0
+
         total = (
             ml_quality
             + exp_ret_pts
@@ -119,6 +153,7 @@ class RiskAdjustedRankingEngine:
             + smc_pts
             + liq_pts
             + oos_pts
+            + ev_pts
             - uncertainty_penalty
         )
         ranking_score = round(float(np.clip(total, 0.0, 100.0)), 2)
@@ -154,6 +189,7 @@ class RiskAdjustedRankingEngine:
             "pa_smc": round(pa_pts + smc_pts, 2),
             "liquidity": round(liq_pts, 2),
             "strategy_oos": round(oos_pts, 2),
+            "expected_value": round(ev_pts, 2),
             "uncertainty_penalty": round(-uncertainty_penalty, 2),
         }
 
@@ -161,4 +197,5 @@ class RiskAdjustedRankingEngine:
             ranking_score=ranking_score,
             quality_level=quality_level,
             score_breakdown=breakdown,
+            expected_value_pct=expected_value_pct,
         )

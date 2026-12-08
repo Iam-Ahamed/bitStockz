@@ -68,7 +68,7 @@ class StrategyRegistry:
         return [s for s in self._strategies if s.horizon == horizon]
 
     def get_catalog(self) -> Dict[str, List[Dict[str, str]]]:
-        """Return grouped catalog of all 52 strategies by horizon."""
+        """Return grouped catalog of all registered strategies by horizon."""
         grouped: Dict[str, List[Dict[str, str]]] = {
             "scalping": [],
             "intraday": [],

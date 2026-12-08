@@ -126,6 +126,20 @@ class Settings(BaseSettings):
     STRATEGY_MIN_ROLLING_PF: float = 1.00
     STRATEGY_AUTO_DISABLE_ENABLED: bool = True
 
+    # Configurable Phase 2 Arbitration Hysteresis (direction flips need stronger evidence)
+    HYSTERESIS_COOLDOWN_SECONDS: float = 3600.0
+    HYSTERESIS_MIN_HOLD_SECONDS: float = 1800.0
+    HYSTERESIS_FLIP_CONFIDENCE_MARGIN: float = 8.0
+    ARBITER_STATE_BACKEND: str = "json"  # json | postgres | off
+
+    # Configurable Phase 5 Portfolio Constraints for the tiered scanner
+    PORTFOLIO_MAX_CONCURRENT_SIGNALS: int = 25
+    PORTFOLIO_MAX_PER_SECTOR: int = 6
+    PORTFOLIO_MAX_CAPITAL_AT_RISK_PCT: float = 20.0
+
+    # Phase 5 expected-value cost assumption (% of entry, roundtrip statutory+spread+slippage)
+    EV_ROUNDTRIP_COST_PCT: float = 0.20
+
     # Scheduled Celery Background Scan Scope
     CELERY_INTRADAY_SCAN_UNIVERSE: str = "NIFTY50"
     CELERY_EOD_SCAN_UNIVERSE: str = "NIFTY200"

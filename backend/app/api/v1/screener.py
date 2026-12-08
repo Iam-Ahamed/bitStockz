@@ -59,6 +59,7 @@ async def scan_stocks(
     min_rr: Optional[float] = Query(None),
     min_reliability: Optional[float] = Query(None),
     min_rel_volume: Optional[float] = Query(None),
+    preset: Optional[str] = Query(None),
     limit: int = Query(12, ge=1, le=25),
 ) -> ScreenerResponse:
     """Automatically scan eligible Indian equities and rank risk-adjusted opportunities."""
@@ -76,6 +77,7 @@ async def scan_stocks(
         min_rr=min_rr,
         min_reliability=min_reliability,
         min_rel_volume=min_rel_volume,
+        preset=preset,
         limit=limit,
     )
 
@@ -100,5 +102,6 @@ async def scan_custom_universe(req: ScreenerScanRequest, request: Request) -> Sc
             min_rr=req.min_rr,
             min_reliability=req.min_reliability,
             min_rel_volume=req.min_rel_volume,
+            preset=req.preset,
             limit=req.limit,
         )

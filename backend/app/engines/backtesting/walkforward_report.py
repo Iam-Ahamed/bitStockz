@@ -65,6 +65,8 @@ class WalkForwardComparisonRunner:
                 "profit_factor": 0.0,
                 "max_drawdown_pct": 0.0,
                 "sharpe_ratio": 0.0,
+                "deflated_sharpe_ratio": 0.0,
+                "mc_drawdown_bands_pct": {"p5": 0.0, "p50": 0.0, "p95": 0.0},
                 "total_return_pct": 0.0,
                 "total_execution_costs_inr": round(total_costs_inr, 2),
             }
@@ -94,8 +96,59 @@ class WalkForwardComparisonRunner:
             "profit_factor": round(min(pf, 99.99), 2),
             "max_drawdown_pct": round(max_dd, 2),
             "sharpe_ratio": round(sharpe, 2),
+            "deflated_sharpe_ratio": WalkForwardComparisonRunner._deflated_sharpe(
+                sharpe, len(trades), bars_evaluated=bars_evaluated
+            ),
+            "mc_drawdown_bands_pct": WalkForwardComparisonRunner._mc_drawdown_bands(pnls),
             "total_return_pct": round(net_ret_pct, 2),
             "total_execution_costs_inr": round(total_costs_inr, 2),
+        }
+
+    @staticmethod
+    def _deflated_sharpe(sharpe: float, n_trades: int, bars_evaluated: int = 500, n_trials: int = 50) -> float:
+        """Approximate deflated Sharpe (Bailey & Lopez de Prado flavour).
+
+        The expected maximum Sharpe of ``n_trials`` zero-edge strategies is
+        ``E[max] ~ ((1-g)*z + g*z^3/6)`` with ``z = Phi^-1(1 - 1/N)``. In annualised
+        units the selection hurdle is roughly ``E[max] * sqrt(252 / bars_evaluated)``;
+        we subtract it from the observed Sharpe so a Sharpe that only exists because
+        many variants were tried is visibly deflated. Documented approximation — the
+        exact DSR also adjusts for skew/kurtosis of returns.
+        """
+        if n_trials < 2:
+            return sharpe
+        euler_gamma = 0.5772156649
+        try:
+            from scipy.stats import norm
+
+            z = float(norm.ppf(1.0 - 1.0 / n_trials))
+        except Exception:
+            z = float(np.log(max(2, n_trials)))
+        e_max = (1.0 - euler_gamma) * z + euler_gamma * (z ** 3) / 6.0
+        hurdle = e_max * np.sqrt(252.0 / max(1.0, bars_evaluated))
+        return round(float(sharpe - hurdle), 3)
+
+    @staticmethod
+    def _mc_drawdown_bands(pnls: np.ndarray, n_sims: int = 500, seed: int = 7) -> Dict[str, float]:
+        """Monte Carlo max-drawdown bands by bootstrapping the trade PnL sequence."""
+        arr = np.asarray(pnls, dtype=float)
+        if len(arr) < 5:
+            return {"p5": 0.0, "p50": 0.0, "p95": 0.0}
+        rng = np.random.default_rng(seed)
+        dds: List[float] = []
+        capital = 1_000_000.0
+        for _ in range(n_sims):
+            order = rng.permutation(arr)
+            eq = capital + np.cumsum(order)
+            eq_full = np.insert(eq, 0, capital)
+            peak = np.maximum.accumulate(eq_full)
+            dd = ((peak - eq_full) / np.where(peak > 0, peak, 1.0)) * 100.0
+            dds.append(float(np.max(dd)))
+        dds_arr = np.asarray(dds)
+        return {
+            "p5": round(float(np.percentile(dds_arr, 5)), 2),
+            "p50": round(float(np.percentile(dds_arr, 50)), 2),
+            "p95": round(float(np.percentile(dds_arr, 95)), 2),
         }
 
     def run_on_datasets(
