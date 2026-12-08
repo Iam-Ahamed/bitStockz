@@ -59,6 +59,9 @@ from app.engines.data_ingestion.universe import UniverseInstrument
 
 
 class YFinanceFallbackProvider(MarketDataProvider):
+    # Declared capability: bulk multi-ticker download is available for EOD bhavcopy fast-path.
+    batch_downloads_enabled = True
+
     """Delayed/EOD market data fallback when licensed Indian broker feeds are unconfigured.
 
     Explicitly reports FreshnessStatus.DELAYED (for intraday) or HISTORICAL_EOD (daily/weekly).

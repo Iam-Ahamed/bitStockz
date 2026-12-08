@@ -3,6 +3,7 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Dict, List, Optional
 
 import pandas as pd
@@ -11,9 +12,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
 from app.engines.alerts.notifier import AlertNotificationEngine, get_shared_alert_engine
+from app.engines.analysis.snapshot import (
+    DIAGNOSTIC_TIMEFRAMES,
+    build_analysis_snapshot,
+    get_horizon_profile,
+)
 from app.engines.backtesting.engine import BacktestingEngine
 from app.engines.data_ingestion.event_guard import EventAndCorporateActionGuard
-from app.engines.data_ingestion.indian_stock_data import IndianStockDataEngine, get_shared_data_engine
+from app.engines.data_ingestion.indian_stock_data import get_shared_data_engine
+from app.engines.data_ingestion.source import supports_live_batch_fetch
 from app.engines.ict.ict_strategy import ICTStrategyEngine
 from app.engines.market_intelligence.intelligence import MarketIntelligenceEngine
 from app.engines.ml.predictor import MLPredictionEngine
@@ -35,6 +42,7 @@ from app.models.instrument import Instrument
 from app.models.signal import TradingSignal
 from app.schemas.screener import ExcludedStockOut, ScreenerItem, ScreenerResponse
 from app.services.decision_ledger import get_shared_decision_ledger
+from app.services.state_store import get_state_store
 from app.schemas.signal import (
     BacktestSummaryOut,
     ChartLevelOut,
@@ -105,6 +113,10 @@ class SignalService:
         self._breadth_cache: Optional[tuple[float, datetime]] = None
         self._screener_scan_cache: Dict[tuple, tuple[datetime, dict]] = {}
         self._recent_signals: List[SignalOut] = []
+        # Recent signals are shared state: API and workers must see the same feed.
+        self._recent_store = get_state_store(
+            "recent_signals", Path(__file__).resolve().parents[2] / "data" / "recent_signals.json"
+        )
 
     def clear_screener_cache(self) -> int:
         """Invalidate cached screener scan bundles after market data refresh."""
@@ -120,7 +132,7 @@ class SignalService:
         now = datetime.now(timezone.utc)
         if self._breadth_cache and (now - self._breadth_cache[1]).total_seconds() < 120:
             return self._breadth_cache[0]
-        if getattr(self.data_engine.fetch_batch_ohlcv, "__func__", None) is not IndianStockDataEngine.fetch_batch_ohlcv:
+        if not supports_live_batch_fetch(self.data_engine):
             return 50.0
         quotes = self.data_engine.bhavcopy_store.get_latest_quotes()
         if quotes:
@@ -145,8 +157,32 @@ class SignalService:
         self._recent_signals.insert(0, signal)
         if len(self._recent_signals) > 60:
             self._recent_signals = self._recent_signals[:60]
+        try:
+            self._recent_store.write(
+                {"signals": [s.model_dump(mode="json") for s in self._recent_signals]}
+            )
+        except Exception as exc:
+            logger.debug("recent_signal_persist_skipped", error=str(exc))
+
+    def _hydrate_recent_signals(self) -> None:
+        """Load the shared recent-signal feed when this process has not seen one yet."""
+        try:
+            payload = self._recent_store.read() or {}
+        except Exception as exc:
+            logger.debug("recent_signal_hydrate_skipped", error=str(exc))
+            return
+        restored: List[SignalOut] = []
+        for rec in payload.get("signals", [])[:60]:
+            try:
+                restored.append(SignalOut.model_validate(rec))
+            except Exception:
+                continue
+        if restored:
+            self._recent_signals = restored
 
     def get_recent_signals(self, symbol: Optional[str] = None, limit: int = 25) -> List[SignalOut]:
+        if not self._recent_signals:
+            self._hydrate_recent_signals()
         items = self._recent_signals
         if symbol:
             sym_u = symbol.strip().upper()
@@ -179,62 +215,50 @@ class SignalService:
         include_backtest: bool,
         enforce_freshness: bool,
     ) -> tuple[StockAnalysisResponse, bool, bool]:
-        primary_rep = self.data_engine.fetch_ohlcv(
-            symbol=symbol,
-            timeframe=tf,
-            exchange=exchange,
-            min_bars=25,
-            enforce_freshness=enforce_freshness,
-        )
-        if not primary_rep.passed or primary_rep.cleaned_df.empty:
-            raise ValueError(
-                f"Unable to analyze {symbol}: {'; '.join(primary_rep.warnings) or 'No validated market data'}"
-            )
-
-        df_primary = primary_rep.cleaned_df
+        nifty_df = self._get_cached_nifty_df()
         inst_meta = self.data_engine.get_instrument_meta(symbol, exchange)
 
-        nifty_df = self._get_cached_nifty_df()
-        enriched = self.tech_engine.compute_dataframe(df_primary, benchmark_df=nifty_df)
-        technical = self.tech_engine.summarize(enriched)
-        price_action = self.pa_engine.analyze(enriched)
-        smc = self.smc_engine.analyze(enriched)
-        ict = self.ict_engine.analyze(enriched)
-
-        regime_info = self.intel_engine.classify_regime(
-            self.tech_engine.compute_dataframe(nifty_df) if nifty_df is not None else enriched
-        )
-        regime = regime_info["regime"]
-        sector_mom = self._get_sector_momentum_pct(inst_meta.sector)
-
-        # Fetch all remaining 7 timeframes ONCE instead of duplicated fetches & double MTF calls
-        all_seven_tfs = ["1wk", "1d", "1h", "30m", "15m", "5m", "1m"]
-        full_mtf_dfs: Dict[str, pd.DataFrame] = {tf: df_primary}
-        for full_tf in all_seven_tfs:
-            if full_tf not in full_mtf_dfs:
-                rep = self.data_engine.fetch_ohlcv(symbol=symbol, timeframe=full_tf, exchange=exchange, min_bars=20)
-                if rep.passed:
-                    full_mtf_dfs[full_tf] = rep.cleaned_df
-
-        full_eval = self.mtf_engine.evaluate(
-            full_mtf_dfs,
-            horizon=horizon.value,
-            precomputed_enriched={tf: enriched},
-            precomputed_summaries={tf: technical},
-            precomputed_pa={tf: price_action},
+        # ONE canonical snapshot owns lookback, timeframe set, resampling & features.
+        snapshot = build_analysis_snapshot(
+            self.data_engine,
+            symbol,
+            horizon.value,
+            exchange=exchange,
+            enforce_freshness=enforce_freshness,
+            include_diagnostics=True,
             benchmark_df=nifty_df,
+            sector_momentum_pct=self._get_sector_momentum_pct(inst_meta.sector),
+            timeframe_override=tf,
         )
-        mtf_items = [MTFAlignmentItem(**item) for item in full_eval["items"]]
+        df_primary = snapshot.primary_df
+        enriched = snapshot.enriched
+        technical = snapshot.technical
+        price_action = snapshot.price_action
+        smc = snapshot.smc
+        ict = snapshot.ict
+        regime_info = snapshot.regime_info
+        regime = snapshot.regime
+        sector_mom = snapshot.sector_momentum_pct
+        inst_meta = snapshot.inst_meta
+        allow_gen = snapshot.allow_signal_generation
+        is_stale = snapshot.is_stale
+        stale_reason = snapshot.stale_reason
+
         mtf_res = {
-            "items": [i.model_dump() for i in mtf_items],
-            "mtf_score": float(full_eval["mtf_score"]),
-            "alignment_quality": str(full_eval["alignment_quality"]),
-            "lower_tf_warnings": list(full_eval.get("lower_tf_warnings", [])),
+            "items": [dict(item) for item in snapshot.mtf_items],
+            "mtf_score": snapshot.mtf_score,
+            "alignment_quality": snapshot.alignment_quality,
+            "lower_tf_warnings": list(snapshot.mtf.get("lower_tf_warnings", [])),
         }
-        eval_by_tf = {item["timeframe"]: item for item in full_eval.get("all_items", full_eval["items"])}
+        mtf_items = [MTFAlignmentItem(**item) for item in mtf_res["items"]]
+
+        full_eval = snapshot.full_mtf
+        eval_by_tf = {
+            item["timeframe"]: item for item in full_eval.get("all_items", full_eval.get("items", []))
+        }
 
         full_mtf_items: List[MTFAlignmentItem] = []
-        for full_tf in all_seven_tfs:
+        for full_tf in DIAGNOSTIC_TIMEFRAMES:
             if full_tf in eval_by_tf:
                 raw_item = dict(eval_by_tf[full_tf])
                 if raw_item["bias"] == "NEUTRAL":
@@ -274,10 +298,10 @@ class SignalService:
         event_flags.extend(guard_res.get("event_risk_flags", []))
         event_flags = list(dict.fromkeys(event_flags))
 
-        htf_bias = mtf_items[-1].bias if mtf_items else "NEUTRAL"
+        htf_bias = snapshot.htf_bias
         strat_ctx = StrategyContext(
             symbol=symbol.upper(),
-            timeframe=tf,
+            timeframe=snapshot.timeframe,
             enriched_df=enriched,
             technical=technical,
             price_action=price_action,
@@ -290,8 +314,8 @@ class SignalService:
             ml_prob_t1_before_sl=ml_pred.get("prob_target1_before_sl"),
             event_risk_flags=event_flags,
             tick_size=inst_meta.tick_size,
-            daily_df=full_mtf_dfs.get("1d"),
-            weekly_df=full_mtf_dfs.get("1wk"),
+            daily_df=snapshot.daily_df,
+            weekly_df=snapshot.weekly_df,
         )
         strat_eval = self.strategy_registry.evaluate_all(strat_ctx, horizon=horizon.value)
         best_setup, ranked_confirmed, selection_rationale = self.strategy_selector.score_and_select(
@@ -307,10 +331,10 @@ class SignalService:
             enriched=enriched,
             price_action=price_action,
             smc=smc,
-            allow_confirmed=primary_rep.allow_signal_generation and not primary_rep.is_stale,
+            allow_confirmed=allow_gen and not is_stale,
         )
 
-        avg_turnover_inr = float((df_primary["close"].tail(20) * df_primary["volume"].tail(20)).mean())
+        avg_turnover_inr = snapshot.avg_daily_turnover_inr
         breadth_pct = self._get_cached_breadth_pct()
         signal = self.signal_engine.generate(
             symbol=symbol.upper(),
@@ -330,15 +354,15 @@ class SignalService:
             market_breadth_pct=breadth_pct,
         )
 
-        if not primary_rep.allow_signal_generation or primary_rep.is_stale:
+        if not allow_gen or is_stale:
             signal.action = SignalAction.WAIT
             confirmed_strategies = []
             selected_strategy_out = None
             selection_rationale = ["Signal & strategy selection blocked due to stale or invalid data."]
-            signal.blocking_reasons.append(f"Stale/invalid data: {primary_rep.stale_reason or 'Stale data'}")
+            signal.blocking_reasons.append(f"Stale/invalid data: {stale_reason or 'Stale data'}")
             signal.risk_plan = RiskPlanOut(
                 approved=False,
-                rejection_reason=f"Signal blocked by Data Quality Engine: {primary_rep.stale_reason or 'Stale data'}",
+                rejection_reason=f"Signal blocked by Data Quality Engine: {stale_reason or 'Stale data'}",
                 risk_reasons=list(signal.blocking_reasons),
                 entry_price=signal.risk_plan.entry_price,
             )
@@ -429,11 +453,11 @@ class SignalService:
         meta = self.data_engine.last_fetch_meta or {}
         meta_prov = str(meta.get("provider_name", "")).lower()
         meta_fresh = str(meta.get("freshness_status", "")).upper()
-        is_delayed = primary_rep.is_stale or ("yfinance" in meta_prov) or ("bhavcopy" in meta_prov) or ("DELAYED" in meta_fresh) or ("HISTORICAL" in meta_fresh)
-        signal.is_stale = bool(primary_rep.is_stale)
+        is_delayed = is_stale or ("yfinance" in meta_prov) or ("bhavcopy" in meta_prov) or ("DELAYED" in meta_fresh) or ("HISTORICAL" in meta_fresh)
+        signal.is_stale = bool(is_stale)
         signal.is_delayed_data = bool(is_delayed)
         signal.data_freshness_label = (
-            "STALE_BLOCKED" if primary_rep.is_stale else ("DELAYED_EOD" if is_delayed else "LIVE")
+            "STALE_BLOCKED" if is_stale else ("DELAYED_EOD" if is_delayed else "LIVE")
         )
         signal.last_data_update = df_primary.index[-1].isoformat()
         signal.expires_at = tracked.expires_at
@@ -512,7 +536,7 @@ class SignalService:
             chart_overlays=chart_overlays,
             backtest_summary=backtest_summary,
         )
-        return resp, bool(primary_rep.allow_signal_generation), bool(is_dup)
+        return resp, bool(allow_gen), bool(is_dup)
 
     async def analyze_stock(
         self,
@@ -729,7 +753,7 @@ class SignalService:
     ) -> ScreenerResponse:
         """Scan eligible Indian equities via parallel batch fetch, cached benchmarks & fast ML inference."""
         tf = HORIZON_DEFAULT_TIMEFRAME[horizon]
-        unmocked_batch = getattr(self.data_engine.fetch_batch_ohlcv, "__func__", None) is IndianStockDataEngine.fetch_batch_ohlcv
+        unmocked_batch = supports_live_batch_fetch(self.data_engine)
         candidates = StockEligibilityFilter.select_universe(
             registry=self.data_engine.registry,
             universe_preset=universe,
@@ -792,11 +816,12 @@ class SignalService:
         regime = regime_info["regime"]
 
         batch_items = [(inst.symbol, inst.exchange) for inst in candidates]
+        profile = get_horizon_profile(horizon.value)
         batch_reports = self.data_engine.fetch_batch_ohlcv(
             items=batch_items,
-            timeframe=tf,
-            period="1y" if tf == "1d" else None,
-            min_bars=25,
+            timeframe=profile["timeframe"],
+            period=profile["period"],
+            min_bars=profile["min_bars"],
             enforce_freshness=True,
             max_workers=6,
         )
@@ -879,17 +904,30 @@ class SignalService:
             deep_candidates = stage1_eligible
 
         def _stage2_eval(row):
-            inst, elig, enriched, tech, _, _, _ = row
-            df = batch_reports[(inst.symbol, inst.exchange)].cleaned_df
-            pa = self.pa_engine.analyze(enriched)
-            smc = self.smc_engine.analyze(enriched)
-            ict = self.ict_engine.analyze(enriched)
+            inst, elig, _stage1_enriched, _stage1_tech, _, _, _ = row
+            # Same canonical snapshot the stock-detail page uses, fed by the batch report.
+            snapshot = build_analysis_snapshot(
+                self.data_engine,
+                inst.symbol,
+                horizon.value,
+                exchange=inst.exchange,
+                preloaded_report=batch_reports[(inst.symbol, inst.exchange)],
+                benchmark_df=nifty_df,
+                sector_momentum_pct=self._get_sector_momentum_pct(inst.sector),
+            )
+            df = snapshot.primary_df
+            enriched = snapshot.enriched
+            tech = snapshot.technical
+            pa, smc, ict = snapshot.price_action, snapshot.smc, snapshot.ict
+            mtf = snapshot.mtf
+            sector_mom = snapshot.sector_momentum_pct
+            ev_flags = list(snapshot.event_risk_flags)
             ml = self.ml_engine.predict_next(
                 enriched_df=enriched,
                 horizon=horizon.value,
                 technical=tech,
                 smc=smc,
-                regime_info=regime_info,
+                regime_info=snapshot.regime_info,
                 symbol=inst.symbol,
                 use_saved_model=True,
                 fast_screener_mode=True,
@@ -897,45 +935,23 @@ class SignalService:
             ml.pop("fitted_bundle", None)
             ml.pop("feature_matrix", None)
 
-            mtf_dfs = {tf: df}
-            if tf == "1d" and len(df) >= 25:
-                wk_df = self.data_engine.resampler.resample(df, "1d", "1wk")
-                if not wk_df.empty and len(wk_df) >= 10:
-                    mtf_dfs["1wk"] = wk_df
-            mtf = self.mtf_engine.evaluate(
-                mtf_dfs,
-                horizon=horizon.value,
-                precomputed_enriched={tf: enriched},
-                precomputed_summaries={tf: tech},
-                precomputed_pa={tf: pa},
-                benchmark_df=nifty_df,
-            )
-            sector_mom = self._get_sector_momentum_pct(inst.sector)
-            ev_flags: List[str] = []
-            if inst.fno_ban_active:
-                ev_flags.append("NSE_FNO_BAN")
-            if inst.surveillance_tier != "NONE":
-                ev_flags.append(inst.surveillance_tier)
-            guard_ev = self.event_guard.evaluate(symbol=inst.symbol, df=df)
-            ev_flags.extend(guard_ev.get("event_risk_flags", []))
-            ev_flags = list(dict.fromkeys(ev_flags))
             strat_ctx = StrategyContext(
                 symbol=inst.symbol,
-                timeframe=tf,
+                timeframe=snapshot.timeframe,
                 enriched_df=enriched,
                 technical=tech,
                 price_action=pa,
                 smc=smc,
                 ict=ict,
-                htf_bias=mtf["items"][-1]["bias"] if mtf["items"] else "NEUTRAL",
+                htf_bias=snapshot.htf_bias,
                 horizon=horizon.value,
-                market_regime=regime,
+                market_regime=snapshot.regime,
                 sector_momentum_pct=sector_mom,
                 ml_prob_t1_before_sl=ml.get("prob_target1_before_sl"),
                 event_risk_flags=ev_flags,
-                tick_size=inst.tick_size,
-                daily_df=df if tf == "1d" else None,
-                weekly_df=mtf_dfs.get("1wk"),
+                tick_size=snapshot.tick_size,
+                daily_df=snapshot.daily_df,
+                weekly_df=snapshot.weekly_df,
             )
             strat_eval = self.strategy_registry.evaluate_all(strat_ctx, horizon=horizon.value)
             best_setup, _, _ = self.strategy_selector.score_and_select(
@@ -957,7 +973,7 @@ class SignalService:
                 mtf=mtf,
                 ml=ml,
                 best_setup=best_setup.__dict__ if best_setup else None,
-                avg_daily_turnover_inr=elig.avg_daily_turnover_cr * 1e7,
+                avg_daily_turnover_inr=snapshot.avg_daily_turnover_inr,
                 event_risk_flags=ev_flags,
                 market_breadth_pct=breadth_pct,
             )
@@ -977,7 +993,7 @@ class SignalService:
                 selected_strategy=best_setup,
                 expected_return_pct=sig.risk_plan.expected_return_pct,
                 risk_reward_ratio=sig.risk_plan.risk_reward_ratio,
-                avg_daily_turnover_cr=elig.avg_daily_turnover_cr,
+                avg_daily_turnover_cr=snapshot.avg_daily_turnover_inr / 1e7,
                 sector_momentum_pct=sector_mom,
                 risk_approved=sig.risk_plan.approved,
                 suppress_stock_rs=beta_gate_failed,

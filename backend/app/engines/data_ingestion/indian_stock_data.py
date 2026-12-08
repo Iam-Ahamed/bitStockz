@@ -38,6 +38,11 @@ DEFAULT_LOOKBACK_DAYS: Dict[str, int] = {
 class IndianStockDataEngine:
     """Provider-independent Indian equity data engine with quality gates & MTF resampling."""
 
+    # Declared capability (see app.engines.data_ingestion.source.MarketDataSource).
+    # Replace mocks by injecting a source with this set to False instead of sniffing
+    # bound-method identity.
+    supports_live_batch_fetch: bool = True
+
     def __init__(
         self,
         validator: Optional[MarketDataValidator] = None,
@@ -217,7 +222,7 @@ class IndianStockDataEngine:
         # Use bulk multi-ticker provider batching when unmocked and primary active provider supports it
         batch_provider = (
             self._active_batch_provider(timeframe)
-            if len(items) > 1 and getattr(self.fetch_ohlcv, "__func__", None) is IndianStockDataEngine.fetch_ohlcv
+            if len(items) > 1 and self.supports_live_batch_fetch
             else None
         )
         if batch_provider is not None:
@@ -227,12 +232,7 @@ class IndianStockDataEngine:
             inst_map = {(sym, exch): self.get_instrument_meta(sym, exch) for sym, exch in items}
 
             # Fast path for daily scans outside live trading session: read NSE EOD bars from SQLite Bhavcopy store
-            raw_fn = getattr(batch_provider.fetch_batch_candles, "__func__", None)
-            unmocked_yf_batch = (
-                raw_fn is not None
-                and getattr(raw_fn, "__name__", "") == "fetch_batch_candles"
-                and type(batch_provider).__name__ == "YFinanceFallbackProvider"
-            )
+            unmocked_yf_batch = bool(getattr(batch_provider, "batch_downloads_enabled", False))
             bhav_dfs: Dict[str, pd.DataFrame] = {}
             session_status = NSETradingCalendar.get_session_status(now_ist)
             if (

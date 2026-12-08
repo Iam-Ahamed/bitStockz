@@ -195,6 +195,8 @@ def test_security_auth_ssrf_path_traversal_and_compliance(monkeypatch, tmp_path:
 
 def test_screener_scans_beyond_limit_and_filters_afterwards() -> None:
     sig_svc = SignalService()
+    # Explicit capability injection replaced the old bound-method sniffing.
+    sig_svc.data_engine.supports_live_batch_fetch = False
     df_rel = _make_ohlcv(140, seed=1)
     df_hal = _make_ohlcv(140, seed=2)
 
