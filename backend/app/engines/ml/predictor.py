@@ -13,7 +13,14 @@ from app.core.config import get_settings
 from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
 from app.engines.ml.ai_indicators import compute_custom_ai_indicators
 from app.engines.ml.features import FEATURE_COLUMNS, FeatureEngineer, REGIME_CODE_MAP
+from app.engines.ml.meta_labeling import (
+    BEARISH,
+    BULLISH,
+    build_meta_label_dataset,
+    horizon_barrier_geometry,
+)
 from app.engines.ml.model_manager import ModelManager
+from app.engines.ml.models_meta import MetaLabelModelSuite
 from app.engines.ml.models_sequence import SequenceModelRunner
 from app.engines.ml.models_tabular import (
     TabularModelSuite,
@@ -35,9 +42,173 @@ class MLPredictionEngine:
     ) -> None:
         self.feature_engineer = feature_engineer or FeatureEngineer()
         self.tabular_suite = TabularModelSuite()
+        self.meta_suite = MetaLabelModelSuite()
         self.sequence_runner = SequenceModelRunner()
         self.regime_detector = QuantitativeRegimeDetector()
         self.model_manager = model_manager or ModelManager()
+
+    # -------------------------------------------------------------- meta-labeling
+
+    def _fit_meta_labeler(
+        self,
+        enriched_df: pd.DataFrame,
+        X: pd.DataFrame,
+        X_latest: pd.DataFrame,
+        candidate_series: Optional[pd.Series],
+        horizon: str,
+        purge_gap: int,
+        embargo_gap: int,
+        fast_mode: bool,
+    ) -> Dict[str, Any]:
+        """Train the candidate-only meta-labeler and report P(target before stop) per side.
+
+        Returns a dictionary with a ``status`` key.  ``status`` is one of
+        ``no_candidates`` / ``insufficient_candidates`` / ``validated`` / ``not_validated``.
+        The gate in :class:`~app.engines.signals.generator.SignalGenerationEngine` only acts
+        on ``validated``, so a thin candidate set can never silently block every signal.
+        """
+        settings = get_settings()
+        min_candidates = int(settings.MIN_META_CANDIDATES)
+
+        if candidate_series is None or len(candidate_series) == 0:
+            return {
+                "status": "no_candidates",
+                "reason": "No strategy candidate series was supplied for meta-labeling.",
+                "horizon": horizon,
+                "bullish_probability": None,
+                "bearish_probability": None,
+            }
+
+        geometry = horizon_barrier_geometry(horizon)
+        ds = build_meta_label_dataset(enriched_df, X, candidate_series, geometry)
+
+        # Restrict the training frame to rows that survived feature/label construction.
+        common = ds.y_meta.index.intersection(X.index)
+        if len(common) == 0:
+            return {
+                "status": "no_candidates",
+                "reason": "Candidate labels did not overlap the supervised feature frame.",
+                "horizon": horizon,
+                "bullish_probability": None,
+                "bearish_probability": None,
+            }
+
+        latest_idx = enriched_df.index[-1]
+        latest_candidate = int(ds.candidates.get(latest_idx, 0)) if latest_idx in ds.candidates.index else 0
+
+        sides: Dict[str, Dict[str, Any]] = {}
+        for side, side_code in (("long", BULLISH), ("short", BEARISH)):
+            sel = ds.y_meta.loc[common].notna() & (ds.candidates.loc[common] == side_code)
+            n_cand = int(sel.sum())
+            if n_cand < min_candidates:
+                sides[side] = {
+                    "status": "insufficient_candidates",
+                    "n_candidates": n_cand,
+                    "min_candidates": min_candidates,
+                }
+                continue
+
+            X_side = X.loc[common[sel]]
+            y_side = ds.y_meta.loc[common[sel]].astype(int)
+            w_side = ds.weights.loc[common[sel]].to_numpy(dtype=float)
+            evals = self.meta_suite.fit_and_evaluate(
+                X_side,
+                y_side,
+                pd.Series(w_side, index=X_side.index),
+                X_latest,
+                side=side,
+                purge_gap=max(1, int(purge_gap)),
+                embargo_gap=int(embargo_gap),
+                fast_mode=fast_mode,
+            )
+            if not evals:
+                sides[side] = {"status": "insufficient_candidates", "n_candidates": n_cand}
+                continue
+
+            # Ensemble weighting by out-of-sample skill, exactly like the direction ensemble.
+            raw_w: Dict[str, float] = {}
+            for name, ev in evals.items():
+                skill = max(0.01, ev.roc_auc - 0.45)
+                brier_bonus = max(0.2, 1.0 - ev.brier_score * 2.0)
+                raw_w[name] = skill * brier_bonus
+            w_sum = sum(raw_w.values()) or 1.0
+            norm = {k: v / w_sum for k, v in raw_w.items()}
+
+            ref = evals.get("xgboost") or next(iter(evals.values()))
+            prob = float(
+                np.clip(sum(evals[k].latest_prob_calibrated * norm[k] for k in evals), 0.01, 0.99)
+            )
+            oof_ens = sum(evals[k].oof_probs * norm[k] for k in evals)
+            cal = calibrate_oof_probabilities(
+                oof_ens, y_side.to_numpy(dtype=int), ref.oof_mask, prob
+            )
+            if ref.oof_mask.sum() >= 25 and cal["is_calibrated"]:
+                prob = float(np.clip(cal["latest_calibrated"], 0.01, 0.99))
+
+            sides[side] = {
+                "status": "validated",
+                "n_candidates": n_cand,
+                "positive_rate": ref.positive_rate,
+                "probability": round(prob, 4),
+                "is_calibrated": bool(cal["is_calibrated"]),
+                "calibration_method": str(cal["method"]),
+                "brier_score": float(cal["brier_after"]),
+                "brier_before_cal": float(cal["brier_before"]),
+                "expected_calibration_error": float(cal["ece"]),
+                "roc_auc": ref.roc_auc,
+                "accuracy": ref.accuracy,
+                "log_loss": ref.log_loss,
+                "precision_at_k": ref.precision_at_k,
+                "n_oof": ref.n_oof,
+                "reliability_curve": list(cal["reliability_curve"]),
+                "bucket_expectancy": ref.bucket_expectancy,
+                "per_model": {
+                    k: {
+                        "roc_auc": ev.roc_auc,
+                        "brier_score": ev.brier_score,
+                        "weight": round(norm[k], 4),
+                        "prob_calibrated": ev.latest_prob_calibrated,
+                        "is_calibrated": ev.is_calibrated,
+                    }
+                    for k, ev in evals.items()
+                },
+            }
+
+        long_prob = sides.get("long", {}).get("probability")
+        short_prob = sides.get("short", {}).get("probability")
+        validated_sides = [s for s in ("long", "short") if sides.get(s, {}).get("status") == "validated"]
+
+        if not validated_sides:
+            status = "insufficient_candidates"
+            reason = (
+                f"Meta-labeler needs >= {min_candidates} candidate bars per side "
+                f"(long={sides.get('long', {}).get('n_candidates', 0)}, "
+                f"short={sides.get('short', {}).get('n_candidates', 0)})."
+            )
+        elif latest_candidate == 0:
+            status = "not_validated"
+            reason = "Latest bar is not a strategy candidate; the meta-label probability does not apply."
+        else:
+            status = "validated"
+            reason = "Meta-labeler validated on candidate bars."
+
+        return {
+            "status": status,
+            "reason": reason,
+            "horizon": horizon,
+            "bullish_probability": round(long_prob, 4) if long_prob is not None else None,
+            "bearish_probability": round(short_prob, 4) if short_prob is not None else None,
+            "latest_bar_candidate": latest_candidate,
+            "n_candidates": ds.n_candidates,
+            "positive_rate": ds.positive_rate,
+            "barrier": {
+                "stop_mult": geometry.stop_mult,
+                "target_pct": geometry.target_pct,
+                "min_rr": geometry.min_rr,
+                "holding_bars": geometry.holding_bars,
+            },
+            "sides": sides,
+        }
 
     def _predict_from_bundle(
         self,
@@ -154,8 +325,14 @@ class MLPredictionEngine:
         symbol: Optional[str] = None,
         use_saved_model: bool = True,
         fast_screener_mode: bool = False,
+        candidate_series: Optional[pd.Series] = None,
     ) -> Dict[str, Any]:
-        """Train chronologically (or infer via promoted ModelManager bundle), calibrate OOF probabilities & explain."""
+        """Train chronologically (or infer via promoted ModelManager bundle), calibrate OOF probabilities & explain.
+
+        When ``candidate_series`` is supplied (per-bar candidate direction produced by the
+        rule-based strategy layer), a **meta-labeler** is trained on those candidate bars
+        only and reports ``P(target hit before stop | candidate)`` per side.
+        """
         reg = regime_info or self.regime_detector.detect(enriched_df)
         meta = dict(context_meta or {})
         meta.setdefault("regime_code", REGIME_CODE_MAP.get(reg["regime"], 0.0))
@@ -178,11 +355,34 @@ class MLPredictionEngine:
                         strategy_quality_score=strategy_quality_score,
                     )
                     if saved_out is not None:
+                        saved_out["meta_label"] = {
+                            "status": "unavailable_saved_bundle",
+                            "reason": (
+                                "A promoted model bundle was used for inference, so no meta-labeler "
+                                "could be trained on this evaluation's candidate bars."
+                            ),
+                            "horizon": horizon,
+                            "bullish_probability": None,
+                            "bearish_probability": None,
+                        }
                         return saved_out
 
         fwd_bars = self.feature_engineer.horizon_forward_bars(horizon)
         X, y_dir, y_t1_sl, y_fwd_ret, X_latest = self.feature_engineer.prepare_supervised_dataset(
             enriched_df, horizon=horizon, context_meta=meta
+        )
+
+        # Meta-labeler: trained ONLY on strategy-candidate bars, labelled with the real risk
+        # plan's triple barrier and weighted by sample uniqueness.
+        meta_label_info = self._fit_meta_labeler(
+            enriched_df=enriched_df,
+            X=X,
+            X_latest=X_latest,
+            candidate_series=candidate_series,
+            horizon=horizon,
+            purge_gap=fwd_bars,
+            embargo_gap=max(fwd_bars, int(get_settings().ML_EMBARGO_BARS)),
+            fast_mode=fast_screener_mode,
         )
 
         if len(X) < 60 or y_dir.nunique() < 2:
@@ -195,6 +395,7 @@ class MLPredictionEngine:
                 "bullish_probability": None,
                 "bearish_probability": None,
                 "prob_target1_before_sl": None,
+                "meta_label": meta_label_info,
                 "expected_return_distribution": None,
                 "expected_volatility_ann_pct": reg.get("volatility_annualized_pct", 0.0),
                 "prediction_uncertainty": 1.0,
@@ -419,6 +620,7 @@ class MLPredictionEngine:
             "bullish_probability": round(ensemble_bull_prob, 4),
             "bearish_probability": ensemble_bear_prob,
             "prob_target1_before_sl": round(prob_t1_sl, 4),
+            "meta_label": meta_label_info,
             "expected_return_distribution": ret_dist,
             "expected_volatility_ann_pct": reg.get("garch_forecast", {}).get(
                 "garch_1d_ann_vol_pct", reg.get("volatility_annualized_pct", 0.0)

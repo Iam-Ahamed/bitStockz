@@ -103,6 +103,28 @@ class SignalGenerationEngine:
                 )
                 proposed_action = SignalAction.WAIT
 
+        # Meta-label veto: the candidate-only model answers "does this trade reach its target
+        # before its stop?". It only acts when the meta-labeler was actually validated, so a
+        # thin candidate set can never silently block every signal.
+        meta_info = ml.get("meta_label") or {}
+        if (
+            self.settings.META_LABEL_ENABLED
+            and proposed_action != SignalAction.WAIT
+            and str(meta_info.get("status")) == "validated"
+        ):
+            meta_prob = (
+                meta_info.get("bullish_probability")
+                if proposed_action == SignalAction.BUY
+                else meta_info.get("bearish_probability")
+            )
+            min_meta = float(self.settings.MIN_META_LABEL_PROB)
+            if meta_prob is not None and float(meta_prob) < min_meta:
+                side = "target before stop" if proposed_action == SignalAction.BUY else "target before stop (short)"
+                blocking_reasons.append(
+                    f"Meta-label veto: P({side}) = {float(meta_prob):.1%} < {min_meta:.1%} required."
+                )
+                proposed_action = SignalAction.WAIT
+
         entry_price = float(technical["close"])
         atr_14 = float(technical["atr_14"])
 

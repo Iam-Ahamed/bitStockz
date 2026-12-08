@@ -307,18 +307,6 @@ class SignalService:
                     )
                 )
 
-        ml_pred = self.ml_engine.predict_next(
-            enriched_df=enriched,
-            horizon=horizon.value,
-            technical=technical,
-            smc=smc,
-            regime_info=regime_info,
-            symbol=symbol.upper(),
-            use_saved_model=True,
-        )
-        ml_pred.pop("fitted_bundle", None)
-        ml_pred.pop("feature_matrix", None)
-
         event_flags: List[str] = []
         if inst_meta.fno_ban_active:
             event_flags.append("NSE_FNO_BAN")
@@ -341,12 +329,30 @@ class SignalService:
             horizon=horizon.value,
             market_regime=regime,
             sector_momentum_pct=sector_mom,
-            ml_prob_t1_before_sl=ml_pred.get("prob_target1_before_sl"),
+            ml_prob_t1_before_sl=None,
             event_risk_flags=event_flags,
             tick_size=inst_meta.tick_size,
             daily_df=snapshot.daily_df,
             weekly_df=snapshot.weekly_df,
         )
+
+        # Meta-labeling: the deterministic rules propose the candidate set, the ML layer
+        # judges P(target before stop) for those candidates only.
+        candidate_series = self.strategy_registry.candidate_series(strat_ctx, horizon=horizon.value)
+
+        ml_pred = self.ml_engine.predict_next(
+            enriched_df=enriched,
+            horizon=horizon.value,
+            technical=technical,
+            smc=smc,
+            regime_info=regime_info,
+            symbol=symbol.upper(),
+            use_saved_model=True,
+            candidate_series=candidate_series,
+        )
+        ml_pred.pop("fitted_bundle", None)
+        ml_pred.pop("feature_matrix", None)
+        strat_ctx.ml_prob_t1_before_sl = ml_pred.get("prob_target1_before_sl")
         strat_eval = self.strategy_registry.evaluate_all(strat_ctx, horizon=horizon.value)
         best_setup, ranked_confirmed, selection_rationale = self.strategy_selector.score_and_select(
             confirmed_setups=strat_eval["confirmed"],
@@ -966,18 +972,6 @@ class SignalService:
             mtf = snapshot.mtf
             sector_mom = snapshot.sector_momentum_pct
             ev_flags = list(snapshot.event_risk_flags)
-            ml = self.ml_engine.predict_next(
-                enriched_df=enriched,
-                horizon=horizon.value,
-                technical=tech,
-                smc=smc,
-                regime_info=snapshot.regime_info,
-                symbol=inst.symbol,
-                use_saved_model=True,
-                fast_screener_mode=True,
-            )
-            ml.pop("fitted_bundle", None)
-            ml.pop("feature_matrix", None)
 
             strat_ctx = StrategyContext(
                 symbol=inst.symbol,
@@ -991,12 +985,31 @@ class SignalService:
                 horizon=horizon.value,
                 market_regime=snapshot.regime,
                 sector_momentum_pct=sector_mom,
-                ml_prob_t1_before_sl=ml.get("prob_target1_before_sl"),
+                ml_prob_t1_before_sl=None,
                 event_risk_flags=ev_flags,
                 tick_size=snapshot.tick_size,
                 daily_df=snapshot.daily_df,
                 weekly_df=snapshot.weekly_df,
             )
+
+            # Same meta-labeling candidate set as the stock-detail path.
+            candidate_series = self.strategy_registry.candidate_series(strat_ctx, horizon=horizon.value)
+
+            ml = self.ml_engine.predict_next(
+                enriched_df=enriched,
+                horizon=horizon.value,
+                technical=tech,
+                smc=smc,
+                regime_info=snapshot.regime_info,
+                symbol=inst.symbol,
+                use_saved_model=True,
+                fast_screener_mode=True,
+                candidate_series=candidate_series,
+            )
+            ml.pop("fitted_bundle", None)
+            ml.pop("feature_matrix", None)
+            strat_ctx.ml_prob_t1_before_sl = ml.get("prob_target1_before_sl")
+
             strat_eval = self.strategy_registry.evaluate_all(strat_ctx, horizon=horizon.value)
             best_setup, _, _ = self.strategy_selector.score_and_select(
                 confirmed_setups=strat_eval["confirmed"],

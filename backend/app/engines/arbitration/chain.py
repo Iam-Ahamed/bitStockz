@@ -20,6 +20,7 @@ STAGE_ORDER: tuple[str, ...] = (
     "TRIGGER",
     "RISK_GATE",
     "ML_VETO",
+    "META_LABEL",
     "LEVEL_SOURCE",
 )
 
@@ -219,7 +220,40 @@ class ArbitrationChain:
                 )
         stage_results.append(("ML_VETO", ml_ok, ml_detail))
 
-        # 8. Level ownership: one strategy owns entry/stop/target naming across every panel.
+        # 8. Meta-label veto: P(target before stop | candidate) must clear its floor.
+        #    The stage is skipped (never blocking) when the meta-labeler could not be
+        #    validated, so a thin candidate set cannot silently veto every signal.
+        meta_info = ctx.ml.get("meta_label") or {}
+        meta_status = str(meta_info.get("status") or "unavailable")
+        if not bool(settings.META_LABEL_ENABLED):
+            meta_ok = True
+            meta_detail = "Meta-label gate disabled by configuration."
+        elif meta_status == "validated":
+            meta_prob = (
+                meta_info.get("bullish_probability")
+                if direction == "BULLISH"
+                else meta_info.get("bearish_probability")
+            )
+            min_meta = float(settings.MIN_META_LABEL_PROB)
+            if meta_prob is None:
+                meta_ok = False
+                meta_detail = "Meta-labeler validated but returned no probability for this side."
+            elif float(meta_prob) < min_meta:
+                meta_ok = False
+                meta_detail = (
+                    f"Meta-label veto: P(target before stop) {float(meta_prob):.1%} < {min_meta:.1%} required."
+                )
+            else:
+                meta_ok = True
+                meta_detail = (
+                    f"Meta-label P(target before stop) {float(meta_prob):.1%} >= {min_meta:.1%} required."
+                )
+        else:
+            meta_ok = True
+            meta_detail = f"Meta-label gate not applied (status={meta_status})."
+        stage_results.append(("META_LABEL", meta_ok, meta_detail))
+
+        # 9. Level ownership: one strategy owns entry/stop/target naming across every panel.
         names = {
             str(getattr(signal, "strategy_id", "") or ""),
             str(getattr(signal, "strategy_name", "") or ""),

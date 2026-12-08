@@ -2,7 +2,10 @@
 
 from typing import Dict, List, Optional
 
+import pandas as pd
+
 from app.core.config import get_settings
+from app.engines.ml.meta_labeling import build_candidate_series
 from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategySetup, assess_historical_edge
 from app.engines.strategies.combinations import (
     AdxEma50HtfStructureStrategy,
@@ -77,6 +80,24 @@ class StrategyRegistry:
             bucket = grouped.setdefault(s.horizon, [])
             bucket.append({"strategy_name": s.strategy_name, "holding_period": s.holding_period})
         return grouped
+
+    def candidate_series(
+        self,
+        ctx: StrategyContext,
+        horizon: Optional[str] = None,
+    ) -> pd.Series:
+        """Per-bar candidate direction (``+1`` bullish, ``-1`` bearish, ``0`` no candidate).
+
+        This is the candidate set the meta-labeler is trained on: the deterministic rule
+        layer proposes a trade, the ML layer then judges whether that specific trade
+        reaches its target before its stop.  Bars where the rules disagree are dropped.
+        """
+        strategies = [
+            s for s in self._strategies if horizon is None or s.horizon in (horizon, "general")
+        ]
+        if not strategies:
+            return pd.Series(dtype=int)
+        return build_candidate_series(strategies, ctx)
 
     def evaluate_all(
         self,

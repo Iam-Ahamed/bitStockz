@@ -116,6 +116,11 @@ class Settings(BaseSettings):
     CORPORATE_ACTION_GUARD_DAYS: int = 3
     CORPORATE_ACTION_UNADJUSTED_JUMP_PCT: float = 38.0
 
+    # Configurable Phase 3 Meta-Labeling gate (P(target before stop | strategy candidate))
+    META_LABEL_ENABLED: bool = True
+    MIN_META_CANDIDATES: int = 25
+    MIN_META_LABEL_PROB: float = 0.50
+
     # Configurable Phase 4 Decision Ledger & Rolling Auto-Disable Policy
     STRATEGY_ROLLING_OUTCOME_WINDOW: int = 30
     STRATEGY_MIN_ROLLING_PF: float = 1.00
