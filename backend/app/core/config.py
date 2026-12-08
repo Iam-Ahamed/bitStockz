@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     WS_MAX_CONNECTIONS: int = 100
     REQUIRE_DB_PERSISTENCE: bool = False
 
+    # Scheduler ownership: Celery beat owns production scans; "inprocess" is dev-only.
+    SCHEDULER_MODE: str = "celery"
+    # Shared state: "json" (dev fallback) or "postgres" (multi-process source of truth).
+    STATE_STORE_BACKEND: str = "json"
+    # Admission control for CPU-heavy jobs (walk-forward validate / Optuna optimize).
+    HEAVY_JOB_PER_USER_CONCURRENCY: int = 1
+    HEAVY_JOB_MAX_QUEUE_DEPTH: int = 2
+    HEAVY_JOB_QUEUE_TIMEOUT_SECONDS: float = 120.0
+
     BACKEND_CORS_ORIGINS: Annotated[List[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
@@ -137,6 +146,16 @@ class Settings(BaseSettings):
                 return json.loads(value)
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @field_validator("SCHEDULER_MODE", mode="before")
+    @classmethod
+    def validate_scheduler_mode(cls, value: str) -> str:
+        """Only one scheduler may own scans: celery (default), inprocess (dev) or disabled."""
+        mode = str(value or "celery").strip().lower()
+        allowed = {"celery", "inprocess", "disabled"}
+        if mode not in allowed:
+            raise ValueError(f"SCHEDULER_MODE must be one of {sorted(allowed)}, got {value!r}")
+        return mode
 
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":

@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from app.core.security import atomic_write_json, locked_read_json
 from app.engines.data_ingestion.indian_stock_data import IndianStockDataEngine, get_shared_data_engine
 from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
 from app.engines.ml.model_manager import ModelManager
@@ -15,6 +14,7 @@ from app.engines.monitoring.monitor import ModelMonitoringEngine
 from app.engines.smc.smart_money import SmartMoneyConceptsEngine
 from app.engines.technical.indicators import TechnicalAnalysisEngine
 from app.schemas.signal import HorizonType
+from app.services.state_store import get_state_store
 
 DEFAULT_MLOPS_PATH = Path(__file__).resolve().parents[2] / "data" / "mlops_state.json"
 
@@ -36,6 +36,7 @@ class ContinuousLearningService:
         data_engine: Optional[IndianStockDataEngine] = None,
     ) -> None:
         self.state_path = state_path or DEFAULT_MLOPS_PATH
+        self._store = get_state_store("mlops_state", self.state_path)
         self.data_engine = data_engine or get_shared_data_engine()
         self.tech_engine = TechnicalAnalysisEngine()
         self.smc_engine = SmartMoneyConceptsEngine()
@@ -45,7 +46,7 @@ class ContinuousLearningService:
         self.monitor = ModelMonitoringEngine()
 
     def _load(self) -> Dict[str, Any]:
-        data = locked_read_json(self.state_path)
+        data = self._store.read()
         if not isinstance(data, dict):
             return {
                 "predictions": [],
@@ -62,7 +63,7 @@ class ContinuousLearningService:
     def _save(self, state: Dict[str, Any]) -> None:
         state["predictions"] = state["predictions"][:300]
         state["cycle_history"] = state["cycle_history"][:50]
-        atomic_write_json(self.state_path, state)
+        self._store.write(state)
 
     def record_prediction(
         self,

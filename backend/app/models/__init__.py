@@ -20,6 +20,7 @@ from app.models.persistence import (
     WatchlistItem,
 )
 from app.models.signal import TradingSignal
+from app.models.state import SignalState
 
 __all__ = [
     "Instrument",
@@ -39,4 +40,5 @@ __all__ = [
     "AlertPreferenceRecord",
     "AlertEvent",
     "MLOpsPredictionRecord",
+    "SignalState",
 ]

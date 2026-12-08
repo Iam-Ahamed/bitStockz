@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from app.api.ws import broadcast_ws_event
 from app.core.logging import get_logger
-from app.core.security import atomic_write_json, locked_read_json, sanitize_external_error
+from app.core.security import sanitize_external_error
 from app.engines.alerts.monitoring_engine import SignalMonitoringEngine
 from app.engines.alerts.notifier import get_shared_alert_engine
 from app.engines.data_ingestion.nse_calendar import NSETradingCalendar
@@ -20,29 +20,22 @@ from app.services.mlops_service import get_shared_mlops_service
 from app.services.portfolio_service import get_shared_portfolio_service
 from app.services.refresh_service import get_shared_refresh_service
 from app.services.signal_service import get_shared_signal_service
+from app.services.state_store import get_state_store
+from app.workers.scan_schedule import (
+    INTERVAL_HORIZON_NAME,
+    INTERVAL_SECONDS as INTERVAL_SECONDS_TABLE,
+    SCAN_INTERVALS,
+)
 
 logger = get_logger(__name__)
 IST = ZoneInfo("Asia/Kolkata")
 DEFAULT_AUTOMATION_PATH = Path(__file__).resolve().parents[2] / "data" / "automation_state.json"
 
-INTERVAL_SECONDS: Dict[str, int] = {
-    "1m": 60,
-    "3m": 180,
-    "5m": 300,
-    "15m": 900,
-    "30m": 1800,
-    "1d": 86400,
-    "1wk": 604800,
-}
+# Single scheduler table shared with Celery beat (app/workers/scan_schedule.py).
+INTERVAL_SECONDS: Dict[str, int] = dict(INTERVAL_SECONDS_TABLE)
 
 INTERVAL_HORIZON: Dict[str, HorizonType] = {
-    "1m": HorizonType.SCALPING,
-    "3m": HorizonType.SCALPING,
-    "5m": HorizonType.SCALPING,
-    "15m": HorizonType.INTRADAY,
-    "30m": HorizonType.INTRADAY,
-    "1d": HorizonType.SHORT_TERM,
-    "1wk": HorizonType.SWING,
+    interval: HorizonType(horizon_name) for interval, horizon_name in INTERVAL_HORIZON_NAME.items()
 }
 
 
@@ -51,6 +44,7 @@ class AutomationOrchestratorService:
 
     def __init__(self, state_path: Optional[Path] = None) -> None:
         self.state_path = state_path or DEFAULT_AUTOMATION_PATH
+        self._store = get_state_store("automation_state", self.state_path)
         self.monitor_engine = SignalMonitoringEngine()
         self._bg_task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
@@ -79,7 +73,7 @@ class AutomationOrchestratorService:
         }
 
     def _load(self) -> Dict[str, Any]:
-        data = locked_read_json(self.state_path)
+        data = self._store.read()
         if not isinstance(data, dict):
             return self._default_state()
         base = self._default_state()
@@ -100,7 +94,7 @@ class AutomationOrchestratorService:
     def _save(self, state: Dict[str, Any]) -> None:
         state["logs"] = state.get("logs", [])[:120]
         state["auto_trading_enabled"] = False
-        atomic_write_json(self.state_path, state)
+        self._store.write(state)
 
     def append_log(self, level: str, job: str, message: str) -> None:
         state = self._load()

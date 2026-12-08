@@ -11,8 +11,6 @@ import httpx
 
 from app.core.logging import get_logger
 from app.core.security import (
-    atomic_write_json,
-    locked_read_json,
     mask_url_host_only,
     sanitize_external_error,
     validate_smtp_host,
@@ -20,6 +18,7 @@ from app.core.security import (
 )
 from app.db.redis_client import get_ready_redis_client, mark_redis_unavailable
 from app.schemas.signal import SignalAction, SignalOut
+from app.services.state_store import get_state_store
 
 logger = get_logger(__name__)
 SIGNAL_CHANNEL = "bitstockz:alerts:signals"
@@ -36,6 +35,7 @@ class AlertNotificationEngine:
     ) -> None:
         self.min_confidence = min_confidence
         self.state_path = state_path or DEFAULT_ALERTS_STATE_PATH
+        self._store = get_state_store("alerts_state", self.state_path)
 
     def _default_state(self) -> Dict[str, Any]:
         return {
@@ -72,7 +72,7 @@ class AlertNotificationEngine:
         }
 
     def _load(self) -> Dict[str, Any]:
-        data = locked_read_json(self.state_path)
+        data = self._store.read()
         if not isinstance(data, dict):
             return self._default_state()
         base = self._default_state()
@@ -82,7 +82,7 @@ class AlertNotificationEngine:
     def _save(self, state: Dict[str, Any]) -> None:
         # Keep most recent 150 alerts using thread-safe atomic swap
         state["alerts"] = state.get("alerts", [])[:150]
-        atomic_write_json(self.state_path, state)
+        self._store.write(state)
 
     def get_preferences(self, mask_secrets: bool = True) -> Dict[str, Any]:
         prefs = dict(self._load()["preferences"])

@@ -8,8 +8,8 @@ import numpy as np
 import pandas as pd
 
 from app.core.config import get_settings
-from app.core.security import atomic_write_json, locked_read_json
 from app.schemas.signal import SignalAction, SignalOut
+from app.services.state_store import get_state_store
 
 DEFAULT_LEDGER_PATH = Path(__file__).resolve().parents[2] / "data" / "signal_decision_ledger.json"
 
@@ -26,9 +26,10 @@ class SignalDecisionLedgerService:
 
     def __init__(self, state_path: Optional[Path] = None) -> None:
         self.state_path = state_path or DEFAULT_LEDGER_PATH
+        self._store = get_state_store("signal_decision_ledger", self.state_path)
 
     def _load(self) -> Dict[str, Any]:
-        data = locked_read_json(self.state_path)
+        data = self._store.read()
         if not isinstance(data, dict):
             return {
                 "entries": [],
@@ -44,7 +45,7 @@ class SignalDecisionLedgerService:
 
     def _save(self, state: Dict[str, Any]) -> None:
         state["entries"] = list(state.get("entries", []))[:2500]
-        atomic_write_json(self.state_path, state)
+        self._store.write(state)
 
     @staticmethod
     def _build_entry_dict(signal: SignalOut, data_source: str = "") -> Dict[str, Any]:

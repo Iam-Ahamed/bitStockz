@@ -9,9 +9,9 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from app.core.security import atomic_write_json, locked_read_json
 from app.engines.backtesting.costs import ExecutionCostCalculator, ExecutionCostConfig
 from app.engines.data_ingestion.indian_stock_data import IndianStockDataEngine, get_shared_data_engine
+from app.services.state_store import get_state_store
 from app.schemas.terminal import (
     MonthlyPerfRow,
     PaperTradeCloseRequest,
@@ -40,6 +40,7 @@ class PortfolioStateService:
         initial_capital_inr: float = 1_000_000.0,
     ) -> None:
         self.state_path = state_path or DEFAULT_STATE_PATH
+        self._store = get_state_store("terminal_state", self.state_path)
         self.data_engine = data_engine or get_shared_data_engine()
         self.initial_capital_inr = initial_capital_inr
         self.cost_calc = ExecutionCostCalculator()
@@ -55,7 +56,7 @@ class PortfolioStateService:
         }
 
     def _load(self) -> Dict[str, Any]:
-        data = locked_read_json(self.state_path)
+        data = self._store.read()
         if not isinstance(data, dict):
             return self._default_state()
         data.setdefault("initial_capital_inr", self.initial_capital_inr)
@@ -66,7 +67,7 @@ class PortfolioStateService:
         return data
 
     def _save(self, state: Dict[str, Any]) -> None:
-        atomic_write_json(self.state_path, state)
+        self._store.write(state)
 
     def _prefetch_quote_map(self, pairs: List[tuple[str, str]]) -> Dict[tuple[str, str], Dict[str, Any]]:
         unique = list(dict.fromkeys((s.strip().upper(), e.strip().upper()) for s, e in pairs if s))
