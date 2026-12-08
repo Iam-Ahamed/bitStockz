@@ -67,7 +67,8 @@ async def market_stream(websocket: WebSocket) -> None:
             await pubsub.subscribe(SIGNAL_CHANNEL)
 
             async def _forward_pubsub() -> None:
-                assert pubsub is not None
+                if pubsub is None:  # explicit check: asserts are stripped under python -O
+                    return
                 while not stop_pubsub.is_set():
                     try:
                         msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=0.5)

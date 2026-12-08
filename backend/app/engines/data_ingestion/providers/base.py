@@ -92,7 +92,8 @@ def execute_with_retry(
             last_exc = exc
             if attempt < max_attempts - 1:
                 time.sleep(base_delay_sec * (2**attempt))
-    assert last_exc is not None
+    if last_exc is None:  # unreachable in practice; never use ``assert`` in production code
+        raise RuntimeError("Retry loop exited without capturing an exception.")
     raise last_exc
 
 

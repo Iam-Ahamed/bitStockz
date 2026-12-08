@@ -139,7 +139,8 @@ class UDiFFBhavcopyProvider(MarketDataProvider):
 
         clean_sym = symbol.strip().upper()
         frames: List[pd.DataFrame] = []
-        assert self.archive_dir is not None
+        if self.archive_dir is None:  # explicit check: asserts are stripped under python -O
+            raise RuntimeError("UDiFF Bhavcopy archive directory is not configured.")
 
         # Load optional MTO delivery files keyed by date token if present
         mto_by_date: Dict[str, Dict[str, Dict[str, float]]] = {}

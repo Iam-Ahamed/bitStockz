@@ -424,3 +424,26 @@ def test_arbiter_keeps_the_committed_bias_when_a_flip_is_refused() -> None:
     assert res.action == SignalAction.WAIT
     assert res.hysteresis_rule == "MIN_HOLD"
     assert arbiter.committed_signals() == {"NSE:DOMS:short_term": "BUY"}
+
+
+# ------------------------------------------------- single-strategy level ownership (explicit)
+
+
+def test_strategy_ownership_violation_raises_an_explicit_exception_not_an_assert() -> None:
+    """The one-strategy-owns-the-levels contract must survive ``python -O`` (asserts are stripped)."""
+    from app.services.signal_service import StrategyOwnershipError, assert_strategy_ownership
+
+    signal = _signal(strategy="STRAT_A")
+    signal.risk_plan.strategy_id = "STRAT_B"
+
+    with pytest.raises(StrategyOwnershipError) as exc:
+        assert_strategy_ownership(signal, "STRAT_A")
+    assert "STRAT_B" in str(exc.value)
+    assert not isinstance(exc.value, AssertionError), "ownership breach must not be an assert"
+
+
+def test_strategy_ownership_is_satisfied_for_the_single_owning_strategy() -> None:
+    from app.services.signal_service import assert_strategy_ownership
+
+    signal = _signal(strategy="STRAT_A")
+    assert_strategy_ownership(signal, "STRAT_A")

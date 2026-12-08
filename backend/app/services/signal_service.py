@@ -62,6 +62,32 @@ from app.schemas.signal import (
 
 logger = get_logger(__name__)
 
+
+class StrategyOwnershipError(RuntimeError):
+    """Raised when more than one strategy would own the entry/stop/target levels of a signal.
+
+    This is a hard contract of the arbitration layer (one strategy owns the levels), so it
+    must never be swallowed by an ``assert`` that ``python -O`` would strip away.
+    """
+
+
+def assert_strategy_ownership(signal, selected_strategy_name: str) -> None:
+    """Enforce that the signal, its risk plan and the selected setup name one strategy.
+
+    Raises :class:`StrategyOwnershipError` instead of asserting, so the guarantee survives
+    optimised (``python -O``) builds where ``assert`` statements are removed entirely.
+    """
+    if signal.strategy_id != selected_strategy_name:
+        raise StrategyOwnershipError(
+            f"Strategy mismatch: signal.strategy_id={signal.strategy_id} != selected={selected_strategy_name}"
+        )
+    if signal.risk_plan.strategy_id != selected_strategy_name:
+        raise StrategyOwnershipError(
+            f"RiskPlan mismatch: risk_plan.strategy_id={signal.risk_plan.strategy_id} "
+            f"!= selected={selected_strategy_name}"
+        )
+
+
 # Derived, never hand-maintained: the canonical snapshot owns the horizon -> timeframe map.
 HORIZON_DEFAULT_TIMEFRAME: Dict[HorizonType, str] = {
     h: str(get_horizon_profile(h.value)["timeframe"]) for h in HorizonType
@@ -247,6 +273,9 @@ class SignalService:
 
         mtf_res = {
             "items": [dict(item) for item in snapshot.mtf_items],
+            # Same key shape as the screener path so every consumer (entry-quality gates,
+            # ranking, explanation) sees an identical MTF contract on both paths.
+            "all_items": [dict(item) for item in snapshot.mtf.get("all_items", snapshot.mtf_items)],
             "mtf_score": snapshot.mtf_score,
             "alignment_quality": snapshot.alignment_quality,
             "lower_tf_warnings": list(snapshot.mtf.get("lower_tf_warnings", [])),
@@ -385,14 +414,11 @@ class SignalService:
             price=float(technical.get("close") or 0.0),
         )
 
-        # Runtime invariant: single selected strategy object across all panels
+        # Runtime invariant: single selected strategy object across all panels.
+        # Raised as an explicit exception (never ``assert``) so the contract survives
+        # ``python -O`` builds, where asserts are stripped and would silently vanish.
         if selected_strategy_out is not None and signal.action != SignalAction.WAIT:
-            assert signal.strategy_id == selected_strategy_out.strategy_name, (
-                f"Strategy mismatch: signal.strategy_id={signal.strategy_id} != selected={selected_strategy_out.strategy_name}"
-            )
-            assert signal.risk_plan.strategy_id == selected_strategy_out.strategy_name, (
-                f"RiskPlan mismatch: risk_plan.strategy_id={signal.risk_plan.strategy_id} != selected={selected_strategy_out.strategy_name}"
-            )
+            assert_strategy_ownership(signal, selected_strategy_out.strategy_name)
 
         # Rank, Explain & Deduplicate final signal
         beta_gate_failed = any(
