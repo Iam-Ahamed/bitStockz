@@ -14,19 +14,34 @@ from app.db.redis_client import close_redis_client
 from app.db.session import async_engine
 from app.services.automation_service import get_shared_automation_service
 
+APP_VERSION = "0.2.0"
+
 settings = get_settings()
 configure_logging(debug=settings.DEBUG)
 logger = get_logger(__name__)
 
 
+def inprocess_scheduler_enabled() -> bool:
+    """True only when explicitly opted in; Celery beat owns scans in production."""
+    return settings.SCHEDULER_MODE == "inprocess"
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize continuous background monitoring scheduler & tear down DB/Redis cleanly."""
-    logger.info("bitstockz_startup", env=settings.APP_ENV, market=settings.DEFAULT_MARKET)
+    """Start the in-process scheduler only when configured, and tear down DB/Redis cleanly."""
+    logger.info(
+        "bitstockz_startup",
+        env=settings.APP_ENV,
+        market=settings.DEFAULT_MARKET,
+        scheduler_mode=settings.SCHEDULER_MODE,
+    )
     auto_svc = get_shared_automation_service()
-    auto_svc.start_background_loop()
+    if inprocess_scheduler_enabled():
+        logger.warning("inprocess_scheduler_active", note="Celery beat must NOT run scans simultaneously")
+        auto_svc.start_background_loop()
     yield
-    await auto_svc.stop_background_loop()
+    if inprocess_scheduler_enabled():
+        await auto_svc.stop_background_loop()
     await close_redis_client()
     await async_engine.dispose()
     logger.info("bitstockz_shutdown")
@@ -34,7 +49,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="0.2.0",
+    version=APP_VERSION,
     description="AI-Powered Indian Stock Market Intelligence & Explainable Trading Signals Platform",
     lifespan=lifespan,
 )
@@ -66,7 +81,8 @@ async def root() -> dict:
     """Service metadata root endpoint."""
     return {
         "service": settings.APP_NAME,
-        "version": "0.1.0",
+        "version": APP_VERSION,
+        "scheduler_mode": settings.SCHEDULER_MODE,
         "docs_url": "/docs",
         "health_url": f"{settings.API_V1_PREFIX}/health",
     }
