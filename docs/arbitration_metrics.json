@@ -1,0 +1,2066 @@
+{
+  "generated_at": "2026-12-09T07:18:24.274697+00:00",
+  "window": {
+    "start": "2024-01-01",
+    "end": "2026-06-30",
+    "trading_days_per_symbol": 615
+  },
+  "universe": [
+    "RELIANCE",
+    "TCS",
+    "INFY",
+    "HDFCBANK",
+    "ICICIBANK",
+    "SBIN",
+    "LT",
+    "ITC",
+    "BHARTIARTL",
+    "AXISBANK",
+    "KOTAKBANK",
+    "MARUTI"
+  ],
+  "benchmark": "NIFTY_50",
+  "config": {
+    "horizons": [
+      "short_term",
+      "general"
+    ],
+    "execution": "next bar open",
+    "costs": "indian statutory + spread/slippage/impact (DELIVERY)",
+    "atr_stop_mult": 1.8,
+    "hold_bars": {
+      "short_term": 7,
+      "general": 7,
+      "swing": 20
+    },
+    "target_pct": {
+      "short_term": 0.025,
+      "general": 0.025,
+      "swing": 0.06
+    },
+    "warmup_bars": 60,
+    "refresh_bars": 20,
+    "regime_lookback_bars": 250,
+    "harness_confidence": 70.0
+  },
+  "signal_frequency": {
+    "candidates": 11837,
+    "delivered": 365,
+    "delivery_rate_pct": 3.08,
+    "candidates_per_day": 19.25,
+    "delivered_per_day": 0.59
+  },
+  "funnel": {
+    "actions": {
+      "WAIT": 11472,
+      "SELL": 95,
+      "BUY": 270
+    },
+    "blocked_by_stage": {
+      "REGIME": 6469,
+      "HTF_BIAS": 2726,
+      "TRIGGER": 1346,
+      "ML_VETO": 929,
+      "RISK_GATE": 2
+    }
+  },
+  "candidate_trade_metrics": {
+    "trades": 2656,
+    "win_rate_pct": 52.15,
+    "expectancy_pct": -0.411,
+    "profit_factor": 0.72,
+    "avg_win_pct": 2.01,
+    "avg_loss_pct": 3.05,
+    "net_return_pct": -204.59,
+    "total_costs_inr": 1622645.88,
+    "max_consec_losses": 18
+  },
+  "arbitrated_trade_metrics": {
+    "trades": 180,
+    "win_rate_pct": 57.22,
+    "expectancy_pct": -0.02,
+    "profit_factor": 0.99,
+    "avg_win_pct": 2.03,
+    "avg_loss_pct": 2.76,
+    "net_return_pct": -0.38,
+    "total_costs_inr": 116771.5,
+    "max_consec_losses": 10
+  },
+  "per_horizon": {
+    "short_term": {
+      "candidates": 5613,
+      "delivered": 169,
+      "candidate_trades": 1324,
+      "arbitrated_trades": 86
+    },
+    "general": {
+      "candidates": 6224,
+      "delivered": 196,
+      "candidate_trades": 1332,
+      "arbitrated_trades": 94
+    }
+  },
+  "per_symbol": {
+    "RELIANCE": {
+      "candidates": 1020,
+      "delivered": 8,
+      "arbitrated_trades": 4
+    },
+    "TCS": {
+      "candidates": 998,
+      "delivered": 17,
+      "arbitrated_trades": 12
+    },
+    "INFY": {
+      "candidates": 1007,
+      "delivered": 4,
+      "arbitrated_trades": 4
+    },
+    "HDFCBANK": {
+      "candidates": 991,
+      "delivered": 16,
+      "arbitrated_trades": 9
+    },
+    "ICICIBANK": {
+      "candidates": 936,
+      "delivered": 22,
+      "arbitrated_trades": 14
+    },
+    "SBIN": {
+      "candidates": 981,
+      "delivered": 77,
+      "arbitrated_trades": 36
+    },
+    "LT": {
+      "candidates": 1003,
+      "delivered": 44,
+      "arbitrated_trades": 20
+    },
+    "ITC": {
+      "candidates": 980,
+      "delivered": 20,
+      "arbitrated_trades": 16
+    },
+    "BHARTIARTL": {
+      "candidates": 974,
+      "delivered": 33,
+      "arbitrated_trades": 21
+    },
+    "AXISBANK": {
+      "candidates": 1023,
+      "delivered": 42,
+      "arbitrated_trades": 16
+    },
+    "KOTAKBANK": {
+      "candidates": 941,
+      "delivered": 15,
+      "arbitrated_trades": 4
+    },
+    "MARUTI": {
+      "candidates": 983,
+      "delivered": 67,
+      "arbitrated_trades": 24
+    }
+  },
+  "runs": [
+    {
+      "symbol": "RELIANCE",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 496,
+      "approved_bars": 4,
+      "multi_candidate_bars": 287,
+      "funnel": {
+        "candidates": 496,
+        "delivered": 4,
+        "delivery_rate_pct": 0.81,
+        "actions": {
+          "WAIT": 492,
+          "SELL": 4
+        },
+        "blocked_by_stage": {
+          "REGIME": 282,
+          "HTF_BIAS": 129,
+          "TRIGGER": 44,
+          "ML_VETO": 37
+        },
+        "lifecycle_states": {
+          "NEW": 333,
+          "ACTIVE": 5,
+          "STOP_HIT": 152,
+          "INVALIDATED": 6
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 492,
+          "PASS": 4
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2708,
+        "mean_probability": 0.2708,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 111,
+        "metrics": {
+          "trades": 111,
+          "win_rate_pct": 47.75,
+          "expectancy_pct": -0.614,
+          "profit_factor": 0.6,
+          "avg_win_pct": 2.03,
+          "avg_loss_pct": 3.03,
+          "net_return_pct": -12.81,
+          "total_costs_inr": 65715.6,
+          "max_consec_losses": 6
+        },
+        "max_drawdown_pct": 13.59
+      },
+      "arbitrated": {
+        "trades": 2,
+        "metrics": {
+          "trades": 2,
+          "win_rate_pct": 0.0,
+          "expectancy_pct": -1.625,
+          "profit_factor": 0.0,
+          "avg_win_pct": 0.0,
+          "avg_loss_pct": 1.62,
+          "net_return_pct": -0.65,
+          "total_costs_inr": 1292.86,
+          "max_consec_losses": 2
+        },
+        "max_drawdown_pct": 0.65
+      }
+    },
+    {
+      "symbol": "TCS",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 477,
+      "approved_bars": 9,
+      "multi_candidate_bars": 267,
+      "funnel": {
+        "candidates": 477,
+        "delivered": 9,
+        "delivery_rate_pct": 1.89,
+        "actions": {
+          "WAIT": 468,
+          "SELL": 9
+        },
+        "blocked_by_stage": {
+          "REGIME": 254,
+          "TRIGGER": 84,
+          "HTF_BIAS": 79,
+          "ML_VETO": 51
+        },
+        "lifecycle_states": {
+          "NEW": 394,
+          "ACTIVE": 5,
+          "INVALIDATED": 77,
+          "STOP_HIT": 1
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 468,
+          "PASS": 9
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2578,
+        "mean_probability": 0.2579,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 114,
+        "metrics": {
+          "trades": 114,
+          "win_rate_pct": 57.02,
+          "expectancy_pct": -0.212,
+          "profit_factor": 0.83,
+          "avg_win_pct": 2.0,
+          "avg_loss_pct": 3.15,
+          "net_return_pct": -5.0,
+          "total_costs_inr": 71200.23,
+          "max_consec_losses": 5
+        },
+        "max_drawdown_pct": 7.02
+      },
+      "arbitrated": {
+        "trades": 6,
+        "metrics": {
+          "trades": 6,
+          "win_rate_pct": 66.67,
+          "expectancy_pct": -0.327,
+          "profit_factor": 0.81,
+          "avg_win_pct": 2.18,
+          "avg_loss_pct": 5.34,
+          "net_return_pct": -0.39,
+          "total_costs_inr": 3592.58,
+          "max_consec_losses": 1
+        },
+        "max_drawdown_pct": 1.17
+      }
+    },
+    {
+      "symbol": "INFY",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 486,
+      "approved_bars": 2,
+      "multi_candidate_bars": 273,
+      "funnel": {
+        "candidates": 486,
+        "delivered": 2,
+        "delivery_rate_pct": 0.41,
+        "actions": {
+          "WAIT": 484,
+          "BUY": 2
+        },
+        "blocked_by_stage": {
+          "REGIME": 254,
+          "HTF_BIAS": 134,
+          "TRIGGER": 58,
+          "ML_VETO": 38
+        },
+        "lifecycle_states": {
+          "NEW": 364,
+          "ACTIVE": 1,
+          "INVALIDATED": 121
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 484,
+          "PASS": 2
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2318,
+        "mean_probability": 0.232,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 115,
+        "metrics": {
+          "trades": 115,
+          "win_rate_pct": 54.78,
+          "expectancy_pct": -0.403,
+          "profit_factor": 0.73,
+          "avg_win_pct": 2.09,
+          "avg_loss_pct": 3.42,
+          "net_return_pct": -8.8,
+          "total_costs_inr": 69178.43,
+          "max_consec_losses": 7
+        },
+        "max_drawdown_pct": 13.0
+      },
+      "arbitrated": {
+        "trades": 2,
+        "metrics": {
+          "trades": 2,
+          "win_rate_pct": 50.0,
+          "expectancy_pct": -0.615,
+          "profit_factor": 0.63,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 3.39,
+          "net_return_pct": -0.25,
+          "total_costs_inr": 1322.27,
+          "max_consec_losses": 1
+        },
+        "max_drawdown_pct": 0.68
+      }
+    },
+    {
+      "symbol": "HDFCBANK",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 483,
+      "approved_bars": 7,
+      "multi_candidate_bars": 299,
+      "funnel": {
+        "candidates": 483,
+        "delivered": 7,
+        "delivery_rate_pct": 1.45,
+        "actions": {
+          "WAIT": 476,
+          "BUY": 3,
+          "SELL": 4
+        },
+        "blocked_by_stage": {
+          "REGIME": 264,
+          "HTF_BIAS": 107,
+          "ML_VETO": 55,
+          "TRIGGER": 50
+        },
+        "lifecycle_states": {
+          "NEW": 363,
+          "ACTIVE": 9,
+          "STOP_HIT": 29,
+          "INVALIDATED": 82
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 476,
+          "PASS": 7
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2526,
+        "mean_probability": 0.2526,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 99,
+        "metrics": {
+          "trades": 99,
+          "win_rate_pct": 45.45,
+          "expectancy_pct": -0.327,
+          "profit_factor": 0.74,
+          "avg_win_pct": 1.99,
+          "avg_loss_pct": 2.26,
+          "net_return_pct": -6.14,
+          "total_costs_inr": 62177.65,
+          "max_consec_losses": 7
+        },
+        "max_drawdown_pct": 6.55
+      },
+      "arbitrated": {
+        "trades": 3,
+        "metrics": {
+          "trades": 3,
+          "win_rate_pct": 33.33,
+          "expectancy_pct": 0.003,
+          "profit_factor": 1.0,
+          "avg_win_pct": 2.18,
+          "avg_loss_pct": 1.08,
+          "net_return_pct": 0.0,
+          "total_costs_inr": 1934.61,
+          "max_consec_losses": 1
+        },
+        "max_drawdown_pct": 0.38
+      }
+    },
+    {
+      "symbol": "ICICIBANK",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 438,
+      "approved_bars": 9,
+      "multi_candidate_bars": 244,
+      "funnel": {
+        "candidates": 438,
+        "delivered": 9,
+        "delivery_rate_pct": 2.05,
+        "actions": {
+          "WAIT": 429,
+          "BUY": 9
+        },
+        "blocked_by_stage": {
+          "REGIME": 243,
+          "HTF_BIAS": 124,
+          "TRIGGER": 42,
+          "ML_VETO": 20
+        },
+        "lifecycle_states": {
+          "NEW": 173,
+          "ACTIVE": 12,
+          "STOP_HIT": 10,
+          "INVALIDATED": 243
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 429,
+          "PASS": 9
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2656,
+        "mean_probability": 0.2657,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 106,
+        "metrics": {
+          "trades": 106,
+          "win_rate_pct": 49.06,
+          "expectancy_pct": -0.346,
+          "profit_factor": 0.73,
+          "avg_win_pct": 2.0,
+          "avg_loss_pct": 2.6,
+          "net_return_pct": -7.13,
+          "total_costs_inr": 66263.77,
+          "max_consec_losses": 5
+        },
+        "max_drawdown_pct": 8.38
+      },
+      "arbitrated": {
+        "trades": 6,
+        "metrics": {
+          "trades": 6,
+          "win_rate_pct": 16.67,
+          "expectancy_pct": -0.987,
+          "profit_factor": 0.27,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 1.62,
+          "net_return_pct": -1.17,
+          "total_costs_inr": 3928.27,
+          "max_consec_losses": 4
+        },
+        "max_drawdown_pct": 1.17
+      }
+    },
+    {
+      "symbol": "SBIN",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 457,
+      "approved_bars": 35,
+      "multi_candidate_bars": 257,
+      "funnel": {
+        "candidates": 457,
+        "delivered": 35,
+        "delivery_rate_pct": 7.66,
+        "actions": {
+          "WAIT": 422,
+          "BUY": 35
+        },
+        "blocked_by_stage": {
+          "REGIME": 246,
+          "HTF_BIAS": 92,
+          "TRIGGER": 66,
+          "ML_VETO": 18
+        },
+        "lifecycle_states": {
+          "NEW": 254,
+          "ACTIVE": 28,
+          "INVALIDATED": 175
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 422,
+          "PASS": 35
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3229,
+        "mean_probability": 0.323,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 115,
+        "metrics": {
+          "trades": 115,
+          "win_rate_pct": 56.52,
+          "expectancy_pct": -0.19,
+          "profit_factor": 0.86,
+          "avg_win_pct": 2.03,
+          "avg_loss_pct": 3.08,
+          "net_return_pct": -4.01,
+          "total_costs_inr": 72658.88,
+          "max_consec_losses": 4
+        },
+        "max_drawdown_pct": 7.51
+      },
+      "arbitrated": {
+        "trades": 18,
+        "metrics": {
+          "trades": 18,
+          "win_rate_pct": 66.67,
+          "expectancy_pct": 0.547,
+          "profit_factor": 1.69,
+          "avg_win_pct": 2.01,
+          "avg_loss_pct": 2.37,
+          "net_return_pct": 1.97,
+          "total_costs_inr": 12063.55,
+          "max_consec_losses": 3
+        },
+        "max_drawdown_pct": 1.37
+      }
+    },
+    {
+      "symbol": "LT",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 475,
+      "approved_bars": 21,
+      "multi_candidate_bars": 285,
+      "funnel": {
+        "candidates": 475,
+        "delivered": 21,
+        "delivery_rate_pct": 4.42,
+        "actions": {
+          "WAIT": 454,
+          "BUY": 21
+        },
+        "blocked_by_stage": {
+          "REGIME": 258,
+          "HTF_BIAS": 83,
+          "TRIGGER": 81,
+          "ML_VETO": 32
+        },
+        "lifecycle_states": {
+          "NEW": 265,
+          "ACTIVE": 16,
+          "INVALIDATED": 194
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 454,
+          "PASS": 21
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3307,
+        "mean_probability": 0.3308,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 111,
+        "metrics": {
+          "trades": 111,
+          "win_rate_pct": 45.05,
+          "expectancy_pct": -0.991,
+          "profit_factor": 0.48,
+          "avg_win_pct": 2.06,
+          "avg_loss_pct": 3.49,
+          "net_return_pct": -18.73,
+          "total_costs_inr": 61653.18,
+          "max_consec_losses": 8
+        },
+        "max_drawdown_pct": 19.03
+      },
+      "arbitrated": {
+        "trades": 10,
+        "metrics": {
+          "trades": 10,
+          "win_rate_pct": 90.0,
+          "expectancy_pct": 1.618,
+          "profit_factor": 6.0,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 3.26,
+          "net_return_pct": 3.25,
+          "total_costs_inr": 6702.7,
+          "max_consec_losses": 1
+        },
+        "max_drawdown_pct": 0.64
+      }
+    },
+    {
+      "symbol": "ITC",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 456,
+      "approved_bars": 10,
+      "multi_candidate_bars": 254,
+      "funnel": {
+        "candidates": 456,
+        "delivered": 10,
+        "delivery_rate_pct": 2.19,
+        "actions": {
+          "WAIT": 446,
+          "SELL": 10
+        },
+        "blocked_by_stage": {
+          "REGIME": 262,
+          "HTF_BIAS": 73,
+          "ML_VETO": 66,
+          "TRIGGER": 45
+        },
+        "lifecycle_states": {
+          "NEW": 207,
+          "ACTIVE": 6,
+          "INVALIDATED": 243
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 446,
+          "PASS": 10
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.224,
+        "mean_probability": 0.224,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 103,
+        "metrics": {
+          "trades": 103,
+          "win_rate_pct": 52.43,
+          "expectancy_pct": -0.173,
+          "profit_factor": 0.85,
+          "avg_win_pct": 1.93,
+          "avg_loss_pct": 2.49,
+          "net_return_pct": -3.61,
+          "total_costs_inr": 66450.6,
+          "max_consec_losses": 6
+        },
+        "max_drawdown_pct": 4.59
+      },
+      "arbitrated": {
+        "trades": 8,
+        "metrics": {
+          "trades": 8,
+          "win_rate_pct": 87.5,
+          "expectancy_pct": 1.406,
+          "profit_factor": 37.46,
+          "avg_win_pct": 1.65,
+          "avg_loss_pct": 0.31,
+          "net_return_pct": 2.27,
+          "total_costs_inr": 5154.23,
+          "max_consec_losses": 1
+        },
+        "max_drawdown_pct": 0.06
+      }
+    },
+    {
+      "symbol": "BHARTIARTL",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 462,
+      "approved_bars": 15,
+      "multi_candidate_bars": 256,
+      "funnel": {
+        "candidates": 462,
+        "delivered": 15,
+        "delivery_rate_pct": 3.25,
+        "actions": {
+          "WAIT": 447,
+          "BUY": 14,
+          "SELL": 1
+        },
+        "blocked_by_stage": {
+          "REGIME": 247,
+          "HTF_BIAS": 104,
+          "TRIGGER": 53,
+          "ML_VETO": 43
+        },
+        "lifecycle_states": {
+          "NEW": 188,
+          "ACTIVE": 16,
+          "INVALIDATED": 244,
+          "STOP_HIT": 14
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 447,
+          "PASS": 15
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3021,
+        "mean_probability": 0.3024,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 111,
+        "metrics": {
+          "trades": 111,
+          "win_rate_pct": 53.15,
+          "expectancy_pct": -0.485,
+          "profit_factor": 0.68,
+          "avg_win_pct": 2.05,
+          "avg_loss_pct": 3.37,
+          "net_return_pct": -10.4,
+          "total_costs_inr": 67917.33,
+          "max_consec_losses": 4
+        },
+        "max_drawdown_pct": 12.4
+      },
+      "arbitrated": {
+        "trades": 10,
+        "metrics": {
+          "trades": 10,
+          "win_rate_pct": 50.0,
+          "expectancy_pct": -0.811,
+          "profit_factor": 0.57,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 3.79,
+          "net_return_pct": -1.61,
+          "total_costs_inr": 6458.04,
+          "max_consec_losses": 3
+        },
+        "max_drawdown_pct": 2.46
+      }
+    },
+    {
+      "symbol": "AXISBANK",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 492,
+      "approved_bars": 20,
+      "multi_candidate_bars": 288,
+      "funnel": {
+        "candidates": 492,
+        "delivered": 20,
+        "delivery_rate_pct": 4.07,
+        "actions": {
+          "WAIT": 472,
+          "BUY": 20
+        },
+        "blocked_by_stage": {
+          "REGIME": 282,
+          "HTF_BIAS": 131,
+          "TRIGGER": 40,
+          "ML_VETO": 19
+        },
+        "lifecycle_states": {
+          "NEW": 276,
+          "INVALIDATED": 193,
+          "ACTIVE": 14,
+          "STOP_HIT": 9
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 472,
+          "PASS": 20
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2891,
+        "mean_probability": 0.2891,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 120,
+        "metrics": {
+          "trades": 120,
+          "win_rate_pct": 53.33,
+          "expectancy_pct": -0.544,
+          "profit_factor": 0.65,
+          "avg_win_pct": 1.98,
+          "avg_loss_pct": 3.42,
+          "net_return_pct": -12.33,
+          "total_costs_inr": 72998.83,
+          "max_consec_losses": 4
+        },
+        "max_drawdown_pct": 12.8
+      },
+      "arbitrated": {
+        "trades": 8,
+        "metrics": {
+          "trades": 8,
+          "win_rate_pct": 37.5,
+          "expectancy_pct": -1.106,
+          "profit_factor": 0.42,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 3.07,
+          "net_return_pct": -1.76,
+          "total_costs_inr": 5247.99,
+          "max_consec_losses": 2
+        },
+        "max_drawdown_pct": 1.81
+      }
+    },
+    {
+      "symbol": "KOTAKBANK",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 421,
+      "approved_bars": 4,
+      "multi_candidate_bars": 216,
+      "funnel": {
+        "candidates": 421,
+        "delivered": 4,
+        "delivery_rate_pct": 0.95,
+        "actions": {
+          "WAIT": 417,
+          "BUY": 4
+        },
+        "blocked_by_stage": {
+          "REGIME": 235,
+          "HTF_BIAS": 107,
+          "TRIGGER": 43,
+          "ML_VETO": 32
+        },
+        "lifecycle_states": {
+          "NEW": 329,
+          "ACTIVE": 3,
+          "INVALIDATED": 89
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 417,
+          "PASS": 4
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2917,
+        "mean_probability": 0.2917,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 106,
+        "metrics": {
+          "trades": 106,
+          "win_rate_pct": 46.23,
+          "expectancy_pct": -0.787,
+          "profit_factor": 0.53,
+          "avg_win_pct": 1.99,
+          "avg_loss_pct": 3.18,
+          "net_return_pct": -15.48,
+          "total_costs_inr": 61996.91,
+          "max_consec_losses": 6
+        },
+        "max_drawdown_pct": 18.46
+      },
+      "arbitrated": {
+        "trades": 1,
+        "metrics": {
+          "trades": 1,
+          "win_rate_pct": 100.0,
+          "expectancy_pct": 2.16,
+          "profit_factor": 99.99,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 0.0,
+          "net_return_pct": 0.43,
+          "total_costs_inr": 670.51,
+          "max_consec_losses": 0
+        },
+        "max_drawdown_pct": 0.0
+      }
+    },
+    {
+      "symbol": "MARUTI",
+      "horizon": "short_term",
+      "bars": 615,
+      "candidate_bars": 470,
+      "approved_bars": 33,
+      "multi_candidate_bars": 250,
+      "funnel": {
+        "candidates": 470,
+        "delivered": 33,
+        "delivery_rate_pct": 7.02,
+        "actions": {
+          "WAIT": 437,
+          "BUY": 14,
+          "SELL": 19
+        },
+        "blocked_by_stage": {
+          "REGIME": 261,
+          "HTF_BIAS": 87,
+          "TRIGGER": 61,
+          "ML_VETO": 28
+        },
+        "lifecycle_states": {
+          "NEW": 206,
+          "INVALIDATED": 227,
+          "ACTIVE": 37
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 437,
+          "PASS": 33
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3073,
+        "mean_probability": 0.3074,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 113,
+        "metrics": {
+          "trades": 113,
+          "win_rate_pct": 60.18,
+          "expectancy_pct": -0.052,
+          "profit_factor": 0.95,
+          "avg_win_pct": 2.04,
+          "avg_loss_pct": 3.21,
+          "net_return_pct": -1.28,
+          "total_costs_inr": 68195.28,
+          "max_consec_losses": 4
+        },
+        "max_drawdown_pct": 7.37
+      },
+      "arbitrated": {
+        "trades": 12,
+        "metrics": {
+          "trades": 12,
+          "win_rate_pct": 58.33,
+          "expectancy_pct": -0.132,
+          "profit_factor": 0.93,
+          "avg_win_pct": 2.01,
+          "avg_loss_pct": 3.13,
+          "net_return_pct": -0.22,
+          "total_costs_inr": 7498.62,
+          "max_consec_losses": 4
+        },
+        "max_drawdown_pct": 1.92
+      }
+    },
+    {
+      "symbol": "RELIANCE",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 524,
+      "approved_bars": 4,
+      "multi_candidate_bars": 379,
+      "funnel": {
+        "candidates": 524,
+        "delivered": 4,
+        "delivery_rate_pct": 0.76,
+        "actions": {
+          "WAIT": 520,
+          "SELL": 4
+        },
+        "blocked_by_stage": {
+          "REGIME": 290,
+          "HTF_BIAS": 156,
+          "ML_VETO": 41,
+          "TRIGGER": 33
+        },
+        "lifecycle_states": {
+          "NEW": 364,
+          "ACTIVE": 5,
+          "STOP_HIT": 149,
+          "INVALIDATED": 6
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 520,
+          "PASS": 4
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2708,
+        "mean_probability": 0.2708,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 107,
+        "metrics": {
+          "trades": 107,
+          "win_rate_pct": 50.47,
+          "expectancy_pct": -0.463,
+          "profit_factor": 0.67,
+          "avg_win_pct": 1.97,
+          "avg_loss_pct": 2.94,
+          "net_return_pct": -9.51,
+          "total_costs_inr": 64094.21,
+          "max_consec_losses": 6
+        },
+        "max_drawdown_pct": 14.45
+      },
+      "arbitrated": {
+        "trades": 2,
+        "metrics": {
+          "trades": 2,
+          "win_rate_pct": 0.0,
+          "expectancy_pct": -1.625,
+          "profit_factor": 0.0,
+          "avg_win_pct": 0.0,
+          "avg_loss_pct": 1.62,
+          "net_return_pct": -0.65,
+          "total_costs_inr": 1292.86,
+          "max_consec_losses": 2
+        },
+        "max_drawdown_pct": 0.65
+      }
+    },
+    {
+      "symbol": "TCS",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 521,
+      "approved_bars": 8,
+      "multi_candidate_bars": 357,
+      "funnel": {
+        "candidates": 521,
+        "delivered": 8,
+        "delivery_rate_pct": 1.54,
+        "actions": {
+          "WAIT": 513,
+          "SELL": 8
+        },
+        "blocked_by_stage": {
+          "REGIME": 279,
+          "HTF_BIAS": 103,
+          "TRIGGER": 81,
+          "ML_VETO": 50
+        },
+        "lifecycle_states": {
+          "NEW": 434,
+          "ACTIVE": 7,
+          "INVALIDATED": 79,
+          "STOP_HIT": 1
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 513,
+          "PASS": 8
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2578,
+        "mean_probability": 0.2579,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 113,
+        "metrics": {
+          "trades": 113,
+          "win_rate_pct": 53.98,
+          "expectancy_pct": -0.404,
+          "profit_factor": 0.71,
+          "avg_win_pct": 1.99,
+          "avg_loss_pct": 3.21,
+          "net_return_pct": -8.94,
+          "total_costs_inr": 68707.04,
+          "max_consec_losses": 5
+        },
+        "max_drawdown_pct": 10.31
+      },
+      "arbitrated": {
+        "trades": 6,
+        "metrics": {
+          "trades": 6,
+          "win_rate_pct": 66.67,
+          "expectancy_pct": -0.327,
+          "profit_factor": 0.81,
+          "avg_win_pct": 2.18,
+          "avg_loss_pct": 5.34,
+          "net_return_pct": -0.39,
+          "total_costs_inr": 3592.58,
+          "max_consec_losses": 1
+        },
+        "max_drawdown_pct": 1.17
+      }
+    },
+    {
+      "symbol": "INFY",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 521,
+      "approved_bars": 2,
+      "multi_candidate_bars": 354,
+      "funnel": {
+        "candidates": 521,
+        "delivered": 2,
+        "delivery_rate_pct": 0.38,
+        "actions": {
+          "WAIT": 519,
+          "BUY": 2
+        },
+        "blocked_by_stage": {
+          "REGIME": 278,
+          "HTF_BIAS": 146,
+          "TRIGGER": 51,
+          "ML_VETO": 44
+        },
+        "lifecycle_states": {
+          "NEW": 400,
+          "ACTIVE": 1,
+          "INVALIDATED": 120
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 519,
+          "PASS": 2
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2318,
+        "mean_probability": 0.232,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 118,
+        "metrics": {
+          "trades": 118,
+          "win_rate_pct": 54.24,
+          "expectancy_pct": -0.509,
+          "profit_factor": 0.68,
+          "avg_win_pct": 2.07,
+          "avg_loss_pct": 3.57,
+          "net_return_pct": -11.53,
+          "total_costs_inr": 70793.97,
+          "max_consec_losses": 7
+        },
+        "max_drawdown_pct": 14.51
+      },
+      "arbitrated": {
+        "trades": 2,
+        "metrics": {
+          "trades": 2,
+          "win_rate_pct": 50.0,
+          "expectancy_pct": -0.615,
+          "profit_factor": 0.63,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 3.39,
+          "net_return_pct": -0.25,
+          "total_costs_inr": 1322.27,
+          "max_consec_losses": 1
+        },
+        "max_drawdown_pct": 0.68
+      }
+    },
+    {
+      "symbol": "HDFCBANK",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 508,
+      "approved_bars": 9,
+      "multi_candidate_bars": 339,
+      "funnel": {
+        "candidates": 508,
+        "delivered": 9,
+        "delivery_rate_pct": 1.77,
+        "actions": {
+          "WAIT": 499,
+          "BUY": 3,
+          "SELL": 6
+        },
+        "blocked_by_stage": {
+          "REGIME": 272,
+          "HTF_BIAS": 121,
+          "ML_VETO": 60,
+          "TRIGGER": 46
+        },
+        "lifecycle_states": {
+          "NEW": 338,
+          "INVALIDATED": 129,
+          "ACTIVE": 15,
+          "STOP_HIT": 26
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 499,
+          "PASS": 9
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2526,
+        "mean_probability": 0.2526,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 99,
+        "metrics": {
+          "trades": 99,
+          "win_rate_pct": 51.52,
+          "expectancy_pct": -0.062,
+          "profit_factor": 0.94,
+          "avg_win_pct": 1.95,
+          "avg_loss_pct": 2.2,
+          "net_return_pct": -1.19,
+          "total_costs_inr": 63518.6,
+          "max_consec_losses": 6
+        },
+        "max_drawdown_pct": 3.9
+      },
+      "arbitrated": {
+        "trades": 6,
+        "metrics": {
+          "trades": 6,
+          "win_rate_pct": 50.0,
+          "expectancy_pct": -0.418,
+          "profit_factor": 0.72,
+          "avg_win_pct": 2.18,
+          "avg_loss_pct": 3.02,
+          "net_return_pct": -0.51,
+          "total_costs_inr": 3864.97,
+          "max_consec_losses": 2
+        },
+        "max_drawdown_pct": 0.9
+      }
+    },
+    {
+      "symbol": "ICICIBANK",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 498,
+      "approved_bars": 13,
+      "multi_candidate_bars": 290,
+      "funnel": {
+        "candidates": 498,
+        "delivered": 13,
+        "delivery_rate_pct": 2.61,
+        "actions": {
+          "WAIT": 485,
+          "BUY": 13
+        },
+        "blocked_by_stage": {
+          "REGIME": 270,
+          "HTF_BIAS": 144,
+          "TRIGGER": 49,
+          "ML_VETO": 22
+        },
+        "lifecycle_states": {
+          "NEW": 227,
+          "ACTIVE": 30,
+          "STOP_HIT": 18,
+          "INVALIDATED": 223
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 485,
+          "PASS": 13
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2656,
+        "mean_probability": 0.2657,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 107,
+        "metrics": {
+          "trades": 107,
+          "win_rate_pct": 47.66,
+          "expectancy_pct": -0.497,
+          "profit_factor": 0.65,
+          "avg_win_pct": 1.99,
+          "avg_loss_pct": 2.76,
+          "net_return_pct": -10.18,
+          "total_costs_inr": 65966.32,
+          "max_consec_losses": 7
+        },
+        "max_drawdown_pct": 11.43
+      },
+      "arbitrated": {
+        "trades": 8,
+        "metrics": {
+          "trades": 8,
+          "win_rate_pct": 12.5,
+          "expectancy_pct": -1.496,
+          "profit_factor": 0.15,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 2.02,
+          "net_return_pct": -2.36,
+          "total_costs_inr": 5212.13,
+          "max_consec_losses": 6
+        },
+        "max_drawdown_pct": 2.36
+      }
+    },
+    {
+      "symbol": "SBIN",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 524,
+      "approved_bars": 42,
+      "multi_candidate_bars": 312,
+      "funnel": {
+        "candidates": 524,
+        "delivered": 42,
+        "delivery_rate_pct": 8.02,
+        "actions": {
+          "WAIT": 482,
+          "BUY": 42
+        },
+        "blocked_by_stage": {
+          "REGIME": 283,
+          "HTF_BIAS": 107,
+          "TRIGGER": 75,
+          "ML_VETO": 15,
+          "RISK_GATE": 2
+        },
+        "lifecycle_states": {
+          "NEW": 310,
+          "INVALIDATED": 189,
+          "ACTIVE": 25
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 482,
+          "PASS": 42
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3229,
+        "mean_probability": 0.323,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 115,
+        "metrics": {
+          "trades": 115,
+          "win_rate_pct": 55.65,
+          "expectancy_pct": -0.127,
+          "profit_factor": 0.9,
+          "avg_win_pct": 2.06,
+          "avg_loss_pct": 2.87,
+          "net_return_pct": -2.65,
+          "total_costs_inr": 72004.89,
+          "max_consec_losses": 7
+        },
+        "max_drawdown_pct": 7.91
+      },
+      "arbitrated": {
+        "trades": 18,
+        "metrics": {
+          "trades": 18,
+          "win_rate_pct": 61.11,
+          "expectancy_pct": 0.422,
+          "profit_factor": 1.52,
+          "avg_win_pct": 1.99,
+          "avg_loss_pct": 2.04,
+          "net_return_pct": 1.51,
+          "total_costs_inr": 12004.54,
+          "max_consec_losses": 3
+        },
+        "max_drawdown_pct": 1.37
+      }
+    },
+    {
+      "symbol": "LT",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 528,
+      "approved_bars": 23,
+      "multi_candidate_bars": 355,
+      "funnel": {
+        "candidates": 528,
+        "delivered": 23,
+        "delivery_rate_pct": 4.36,
+        "actions": {
+          "WAIT": 505,
+          "BUY": 23
+        },
+        "blocked_by_stage": {
+          "REGIME": 286,
+          "HTF_BIAS": 104,
+          "TRIGGER": 87,
+          "ML_VETO": 28
+        },
+        "lifecycle_states": {
+          "NEW": 297,
+          "ACTIVE": 18,
+          "INVALIDATED": 213
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 505,
+          "PASS": 23
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3307,
+        "mean_probability": 0.3308,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 112,
+        "metrics": {
+          "trades": 112,
+          "win_rate_pct": 47.32,
+          "expectancy_pct": -0.887,
+          "profit_factor": 0.52,
+          "avg_win_pct": 2.0,
+          "avg_loss_pct": 3.48,
+          "net_return_pct": -17.06,
+          "total_costs_inr": 63781.41,
+          "max_consec_losses": 8
+        },
+        "max_drawdown_pct": 17.58
+      },
+      "arbitrated": {
+        "trades": 10,
+        "metrics": {
+          "trades": 10,
+          "win_rate_pct": 80.0,
+          "expectancy_pct": 1.237,
+          "profit_factor": 3.54,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 2.46,
+          "net_return_pct": 2.48,
+          "total_costs_inr": 6670.95,
+          "max_consec_losses": 1
+        },
+        "max_drawdown_pct": 0.64
+      }
+    },
+    {
+      "symbol": "ITC",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 524,
+      "approved_bars": 10,
+      "multi_candidate_bars": 340,
+      "funnel": {
+        "candidates": 524,
+        "delivered": 10,
+        "delivery_rate_pct": 1.91,
+        "actions": {
+          "WAIT": 514,
+          "SELL": 10
+        },
+        "blocked_by_stage": {
+          "REGIME": 291,
+          "HTF_BIAS": 99,
+          "ML_VETO": 82,
+          "TRIGGER": 42
+        },
+        "lifecycle_states": {
+          "NEW": 224,
+          "ACTIVE": 6,
+          "INVALIDATED": 294
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 514,
+          "PASS": 10
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.224,
+        "mean_probability": 0.224,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 103,
+        "metrics": {
+          "trades": 103,
+          "win_rate_pct": 51.46,
+          "expectancy_pct": -0.362,
+          "profit_factor": 0.72,
+          "avg_win_pct": 1.83,
+          "avg_loss_pct": 2.68,
+          "net_return_pct": -7.29,
+          "total_costs_inr": 65795.67,
+          "max_consec_losses": 8
+        },
+        "max_drawdown_pct": 8.24
+      },
+      "arbitrated": {
+        "trades": 8,
+        "metrics": {
+          "trades": 8,
+          "win_rate_pct": 87.5,
+          "expectancy_pct": 1.406,
+          "profit_factor": 37.46,
+          "avg_win_pct": 1.65,
+          "avg_loss_pct": 0.31,
+          "net_return_pct": 2.27,
+          "total_costs_inr": 5154.23,
+          "max_consec_losses": 1
+        },
+        "max_drawdown_pct": 0.06
+      }
+    },
+    {
+      "symbol": "BHARTIARTL",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 512,
+      "approved_bars": 18,
+      "multi_candidate_bars": 310,
+      "funnel": {
+        "candidates": 512,
+        "delivered": 18,
+        "delivery_rate_pct": 3.52,
+        "actions": {
+          "WAIT": 494,
+          "BUY": 17,
+          "SELL": 1
+        },
+        "blocked_by_stage": {
+          "REGIME": 278,
+          "HTF_BIAS": 107,
+          "TRIGGER": 59,
+          "ML_VETO": 50
+        },
+        "lifecycle_states": {
+          "NEW": 217,
+          "ACTIVE": 25,
+          "STOP_HIT": 88,
+          "INVALIDATED": 182
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 494,
+          "PASS": 18
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3021,
+        "mean_probability": 0.3024,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 112,
+        "metrics": {
+          "trades": 112,
+          "win_rate_pct": 56.25,
+          "expectancy_pct": -0.224,
+          "profit_factor": 0.84,
+          "avg_win_pct": 2.04,
+          "avg_loss_pct": 3.14,
+          "net_return_pct": -5.0,
+          "total_costs_inr": 72331.34,
+          "max_consec_losses": 6
+        },
+        "max_drawdown_pct": 10.44
+      },
+      "arbitrated": {
+        "trades": 11,
+        "metrics": {
+          "trades": 11,
+          "win_rate_pct": 45.45,
+          "expectancy_pct": -1.062,
+          "profit_factor": 0.48,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 3.75,
+          "net_return_pct": -2.3,
+          "total_costs_inr": 7089.87,
+          "max_consec_losses": 3
+        },
+        "max_drawdown_pct": 2.73
+      }
+    },
+    {
+      "symbol": "AXISBANK",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 531,
+      "approved_bars": 22,
+      "multi_candidate_bars": 368,
+      "funnel": {
+        "candidates": 531,
+        "delivered": 22,
+        "delivery_rate_pct": 4.14,
+        "actions": {
+          "WAIT": 509,
+          "BUY": 22
+        },
+        "blocked_by_stage": {
+          "REGIME": 289,
+          "HTF_BIAS": 143,
+          "TRIGGER": 55,
+          "ML_VETO": 22
+        },
+        "lifecycle_states": {
+          "NEW": 285,
+          "ACTIVE": 22,
+          "STOP_HIT": 154,
+          "INVALIDATED": 70
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 509,
+          "PASS": 22
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2891,
+        "mean_probability": 0.2891,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 121,
+        "metrics": {
+          "trades": 121,
+          "win_rate_pct": 54.55,
+          "expectancy_pct": -0.416,
+          "profit_factor": 0.72,
+          "avg_win_pct": 2.01,
+          "avg_loss_pct": 3.33,
+          "net_return_pct": -9.69,
+          "total_costs_inr": 73555.11,
+          "max_consec_losses": 5
+        },
+        "max_drawdown_pct": 10.85
+      },
+      "arbitrated": {
+        "trades": 8,
+        "metrics": {
+          "trades": 8,
+          "win_rate_pct": 37.5,
+          "expectancy_pct": -1.106,
+          "profit_factor": 0.42,
+          "avg_win_pct": 2.16,
+          "avg_loss_pct": 3.07,
+          "net_return_pct": -1.76,
+          "total_costs_inr": 5248.01,
+          "max_consec_losses": 2
+        },
+        "max_drawdown_pct": 1.81
+      }
+    },
+    {
+      "symbol": "KOTAKBANK",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 520,
+      "approved_bars": 11,
+      "multi_candidate_bars": 290,
+      "funnel": {
+        "candidates": 520,
+        "delivered": 11,
+        "delivery_rate_pct": 2.12,
+        "actions": {
+          "WAIT": 509,
+          "BUY": 11
+        },
+        "blocked_by_stage": {
+          "REGIME": 290,
+          "HTF_BIAS": 135,
+          "TRIGGER": 44,
+          "ML_VETO": 40
+        },
+        "lifecycle_states": {
+          "NEW": 397,
+          "INVALIDATED": 6,
+          "ACTIVE": 15,
+          "STOP_HIT": 102
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 509,
+          "PASS": 11
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2917,
+        "mean_probability": 0.2917,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 110,
+        "metrics": {
+          "trades": 110,
+          "win_rate_pct": 50.0,
+          "expectancy_pct": -0.518,
+          "profit_factor": 0.65,
+          "avg_win_pct": 2.0,
+          "avg_loss_pct": 3.03,
+          "net_return_pct": -10.81,
+          "total_costs_inr": 66498.29,
+          "max_consec_losses": 4
+        },
+        "max_drawdown_pct": 13.89
+      },
+      "arbitrated": {
+        "trades": 3,
+        "metrics": {
+          "trades": 3,
+          "win_rate_pct": 66.67,
+          "expectancy_pct": 0.18,
+          "profit_factor": 1.19,
+          "avg_win_pct": 1.67,
+          "avg_loss_pct": 2.79,
+          "net_return_pct": 0.1,
+          "total_costs_inr": 1999.07,
+          "max_consec_losses": 1
+        },
+        "max_drawdown_pct": 0.56
+      }
+    },
+    {
+      "symbol": "MARUTI",
+      "horizon": "general",
+      "bars": 615,
+      "candidate_bars": 513,
+      "approved_bars": 34,
+      "multi_candidate_bars": 355,
+      "funnel": {
+        "candidates": 513,
+        "delivered": 34,
+        "delivery_rate_pct": 6.63,
+        "actions": {
+          "WAIT": 479,
+          "BUY": 15,
+          "SELL": 19
+        },
+        "blocked_by_stage": {
+          "REGIME": 275,
+          "HTF_BIAS": 111,
+          "TRIGGER": 57,
+          "ML_VETO": 36
+        },
+        "lifecycle_states": {
+          "NEW": 216,
+          "INVALIDATED": 253,
+          "ACTIVE": 44
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 479,
+          "PASS": 34
+        }
+      },
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3073,
+        "mean_probability": 0.3074,
+        "per_model_metrics": {
+          "xgboost": {
+            "is_calibrated": true
+          },
+          "lightgbm": {
+            "is_calibrated": true
+          },
+          "logistic_regression": {
+            "is_calibrated": true
+          }
+        }
+      },
+      "candidate": {
+        "trades": 115,
+        "metrics": {
+          "trades": 115,
+          "win_rate_pct": 54.78,
+          "expectancy_pct": -0.235,
+          "profit_factor": 0.82,
+          "avg_win_pct": 2.06,
+          "avg_loss_pct": 3.01,
+          "net_return_pct": -5.06,
+          "total_costs_inr": 69192.34,
+          "max_consec_losses": 6
+        },
+        "max_drawdown_pct": 8.81
+      },
+      "arbitrated": {
+        "trades": 12,
+        "metrics": {
+          "trades": 12,
+          "win_rate_pct": 58.33,
+          "expectancy_pct": -0.208,
+          "profit_factor": 0.87,
+          "avg_win_pct": 2.01,
+          "avg_loss_pct": 3.31,
+          "net_return_pct": -0.42,
+          "total_costs_inr": 7453.79,
+          "max_consec_losses": 4
+        },
+        "max_drawdown_pct": 2.09
+      }
+    }
+  ],
+  "limitations": [
+    "One candidate per bar: when several strategies fire, the first in registry order is used because per-bar selection_score is only computed inside SignalService.",
+    "The TRIGGER stage uses trigger_entry_type (causal breakout/pullback mirror), not the full six-gate EntryQualityEvaluator.",
+    "Confidence is a constant, so hysteresis only exercises its cooldown/min-hold clocks.",
+    "ML probabilities are out-of-fold from a purged + embargoed expanding-window CV; bars with no OOF fold have no probability and the ML veto blocks them.",
+    "Regime and HTF bias are refreshed every REFRESH_BARS bars, not every bar."
+  ]
+}

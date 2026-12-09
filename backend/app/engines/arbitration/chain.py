@@ -192,8 +192,13 @@ class ArbitrationChain:
             )
         stage_results.append(("RISK_GATE", risk_ok, risk_detail))
 
-        # 7. ML veto: a computed probability must agree with the direction.
+        # 7. ML veto: a computed probability must beat the unconditional rate for that side.
+        #    The hurdle is the label base rate (P(target before stop) on a random candidate),
+        #    not a fixed 0.50. A calibrated model on a 28% base rate almost never prints above
+        #    0.50, so a fixed threshold vetoed nearly every BUY while passing nearly every SELL.
         bull = ctx.ml.get("bullish_probability")
+        base_rate = ctx.ml.get("positive_rate")
+        base_p = float(base_rate) if base_rate is not None else None
         if bull is None:
             ml_ok = False
             ml_detail = "ML probability not computed — veto cannot be cleared."
@@ -202,21 +207,31 @@ class ArbitrationChain:
             per_model = ctx.ml.get("per_model_metrics") or {}
             any_cal = bool(per_model) and any(bool(m.get("is_calibrated")) for m in per_model.values())
             if direction == "BULLISH":
-                required = float(settings.MIN_ML_BULLISH_PROB_FOR_BUY) if any_cal else 0.50
+                if base_p is not None:
+                    required = base_p
+                    hurdle = f"base rate {base_p:.1%}"
+                else:
+                    required = float(settings.MIN_ML_BULLISH_PROB_FOR_BUY) if any_cal else 0.50
+                    hurdle = f"{required:.1%} required"
                 ml_ok = bull_p >= required
                 ml_detail = (
-                    f"ML bullish {bull_p:.1%} >= {required:.1%} required."
+                    f"ML bullish {bull_p:.1%} >= {hurdle}."
                     if ml_ok
-                    else f"ML veto: bullish {bull_p:.1%} < {required:.1%} required (bearish {1.0 - bull_p:.1%})."
+                    else f"ML veto: bullish {bull_p:.1%} < {hurdle} (bearish {1.0 - bull_p:.1%})."
                 )
             else:
                 bear_p = 1.0 - bull_p
-                required = float(settings.MIN_ML_BEARISH_PROB_FOR_SELL) if any_cal else 0.50
+                if base_p is not None:
+                    required = 1.0 - base_p
+                    hurdle = f"base rate {required:.1%}"
+                else:
+                    required = float(settings.MIN_ML_BEARISH_PROB_FOR_SELL) if any_cal else 0.50
+                    hurdle = f"{required:.1%} required"
                 ml_ok = bear_p >= required
                 ml_detail = (
-                    f"ML bearish {bear_p:.1%} >= {required:.1%} required."
+                    f"ML bearish {bear_p:.1%} >= {hurdle}."
                     if ml_ok
-                    else f"ML veto: bearish {bear_p:.1%} < {required:.1%} required (bullish {bull_p:.1%})."
+                    else f"ML veto: bearish {bear_p:.1%} < {hurdle} (bullish {bull_p:.1%})."
                 )
         stage_results.append(("ML_VETO", ml_ok, ml_detail))
 

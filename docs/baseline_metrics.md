@@ -268,9 +268,8 @@ changed, so the §8 trade statistics still describe the stack.
    block-reason counts and lifecycle counts, and `GET /api/v1/signals/ledger` returns it under
    `arbitration`. This is the "aggregate stage blocks from the decision ledger" path named in §8.
    It measures *recorded* decisions only; it does not invent a probability or a return.
-   **Still open:** expectancy of arbitrated signals over the 2024–2026 window. The harness replays
-   strategy series directly and never enters `SignalService`, so it cannot see the chain; a
-   per-bar causal ML probability would be needed to replay the ML veto honestly.
+   **Closed in §11:** expectancy of arbitrated signals over the 2024–2026 window, measured by
+   replaying every bar through the real `SignalArbiter` with causal evidence.
 2. **Bounded Optuna search with a stability gate.** `StrategyOptimizationEngine` now declares one
    `SEARCH_SPACE`, caps trials at `OPTUNA_MAX_TRIALS` and wall time at `OPTUNA_TIMEOUT_SECONDS`,
    and reports `parameter_stability` (coefficient of variation of each parameter across the top
@@ -289,3 +288,71 @@ changed, so the §8 trade statistics still describe the stack.
 Tests: `backend/tests/test_remaining_gaps.py` (5 tests) covers the ledger audit and aggregation,
 blocked-stage selection, the trial cap, the stability report, the insufficient-data path, the
 correlation block and the no-close-series fallback.
+
+## 11. Arbitration-aware re-baseline (2026-12-09)
+
+§8 and §10 both flagged the same open item: the harness replays strategy series directly and
+never enters `SignalService`, so the expectancy of the signals the platform *delivers* was
+unmeasured. `backend/scripts/arbitration_metrics.py` closes it. Every bar is pushed through the
+real `SignalArbiter` (chain → hysteresis → lifecycle) and only the surviving directional signals
+are backtested with the same engine, costs and next-open execution as §1.
+
+Evidence is causal: regime from `MarketIntelligenceEngine` on a trailing 250-bar benchmark
+window, HTF bias from the weekly item of `MultiTimeframeEngine` (the same `mtf_items[-1]` rule as
+`build_analysis_snapshot`), ML probability from the purged + embargoed expanding-window OOF folds,
+levels from `RiskManager.evaluate_risk_gate`. Regime and HTF bias refresh every 20 bars.
+
+Window 2024-01-01 → 2026-06-30, same 12 large caps, benchmark NIFTY 50, 615 bars per symbol.
+
+| Metric | Candidate signals (§1 basis) | Arbitrated (delivered) |
+|---|---|---|
+| Signal bars | 11,837 | 365 |
+| Signals per day | 19.25 | 0.59 |
+| Delivery rate | — | 3.08 % |
+| Trades | 2,656 | 180 |
+| Win rate | 52.15 % | **57.22 %** |
+| Net expectancy | −0.411 % | **−0.020 %** |
+| Profit factor | 0.72 | **0.99** |
+| Max consecutive losses | 18 | 10 |
+| Total costs | ₹16.23 L | ₹1.17 L |
+
+Stage funnel over the same 11,837 candidates: `REGIME` 6,469 · `HTF_BIAS` 2,726 · `TRIGGER` 1,346
+· `ML_VETO` 929 · `RISK_GATE` 2. Final actions: 270 BUY, 95 SELL, 11,472 WAIT.
+
+**Reading.** Arbitration removes most of the negative edge: win rate +5.07 pp, expectancy
++0.39 pp, profit factor 0.72 → 0.99. It does **not** create positive edge — the delivered book is
+still slightly negative after full Indian costs. The dominant filter is `REGIME` (55 % of
+candidates), then `HTF_BIAS` (23 %). Only 3 % of candidates survive, which is the intended
+"fewer, better" behaviour but also means the strategy layer, not the arbiter, is the binding
+constraint on signal count.
+
+### Two defects found by this measurement (both fixed)
+
+1. **Lifecycle crash on an untriggered signal.** `LifecycleTracker.advance` judged stop and
+   target on a `NEW` signal, which has no position yet. When the risk plan's entry sat above
+   market for a BUY, price was already below the stop and the tracker raised
+   `ValueError: Illegal signal lifecycle transition NEW -> STOP_HIT` on a legal market path. The
+   exits are now gated on a live (`TRIGGERED`/`ACTIVE`) position; a `NEW` signal can only expire
+   or be invalidated. Regression tests: `tests/test_lifecycle_new_state_guard.py`.
+2. **Directionally biased ML veto.** The veto compared a calibrated probability against a fixed
+   0.50 while the triple-barrier label base rate is 0.279. A calibrated model on that base rate
+   almost never prints above 0.50, so the first full run delivered **464 SELL and 2 BUY** signals:
+   the veto was biased by direction, not by edge. `ML_VETO` now uses the label base rate as the
+   hurdle (`positive_rate` from the ML payload: BUY must beat `p`, SELL must beat `1 − p`), and
+   falls back to the previous thresholds when no base rate is supplied. After the fix the same
+   window delivers 270 BUY / 95 SELL and expectancy improves from −0.290 % to −0.020 %.
+   Tests: `tests/test_ml_veto_base_rate.py`.
+
+### Honest limitations of this measurement
+
+* One candidate per bar: when several strategies fire, the first in registry order is used,
+  because per-bar `selection_score` is only computed inside `SignalService`.
+* `TRIGGER` uses a causal breakout/pullback mirror of `EntryQualityEvaluator`, not the full
+  six-gate evaluator.
+* Confidence is a constant, so hysteresis only exercises its cooldown and min-hold clocks.
+* Regime and HTF bias refresh every 20 bars, not every bar.
+* 180 delivered trades is a small sample; the +5 pp win-rate change is inside a wide interval and
+  must not be read as proven alpha.
+
+Reproduce: `cd backend && ./.venv/Scripts/python.exe scripts/arbitration_metrics.py --json ../docs/arbitration_metrics.json`
+(~10 min, needs network). Output: `docs/arbitration_metrics.json`.

@@ -107,13 +107,17 @@ class LifecycleTracker:
             cur = SignalLifecycleState.ACTIVE
 
         # 2. Exits. Invalidation beats stops/targets, and stops beat targets (conservative).
+        #    Only a live position can hit a stop or a target: an untriggered NEW signal has no
+        #    position yet, so price beyond its stop is not a stop-out (it can only expire or be
+        #    invalidated). Without this guard NEW -> STOP_HIT raised on a legal market path.
+        live = cur in (SignalLifecycleState.TRIGGERED, SignalLifecycleState.ACTIVE)
         if opposing:
             nxt = SignalLifecycleState.INVALIDATED
-        elif px is not None and stop and (
+        elif live and px is not None and stop and (
             (is_long and px <= float(stop)) or (is_short and px >= float(stop))
         ):
             nxt = SignalLifecycleState.STOP_HIT
-        elif px is not None and target_1 and (
+        elif live and px is not None and target_1 and (
             (is_long and px >= float(target_1)) or (is_short and px <= float(target_1))
         ):
             nxt = SignalLifecycleState.TARGET_HIT
