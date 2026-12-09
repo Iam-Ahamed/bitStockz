@@ -157,4 +157,5 @@ async def get_signal_decision_ledger(
         "disabled_strategies": summary["disabled_strategies"],
         "strategy_rolling_metrics": summary["strategy_rolling_metrics"],
         "last_health_check_at": summary["last_health_check_at"],
+        "arbitration": summary["arbitration"],
     }

@@ -227,9 +227,8 @@ exists via the decision ledger. This pass closed the remaining gaps:
    (`HYSTERESIS_COOLDOWN_SECONDS`, `HYSTERESIS_MIN_HOLD_SECONDS`, `HYSTERESIS_FLIP_CONFIDENCE_MARGIN`);
    arbiter committed-direction + lifecycle memory persists through the shared `StateStore`
    (`arbiter_state` domain, `ARBITER_STATE_BACKEND=json|postgres|off`) so API and workers share
-   one hysteresis view; frontend version unified to 0.2.0. No CI exists in this repo, so "pin
-   Python 3.12 in CI" remains satisfied only via `pyproject` (`>=3.12,<3.13`) and the Dockerfile
-   (`python:3.12-slim`) — a CI workflow is still absent.
+   one hysteresis view; frontend version unified to 0.2.0. Python 3.12 is pinned in `pyproject`
+   (`>=3.12,<3.13`), the Dockerfile (`python:3.12-slim`) and now in CI (§10).
 2. **Phase 4 strategies** — added `ST_RSI2_MEAN_REVERSION` (RSI(2) extremes, range/low-vol regimes
    only), `ST_DELIVERY_SPIKE` (delivery-% z-score ≥1.5 with confirming bar; abstains without
    bhavcopy delivery data), `ST_GAP_FILL` (≥1.2% overnight gap fade). All go through the same
@@ -244,7 +243,8 @@ exists via the decision ledger. This pass closed the remaining gaps:
    per signal). Six scanner presets (`INTRADAY_MOMENTUM`, `BREAKOUT_WATCH`, `PULLBACK_BUYS`,
    `MEAN_REVERSION`, `SWING_LEADERS`, `HIGH_PROBABILITY_ONLY`) resolve via `?preset=` on
    GET /screener and `preset` on POST /screener/scan; explicit filters always win. Correlation
-   limits are approximated by the sector cap — a dedicated correlation matrix is not implemented.
+   limits were approximated by the sector cap at this point; §10 replaces that with a real
+   return-correlation guard.
 4. **Phase 6 evidence & UI** — walk-forward reports now include `deflated_sharpe_ratio`
    (expected-max-null selection hurdle subtracted; documented approximation, not the full
    Bailey-LdP PSK/DSR) and `mc_drawdown_bands_pct` (500-draw bootstrap p5/p50/p95). Frontend
@@ -252,8 +252,40 @@ exists via the decision ledger. This pass closed the remaining gaps:
    `ScreenerItem` now carries `stage_trace` too. `frontend/Dockerfile` uses `npm ci` and the
    Next.js `standalone` output (`node server.js`).
 
-**Not done / honest gaps:** Optuna search-space limits and a dedicated untouched holdout are only
-partially enforced; parameter-stability checks are not implemented; F&O (OI/PCR) and
-cross-sectional momentum strategies remain absent (no F&O data pipeline); correlation limits are
-sector-cap proxy only; the arbitration-aware re-measurement of delivered signal metrics flagged in
-§8 is still open.
+**Not done / honest gaps:** F&O (OI/PCR) and cross-sectional momentum strategies remain absent
+(no F&O data pipeline); the arbitration-aware re-measurement of delivered signal metrics flagged in
+§8 is still open for *expectancy* (see §10 for what is now measured).
+
+## 10. Remaining-gap closure (2026-12-09)
+
+This pass closed three of the gaps listed in §9. No strategy rule, threshold or risk parameter
+changed, so the §8 trade statistics still describe the stack.
+
+1. **Delivered-signal measurement from the decision ledger.** Every ledger row now stores the
+   arbitration audit (`reasons_pass`, `reasons_block`, `stage_trace`, `blocked_stage`,
+   `lifecycle_state`, `disclaimer`). `SignalDecisionLedgerService.get_arbitration_summary()`
+   aggregates it into delivered directional count, WAIT count, delivery rate, blocks per stage,
+   block-reason counts and lifecycle counts, and `GET /api/v1/signals/ledger` returns it under
+   `arbitration`. This is the "aggregate stage blocks from the decision ledger" path named in §8.
+   It measures *recorded* decisions only; it does not invent a probability or a return.
+   **Still open:** expectancy of arbitrated signals over the 2024–2026 window. The harness replays
+   strategy series directly and never enters `SignalService`, so it cannot see the chain; a
+   per-bar causal ML probability would be needed to replay the ML veto honestly.
+2. **Bounded Optuna search with a stability gate.** `StrategyOptimizationEngine` now declares one
+   `SEARCH_SPACE`, caps trials at `OPTUNA_MAX_TRIALS` and wall time at `OPTUNA_TIMEOUT_SECONDS`,
+   and reports `parameter_stability` (coefficient of variation of each parameter across the top
+   quartile of trials, `OPTUNA_STABILITY_CV_MAX`). `stability_passed` is False when the top trials
+   disagree, which marks the "best" value as unidentified rather than deployable. The untouched
+   30 % holdout is reported with `used_for_selection: False`.
+3. **Real correlation limit in the scanner.** `apply_portfolio_constraints` accepts
+   `closes_by_symbol` and drops a directional candidate whose daily-return |Pearson r| against an
+   already-accepted signal exceeds `PORTFOLIO_MAX_CORRELATION` (lookback
+   `PORTFOLIO_CORRELATION_LOOKBACK_BARS`). Both screener paths pass the same close series, including
+   the cached bundle, so the cached and fresh responses apply the same limit. Without close series
+   the guard is skipped, which keeps the previous behaviour for callers that only have ranked rows.
+4. **CI.** `.github/workflows/ci.yml` pins Python 3.12 for `pytest` and Node 20 for
+   `npx tsc --noEmit`, closing the "no CI workflow" note in §9.
+
+Tests: `backend/tests/test_remaining_gaps.py` (5 tests) covers the ledger audit and aggregation,
+blocked-stage selection, the trial cap, the stability report, the insufficient-data path, the
+correlation block and the no-close-series fallback.

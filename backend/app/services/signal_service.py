@@ -935,7 +935,7 @@ class SignalService:
                     min_reliability=min_reliability,
                     min_rel_volume=min_rel_volume,
                 )
-                ranked = apply_portfolio_constraints(ranked)
+                ranked = apply_portfolio_constraints(ranked, closes_by_symbol=bundle.get("closes"))
                 return ScreenerResponse(
                     horizon=horizon,
                     timeframe=tf,
@@ -1308,6 +1308,13 @@ class SignalService:
                 )
             )
 
+        # Close series for the correlation guard: same bars the items were scored on.
+        closes_by_symbol = {
+            sym: rep.cleaned_df["close"]
+            for (sym, _ex), rep in batch_reports.items()
+            if getattr(rep, "cleaned_df", None) is not None and not rep.cleaned_df.empty
+        }
+
         eligible_total = len(stage1_eligible)
         if unmocked_batch:
             if len(self._screener_scan_cache) >= 24:
@@ -1321,6 +1328,7 @@ class SignalService:
                     "category_counts": category_counts,
                     "scanned_count": len(candidates),
                     "eligible_count": eligible_total,
+                    "closes": closes_by_symbol,
                 },
             )
 
@@ -1338,7 +1346,7 @@ class SignalService:
             min_reliability=min_reliability,
             min_rel_volume=min_rel_volume,
         )
-        ranked = apply_portfolio_constraints(ranked)
+        ranked = apply_portfolio_constraints(ranked, closes_by_symbol=closes_by_symbol)
 
         return ScreenerResponse(
             horizon=horizon,

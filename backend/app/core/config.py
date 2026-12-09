@@ -140,6 +140,17 @@ class Settings(BaseSettings):
     # Phase 5 expected-value cost assumption (% of entry, roundtrip statutory+spread+slippage)
     EV_ROUNDTRIP_COST_PCT: float = 0.20
 
+    # Phase 5 correlation guard: |Pearson r| of daily returns vs accepted scanner signals.
+    # 0 disables the guard; the sector cap still applies.
+    PORTFOLIO_MAX_CORRELATION: float = 0.85
+    PORTFOLIO_CORRELATION_LOOKBACK_BARS: int = 60
+
+    # Phase 3/4 Optuna search-space limits and parameter-stability gate
+    OPTUNA_MAX_TRIALS: int = 40
+    OPTUNA_TIMEOUT_SECONDS: int = 120
+    OPTUNA_STABILITY_TOP_FRACTION: float = 0.25
+    OPTUNA_STABILITY_CV_MAX: float = 0.35
+
     # Scheduled Celery Background Scan Scope
     CELERY_INTRADAY_SCAN_UNIVERSE: str = "NIFTY50"
     CELERY_EOD_SCAN_UNIVERSE: str = "NIFTY200"

@@ -58,6 +58,23 @@ class SignalDecisionLedgerService:
             if g.get("gate")
         }
         rp = signal.risk_plan
+        stage_trace = [dict(t) for t in (getattr(signal, "stage_trace", None) or [])]
+        blocked_stage = next(
+            (
+                str(t.get("stage"))
+                for t in stage_trace
+                if not t.get("passed") and not t.get("skipped")
+            ),
+            None,
+        )
+        arbitration = {
+            "reasons_pass": list(getattr(signal, "reasons_pass", None) or []),
+            "reasons_block": list(getattr(signal, "reasons_block", None) or []),
+            "stage_trace": stage_trace,
+            "blocked_stage": blocked_stage,
+            "lifecycle_state": getattr(signal, "lifecycle_state", None),
+            "disclaimer": getattr(signal, "disclaimer", ""),
+        }
         risk_audit = {
             "approved": bool(rp.approved),
             "rejection_reason": rp.rejection_reason,
@@ -84,6 +101,7 @@ class SignalDecisionLedgerService:
             "risk_reward_ratio": rp.risk_reward_ratio,
             "gate_pass_fail_map": gate_map,
             "blocking_reasons": list(signal.blocking_reasons or []),
+            "arbitration": arbitration,
             "risk_gate_audit": risk_audit,
             "data_timestamp": signal.last_data_update,
             "is_delayed_data": bool(signal.is_delayed_data),
@@ -345,6 +363,54 @@ class SignalDecisionLedgerService:
             entries = [e for e in entries if str(e.get("symbol", "")).upper() == sym_u]
         return entries[:limit]
 
+    def get_arbitration_summary(self) -> Dict[str, Any]:
+        """Aggregate the arbitration audit already stored on every ledger entry.
+
+        This is the delivered-signal measurement the baseline harness cannot produce:
+        it counts how many decisions survived the chain, which stage blocked the rest,
+        and how often each stage fired. It reads recorded decisions only; it computes
+        no new probability or return.
+        """
+        state = self._load()
+        entries = list(state.get("entries") or [])
+        directional = 0
+        waits = 0
+        audited = 0
+        blocked_by_stage: Dict[str, int] = {}
+        block_reason_counts: Dict[str, int] = {}
+        lifecycle_counts: Dict[str, int] = {}
+
+        for entry in entries:
+            arb = entry.get("arbitration") or {}
+            if arb:
+                audited += 1
+            action = str(entry.get("action", "")).upper()
+            if action in ("BUY", "SELL"):
+                directional += 1
+            else:
+                waits += 1
+            stage = arb.get("blocked_stage")
+            if stage:
+                blocked_by_stage[str(stage)] = blocked_by_stage.get(str(stage), 0) + 1
+            for reason in arb.get("reasons_block") or []:
+                key = str(reason).split(":", 1)[0].strip() or "UNKNOWN"
+                block_reason_counts[key] = block_reason_counts.get(key, 0) + 1
+            lifecycle = arb.get("lifecycle_state")
+            if lifecycle:
+                lifecycle_counts[str(lifecycle)] = lifecycle_counts.get(str(lifecycle), 0) + 1
+
+        total = directional + waits
+        return {
+            "total_decisions": total,
+            "entries_with_arbitration_audit": audited,
+            "delivered_directional": directional,
+            "wait_decisions": waits,
+            "delivery_rate_pct": round(directional / total * 100.0, 2) if total else 0.0,
+            "blocked_by_stage": dict(sorted(blocked_by_stage.items(), key=lambda kv: -kv[1])),
+            "block_reason_counts": dict(sorted(block_reason_counts.items(), key=lambda kv: -kv[1])),
+            "lifecycle_counts": dict(sorted(lifecycle_counts.items(), key=lambda kv: -kv[1])),
+        }
+
     def get_health_summary(self) -> Dict[str, Any]:
         state = self._load()
         return {
@@ -352,6 +418,7 @@ class SignalDecisionLedgerService:
             "disabled_strategies": dict(state.get("disabled_strategies") or {}),
             "strategy_rolling_metrics": list((state.get("strategy_rolling_metrics") or {}).values()),
             "last_health_check_at": state.get("last_health_check_at"),
+            "arbitration": self.get_arbitration_summary(),
         }
 
 
