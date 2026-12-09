@@ -291,6 +291,10 @@ correlation block and the no-close-series fallback.
 
 ## 11. Arbitration-aware re-baseline (2026-12-09)
 
+> **Correction (see §12).** The trade metrics below exit at a fixed 2.5 % target, which is not the
+> exit rule the risk plan publishes. With the plan's own `target_1` the same signals give +0.43 % net
+> expectancy instead of −0.02 %. The funnel and signal counts in this section are unchanged.
+
 §8 and §10 both flagged the same open item: the harness replays strategy series directly and
 never enters `SignalService`, so the expectancy of the signals the platform *delivers* was
 unmeasured. `backend/scripts/arbitration_metrics.py` closes it. Every bar is pushed through the
@@ -356,3 +360,39 @@ constraint on signal count.
 
 Reproduce: `cd backend && ./.venv/Scripts/python.exe scripts/arbitration_metrics.py --json ../docs/arbitration_metrics.json`
 (~10 min, needs network). Output: `docs/arbitration_metrics.json`.
+
+## 12. Exit-rule correction (2026-12-09, edge-discovery phase)
+
+§11 measured the delivered book with a fixed 2.5 % target. The platform does not trade that rule:
+`RiskManagementEngine` builds `target_1 = max(entry × (1 + t1_pct), entry + 1.5 × ATR-risk)`, capped
+at the nearest resistance. With the average stop at 3.64 %, a 2.5 % target is only 0.74 R, which
+requires a 58.4 % win rate to break even — the delivered book achieved 57.39 %. The harness was
+measuring the wrong exit.
+
+`run_signal_series_backtest` now accepts optional `target_prices` (default `None`, so every other
+caller is unchanged), and `arbitration_metrics.py` builds a per-bar `target_1` series from the real
+risk gate. Same window, universe, costs and candidates:
+
+| Metric | Fixed 2.5 % target (§11) | Risk plan `target_1` (§12) |
+|---|---|---|
+| Delivered signals | 365 | 371 |
+| Trades | 180 | 158 |
+| Win rate | 57.22 % | 51.90 % |
+| Average win / loss | 2.03 / 2.76 % | 3.19 / 2.54 % |
+| Payoff ratio | 0.74 | 1.26 |
+| Net expectancy | −0.020 % | **+0.429 %** |
+| Profit factor | 0.99 | **1.34** |
+| Net return | −0.38 % | **+13.10 %** |
+| Max consecutive losses | 10 | 10 |
+
+Candidate signals stay negative under the same rule (1,991 trades, 42.09 % win rate, −0.485 %
+expectancy), so the change does not rescue the strategy layer. The delivered improvement is not
+statistically significant: bootstrap 95 % CI on expectancy is [−0.099 %, +0.940 %], and the two
+evaluable walk-forward folds disagree in sign (−0.50 % then +1.03 %). Do not read §12 as proof of
+profitability.
+
+The full diagnosis — segment tables, stage-by-stage counterfactual expectancy, ablation, walk-forward
+folds, ML audit, cost sensitivity and the ranked root causes — is in `docs/edge_discovery_report.md`
+with machine-readable output in `docs/edge_discovery_metrics.json`.
+
+Tests: `backend/tests/test_edge_discovery.py` (23 tests).

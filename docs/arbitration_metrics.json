@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T07:18:24.274697+00:00",
+  "generated_at": "2026-12-09T17:17:32.807847+00:00",
   "window": {
     "start": "2024-01-01",
     "end": "2026-06-30",
@@ -27,6 +27,7 @@
     ],
     "execution": "next bar open",
     "costs": "indian statutory + spread/slippage/impact (DELIVERY)",
+    "target": "risk plan target_1 per bar (fixed target_pct only as fallback)",
     "atr_stop_mult": 1.8,
     "hold_bars": {
       "short_term": 7,
@@ -44,60 +45,60 @@
     "harness_confidence": 70.0
   },
   "signal_frequency": {
-    "candidates": 11837,
-    "delivered": 365,
-    "delivery_rate_pct": 3.08,
+    "candidates": 11838,
+    "delivered": 371,
+    "delivery_rate_pct": 3.13,
     "candidates_per_day": 19.25,
-    "delivered_per_day": 0.59
+    "delivered_per_day": 0.6
   },
   "funnel": {
     "actions": {
-      "WAIT": 11472,
-      "SELL": 95,
-      "BUY": 270
+      "WAIT": 11467,
+      "SELL": 107,
+      "BUY": 264
     },
     "blocked_by_stage": {
       "REGIME": 6469,
-      "HTF_BIAS": 2726,
-      "TRIGGER": 1346,
-      "ML_VETO": 929,
-      "RISK_GATE": 2
+      "HTF_BIAS": 2688,
+      "TRIGGER": 1376,
+      "ML_VETO": 931,
+      "RISK_GATE": 3
     }
   },
   "candidate_trade_metrics": {
-    "trades": 2656,
-    "win_rate_pct": 52.15,
-    "expectancy_pct": -0.411,
+    "trades": 1991,
+    "win_rate_pct": 42.09,
+    "expectancy_pct": -0.485,
     "profit_factor": 0.72,
-    "avg_win_pct": 2.01,
-    "avg_loss_pct": 3.05,
-    "net_return_pct": -204.59,
-    "total_costs_inr": 1622645.88,
+    "avg_win_pct": 2.91,
+    "avg_loss_pct": 2.95,
+    "net_return_pct": -181.58,
+    "total_costs_inr": 1229223.37,
     "max_consec_losses": 18
   },
   "arbitrated_trade_metrics": {
-    "trades": 180,
-    "win_rate_pct": 57.22,
-    "expectancy_pct": -0.02,
-    "profit_factor": 0.99,
-    "avg_win_pct": 2.03,
-    "avg_loss_pct": 2.76,
-    "net_return_pct": -0.38,
-    "total_costs_inr": 116771.5,
+    "trades": 158,
+    "win_rate_pct": 51.9,
+    "expectancy_pct": 0.429,
+    "profit_factor": 1.34,
+    "avg_win_pct": 3.19,
+    "avg_loss_pct": 2.54,
+    "net_return_pct": 13.1,
+    "total_costs_inr": 101865.9,
     "max_consec_losses": 10
   },
   "per_horizon": {
     "short_term": {
-      "candidates": 5613,
-      "delivered": 169,
-      "candidate_trades": 1324,
-      "arbitrated_trades": 86
+      "candidates": 5614,
+      "delivered": 174,
+      "candidate_trades": 999,
+      "arbitrated_trades": 78
     },
     "general": {
       "candidates": 6224,
-      "delivered": 196,
-      "candidate_trades": 1332,
-      "arbitrated_trades": 94
+      "delivered": 197,
+      "candidate_trades": 992,
+      "arbitrated_trades": 80
     }
   },
   "per_symbol": {
@@ -108,48 +109,48 @@
     },
     "TCS": {
       "candidates": 998,
-      "delivered": 17,
+      "delivered": 19,
       "arbitrated_trades": 12
     },
     "INFY": {
       "candidates": 1007,
-      "delivered": 4,
-      "arbitrated_trades": 4
+      "delivered": 13,
+      "arbitrated_trades": 11
     },
     "HDFCBANK": {
       "candidates": 991,
       "delivered": 16,
-      "arbitrated_trades": 9
+      "arbitrated_trades": 8
     },
     "ICICIBANK": {
       "candidates": 936,
-      "delivered": 22,
-      "arbitrated_trades": 14
+      "delivered": 18,
+      "arbitrated_trades": 10
     },
     "SBIN": {
       "candidates": 981,
       "delivered": 77,
-      "arbitrated_trades": 36
+      "arbitrated_trades": 27
     },
     "LT": {
       "candidates": 1003,
-      "delivered": 44,
-      "arbitrated_trades": 20
+      "delivered": 42,
+      "arbitrated_trades": 12
     },
     "ITC": {
-      "candidates": 980,
-      "delivered": 20,
-      "arbitrated_trades": 16
+      "candidates": 981,
+      "delivered": 21,
+      "arbitrated_trades": 14
     },
     "BHARTIARTL": {
       "candidates": 974,
       "delivered": 33,
-      "arbitrated_trades": 21
+      "arbitrated_trades": 19
     },
     "AXISBANK": {
       "candidates": 1023,
       "delivered": 42,
-      "arbitrated_trades": 16
+      "arbitrated_trades": 15
     },
     "KOTAKBANK": {
       "candidates": 941,
@@ -159,7 +160,7 @@
     "MARUTI": {
       "candidates": 983,
       "delivered": 67,
-      "arbitrated_trades": 24
+      "arbitrated_trades": 22
     }
   },
   "runs": [
@@ -198,7 +199,7 @@
       "ml": {
         "n_oos": 384,
         "base_rate": 0.2708,
-        "mean_probability": 0.2708,
+        "mean_probability": 0.2709,
         "per_model_metrics": {
           "xgboost": {
             "is_calibrated": true
@@ -212,19 +213,19 @@
         }
       },
       "candidate": {
-        "trades": 111,
+        "trades": 86,
         "metrics": {
-          "trades": 111,
-          "win_rate_pct": 47.75,
-          "expectancy_pct": -0.614,
-          "profit_factor": 0.6,
-          "avg_win_pct": 2.03,
-          "avg_loss_pct": 3.03,
-          "net_return_pct": -12.81,
-          "total_costs_inr": 65715.6,
-          "max_consec_losses": 6
+          "trades": 86,
+          "win_rate_pct": 43.02,
+          "expectancy_pct": -0.554,
+          "profit_factor": 0.68,
+          "avg_win_pct": 2.83,
+          "avg_loss_pct": 3.11,
+          "net_return_pct": -9.24,
+          "total_costs_inr": 52484.34,
+          "max_consec_losses": 11
         },
-        "max_drawdown_pct": 13.59
+        "max_drawdown_pct": 10.2
       },
       "arbitrated": {
         "trades": 2,
@@ -247,31 +248,31 @@
       "horizon": "short_term",
       "bars": 615,
       "candidate_bars": 477,
-      "approved_bars": 9,
-      "multi_candidate_bars": 267,
+      "approved_bars": 10,
+      "multi_candidate_bars": 266,
       "funnel": {
         "candidates": 477,
-        "delivered": 9,
-        "delivery_rate_pct": 1.89,
+        "delivered": 10,
+        "delivery_rate_pct": 2.1,
         "actions": {
-          "WAIT": 468,
-          "SELL": 9
+          "WAIT": 467,
+          "SELL": 10
         },
         "blocked_by_stage": {
           "REGIME": 254,
           "TRIGGER": 84,
           "HTF_BIAS": 79,
-          "ML_VETO": 51
+          "ML_VETO": 50
         },
         "lifecycle_states": {
-          "NEW": 394,
-          "ACTIVE": 5,
-          "INVALIDATED": 77,
-          "STOP_HIT": 1
+          "NEW": 338,
+          "ACTIVE": 7,
+          "STOP_HIT": 55,
+          "INVALIDATED": 77
         },
         "hysteresis_rules": {
-          "WAIT_DEESCALATION": 468,
-          "PASS": 9
+          "WAIT_DEESCALATION": 467,
+          "PASS": 10
         }
       },
       "ml": {
@@ -291,34 +292,34 @@
         }
       },
       "candidate": {
-        "trades": 114,
+        "trades": 82,
         "metrics": {
-          "trades": 114,
-          "win_rate_pct": 57.02,
-          "expectancy_pct": -0.212,
-          "profit_factor": 0.83,
-          "avg_win_pct": 2.0,
-          "avg_loss_pct": 3.15,
-          "net_return_pct": -5.0,
-          "total_costs_inr": 71200.23,
-          "max_consec_losses": 5
+          "trades": 82,
+          "win_rate_pct": 46.34,
+          "expectancy_pct": -0.273,
+          "profit_factor": 0.8,
+          "avg_win_pct": 2.6,
+          "avg_loss_pct": 2.75,
+          "net_return_pct": -4.76,
+          "total_costs_inr": 51051.86,
+          "max_consec_losses": 6
         },
-        "max_drawdown_pct": 7.02
+        "max_drawdown_pct": 5.82
       },
       "arbitrated": {
         "trades": 6,
         "metrics": {
           "trades": 6,
-          "win_rate_pct": 66.67,
-          "expectancy_pct": -0.327,
-          "profit_factor": 0.81,
-          "avg_win_pct": 2.18,
-          "avg_loss_pct": 5.34,
-          "net_return_pct": -0.39,
-          "total_costs_inr": 3592.58,
-          "max_consec_losses": 1
+          "win_rate_pct": 50.0,
+          "expectancy_pct": 0.723,
+          "profit_factor": 1.39,
+          "avg_win_pct": 4.24,
+          "avg_loss_pct": 2.8,
+          "net_return_pct": 0.66,
+          "total_costs_inr": 3647.17,
+          "max_consec_losses": 2
         },
-        "max_drawdown_pct": 1.17
+        "max_drawdown_pct": 1.05
       }
     },
     {
@@ -326,36 +327,37 @@
       "horizon": "short_term",
       "bars": 615,
       "candidate_bars": 486,
-      "approved_bars": 2,
+      "approved_bars": 7,
       "multi_candidate_bars": 273,
       "funnel": {
         "candidates": 486,
-        "delivered": 2,
-        "delivery_rate_pct": 0.41,
+        "delivered": 7,
+        "delivery_rate_pct": 1.44,
         "actions": {
-          "WAIT": 484,
+          "WAIT": 479,
+          "SELL": 5,
           "BUY": 2
         },
         "blocked_by_stage": {
           "REGIME": 254,
-          "HTF_BIAS": 134,
-          "TRIGGER": 58,
-          "ML_VETO": 38
+          "HTF_BIAS": 114,
+          "TRIGGER": 74,
+          "ML_VETO": 37
         },
         "lifecycle_states": {
-          "NEW": 364,
-          "ACTIVE": 1,
-          "INVALIDATED": 121
+          "NEW": 291,
+          "ACTIVE": 2,
+          "INVALIDATED": 193
         },
         "hysteresis_rules": {
-          "WAIT_DEESCALATION": 484,
-          "PASS": 2
+          "WAIT_DEESCALATION": 479,
+          "PASS": 7
         }
       },
       "ml": {
         "n_oos": 384,
         "base_rate": 0.2318,
-        "mean_probability": 0.232,
+        "mean_probability": 0.2321,
         "per_model_metrics": {
           "xgboost": {
             "is_calibrated": true
@@ -369,34 +371,34 @@
         }
       },
       "candidate": {
-        "trades": 115,
+        "trades": 81,
         "metrics": {
-          "trades": 115,
-          "win_rate_pct": 54.78,
-          "expectancy_pct": -0.403,
-          "profit_factor": 0.73,
-          "avg_win_pct": 2.09,
-          "avg_loss_pct": 3.42,
-          "net_return_pct": -8.8,
-          "total_costs_inr": 69178.43,
-          "max_consec_losses": 7
+          "trades": 81,
+          "win_rate_pct": 48.15,
+          "expectancy_pct": -0.177,
+          "profit_factor": 0.91,
+          "avg_win_pct": 3.56,
+          "avg_loss_pct": 3.65,
+          "net_return_pct": -2.79,
+          "total_costs_inr": 51087.69,
+          "max_consec_losses": 6
         },
-        "max_drawdown_pct": 13.0
+        "max_drawdown_pct": 9.64
       },
       "arbitrated": {
-        "trades": 2,
+        "trades": 6,
         "metrics": {
-          "trades": 2,
-          "win_rate_pct": 50.0,
-          "expectancy_pct": -0.615,
-          "profit_factor": 0.63,
-          "avg_win_pct": 2.16,
-          "avg_loss_pct": 3.39,
-          "net_return_pct": -0.25,
-          "total_costs_inr": 1322.27,
+          "trades": 6,
+          "win_rate_pct": 66.67,
+          "expectancy_pct": 2.183,
+          "profit_factor": 2.46,
+          "avg_win_pct": 5.75,
+          "avg_loss_pct": 4.96,
+          "net_return_pct": 2.58,
+          "total_costs_inr": 3630.03,
           "max_consec_losses": 1
         },
-        "max_drawdown_pct": 0.68
+        "max_drawdown_pct": 1.05
       }
     },
     {
@@ -405,7 +407,7 @@
       "bars": 615,
       "candidate_bars": 483,
       "approved_bars": 7,
-      "multi_candidate_bars": 299,
+      "multi_candidate_bars": 298,
       "funnel": {
         "candidates": 483,
         "delivered": 7,
@@ -449,31 +451,31 @@
         }
       },
       "candidate": {
-        "trades": 99,
+        "trades": 86,
         "metrics": {
-          "trades": 99,
-          "win_rate_pct": 45.45,
-          "expectancy_pct": -0.327,
-          "profit_factor": 0.74,
-          "avg_win_pct": 1.99,
-          "avg_loss_pct": 2.26,
-          "net_return_pct": -6.14,
-          "total_costs_inr": 62177.65,
-          "max_consec_losses": 7
+          "trades": 86,
+          "win_rate_pct": 43.02,
+          "expectancy_pct": -0.134,
+          "profit_factor": 0.9,
+          "avg_win_pct": 2.76,
+          "avg_loss_pct": 2.32,
+          "net_return_pct": -2.25,
+          "total_costs_inr": 54445.75,
+          "max_consec_losses": 6
         },
-        "max_drawdown_pct": 6.55
+        "max_drawdown_pct": 6.35
       },
       "arbitrated": {
         "trades": 3,
         "metrics": {
           "trades": 3,
           "win_rate_pct": 33.33,
-          "expectancy_pct": 0.003,
-          "profit_factor": 1.0,
-          "avg_win_pct": 2.18,
+          "expectancy_pct": 0.053,
+          "profit_factor": 1.07,
+          "avg_win_pct": 2.33,
           "avg_loss_pct": 1.08,
-          "net_return_pct": 0.0,
-          "total_costs_inr": 1934.61,
+          "net_return_pct": 0.03,
+          "total_costs_inr": 1934.13,
           "max_consec_losses": 1
         },
         "max_drawdown_pct": 0.38
@@ -484,31 +486,31 @@
       "horizon": "short_term",
       "bars": 615,
       "candidate_bars": 438,
-      "approved_bars": 9,
-      "multi_candidate_bars": 244,
+      "approved_bars": 8,
+      "multi_candidate_bars": 243,
       "funnel": {
         "candidates": 438,
-        "delivered": 9,
-        "delivery_rate_pct": 2.05,
+        "delivered": 8,
+        "delivery_rate_pct": 1.83,
         "actions": {
-          "WAIT": 429,
-          "BUY": 9
+          "WAIT": 430,
+          "BUY": 8
         },
         "blocked_by_stage": {
           "REGIME": 243,
           "HTF_BIAS": 124,
           "TRIGGER": 42,
-          "ML_VETO": 20
+          "ML_VETO": 21
         },
         "lifecycle_states": {
           "NEW": 173,
-          "ACTIVE": 12,
+          "ACTIVE": 11,
           "STOP_HIT": 10,
-          "INVALIDATED": 243
+          "INVALIDATED": 244
         },
         "hysteresis_rules": {
-          "WAIT_DEESCALATION": 429,
-          "PASS": 9
+          "WAIT_DEESCALATION": 430,
+          "PASS": 8
         }
       },
       "ml": {
@@ -528,34 +530,34 @@
         }
       },
       "candidate": {
-        "trades": 106,
+        "trades": 85,
         "metrics": {
-          "trades": 106,
-          "win_rate_pct": 49.06,
-          "expectancy_pct": -0.346,
-          "profit_factor": 0.73,
-          "avg_win_pct": 2.0,
-          "avg_loss_pct": 2.6,
-          "net_return_pct": -7.13,
-          "total_costs_inr": 66263.77,
+          "trades": 85,
+          "win_rate_pct": 41.18,
+          "expectancy_pct": -0.266,
+          "profit_factor": 0.81,
+          "avg_win_pct": 2.96,
+          "avg_loss_pct": 2.52,
+          "net_return_pct": -4.56,
+          "total_costs_inr": 54118.04,
           "max_consec_losses": 5
         },
-        "max_drawdown_pct": 8.38
+        "max_drawdown_pct": 8.78
       },
       "arbitrated": {
-        "trades": 6,
+        "trades": 5,
         "metrics": {
-          "trades": 6,
-          "win_rate_pct": 16.67,
-          "expectancy_pct": -0.987,
-          "profit_factor": 0.27,
-          "avg_win_pct": 2.16,
-          "avg_loss_pct": 1.62,
-          "net_return_pct": -1.17,
-          "total_costs_inr": 3928.27,
-          "max_consec_losses": 4
+          "trades": 5,
+          "win_rate_pct": 20.0,
+          "expectancy_pct": -0.8,
+          "profit_factor": 0.46,
+          "avg_win_pct": 3.41,
+          "avg_loss_pct": 1.85,
+          "net_return_pct": -0.8,
+          "total_costs_inr": 3285.66,
+          "max_consec_losses": 3
         },
-        "max_drawdown_pct": 1.17
+        "max_drawdown_pct": 0.8
       }
     },
     {
@@ -606,34 +608,34 @@
         }
       },
       "candidate": {
-        "trades": 115,
+        "trades": 79,
         "metrics": {
-          "trades": 115,
-          "win_rate_pct": 56.52,
-          "expectancy_pct": -0.19,
-          "profit_factor": 0.86,
-          "avg_win_pct": 2.03,
-          "avg_loss_pct": 3.08,
-          "net_return_pct": -4.01,
-          "total_costs_inr": 72658.88,
-          "max_consec_losses": 4
+          "trades": 79,
+          "win_rate_pct": 46.84,
+          "expectancy_pct": -0.448,
+          "profit_factor": 0.74,
+          "avg_win_pct": 2.53,
+          "avg_loss_pct": 3.07,
+          "net_return_pct": -6.31,
+          "total_costs_inr": 49411.56,
+          "max_consec_losses": 5
         },
-        "max_drawdown_pct": 7.51
+        "max_drawdown_pct": 6.99
       },
       "arbitrated": {
-        "trades": 18,
+        "trades": 14,
         "metrics": {
-          "trades": 18,
-          "win_rate_pct": 66.67,
-          "expectancy_pct": 0.547,
-          "profit_factor": 1.69,
-          "avg_win_pct": 2.01,
-          "avg_loss_pct": 2.37,
-          "net_return_pct": 1.97,
-          "total_costs_inr": 12063.55,
-          "max_consec_losses": 3
+          "trades": 14,
+          "win_rate_pct": 64.29,
+          "expectancy_pct": 0.644,
+          "profit_factor": 1.77,
+          "avg_win_pct": 2.28,
+          "avg_loss_pct": 2.3,
+          "net_return_pct": 1.79,
+          "total_costs_inr": 9356.64,
+          "max_consec_losses": 2
         },
-        "max_drawdown_pct": 1.37
+        "max_drawdown_pct": 0.83
       }
     },
     {
@@ -641,30 +643,30 @@
       "horizon": "short_term",
       "bars": 615,
       "candidate_bars": 475,
-      "approved_bars": 21,
-      "multi_candidate_bars": 285,
+      "approved_bars": 20,
+      "multi_candidate_bars": 284,
       "funnel": {
         "candidates": 475,
-        "delivered": 21,
-        "delivery_rate_pct": 4.42,
+        "delivered": 20,
+        "delivery_rate_pct": 4.21,
         "actions": {
-          "WAIT": 454,
-          "BUY": 21
+          "WAIT": 455,
+          "BUY": 20
         },
         "blocked_by_stage": {
           "REGIME": 258,
           "HTF_BIAS": 83,
           "TRIGGER": 81,
-          "ML_VETO": 32
+          "ML_VETO": 33
         },
         "lifecycle_states": {
-          "NEW": 265,
+          "NEW": 264,
           "ACTIVE": 16,
-          "INVALIDATED": 194
+          "INVALIDATED": 195
         },
         "hysteresis_rules": {
-          "WAIT_DEESCALATION": 454,
-          "PASS": 21
+          "WAIT_DEESCALATION": 455,
+          "PASS": 20
         }
       },
       "ml": {
@@ -684,50 +686,50 @@
         }
       },
       "candidate": {
-        "trades": 111,
+        "trades": 85,
         "metrics": {
-          "trades": 111,
-          "win_rate_pct": 45.05,
-          "expectancy_pct": -0.991,
-          "profit_factor": 0.48,
-          "avg_win_pct": 2.06,
-          "avg_loss_pct": 3.49,
-          "net_return_pct": -18.73,
-          "total_costs_inr": 61653.18,
-          "max_consec_losses": 8
+          "trades": 85,
+          "win_rate_pct": 36.47,
+          "expectancy_pct": -1.137,
+          "profit_factor": 0.46,
+          "avg_win_pct": 2.74,
+          "avg_loss_pct": 3.36,
+          "net_return_pct": -16.72,
+          "total_costs_inr": 47888.54,
+          "max_consec_losses": 9
         },
-        "max_drawdown_pct": 19.03
+        "max_drawdown_pct": 17.6
       },
       "arbitrated": {
-        "trades": 10,
+        "trades": 6,
         "metrics": {
-          "trades": 10,
-          "win_rate_pct": 90.0,
-          "expectancy_pct": 1.618,
-          "profit_factor": 6.0,
-          "avg_win_pct": 2.16,
-          "avg_loss_pct": 3.26,
-          "net_return_pct": 3.25,
-          "total_costs_inr": 6702.7,
+          "trades": 6,
+          "win_rate_pct": 83.33,
+          "expectancy_pct": 1.417,
+          "profit_factor": 19.35,
+          "avg_win_pct": 1.79,
+          "avg_loss_pct": 0.46,
+          "net_return_pct": 1.69,
+          "total_costs_inr": 4000.11,
           "max_consec_losses": 1
         },
-        "max_drawdown_pct": 0.64
+        "max_drawdown_pct": 0.09
       }
     },
     {
       "symbol": "ITC",
       "horizon": "short_term",
       "bars": 615,
-      "candidate_bars": 456,
-      "approved_bars": 10,
-      "multi_candidate_bars": 254,
+      "candidate_bars": 457,
+      "approved_bars": 11,
+      "multi_candidate_bars": 255,
       "funnel": {
-        "candidates": 456,
-        "delivered": 10,
-        "delivery_rate_pct": 2.19,
+        "candidates": 457,
+        "delivered": 11,
+        "delivery_rate_pct": 2.41,
         "actions": {
           "WAIT": 446,
-          "SELL": 10
+          "SELL": 11
         },
         "blocked_by_stage": {
           "REGIME": 262,
@@ -736,13 +738,13 @@
           "TRIGGER": 45
         },
         "lifecycle_states": {
-          "NEW": 207,
-          "ACTIVE": 6,
+          "NEW": 206,
+          "ACTIVE": 8,
           "INVALIDATED": 243
         },
         "hysteresis_rules": {
           "WAIT_DEESCALATION": 446,
-          "PASS": 10
+          "PASS": 11
         }
       },
       "ml": {
@@ -762,34 +764,34 @@
         }
       },
       "candidate": {
-        "trades": 103,
+        "trades": 75,
         "metrics": {
-          "trades": 103,
-          "win_rate_pct": 52.43,
-          "expectancy_pct": -0.173,
-          "profit_factor": 0.85,
-          "avg_win_pct": 1.93,
-          "avg_loss_pct": 2.49,
-          "net_return_pct": -3.61,
-          "total_costs_inr": 66450.6,
+          "trades": 75,
+          "win_rate_pct": 41.33,
+          "expectancy_pct": -0.152,
+          "profit_factor": 0.87,
+          "avg_win_pct": 2.59,
+          "avg_loss_pct": 2.08,
+          "net_return_pct": -2.38,
+          "total_costs_inr": 48128.64,
           "max_consec_losses": 6
         },
-        "max_drawdown_pct": 4.59
+        "max_drawdown_pct": 3.91
       },
       "arbitrated": {
-        "trades": 8,
+        "trades": 7,
         "metrics": {
-          "trades": 8,
-          "win_rate_pct": 87.5,
-          "expectancy_pct": 1.406,
-          "profit_factor": 37.46,
-          "avg_win_pct": 1.65,
-          "avg_loss_pct": 0.31,
-          "net_return_pct": 2.27,
-          "total_costs_inr": 5154.23,
+          "trades": 7,
+          "win_rate_pct": 71.43,
+          "expectancy_pct": 1.783,
+          "profit_factor": 8.93,
+          "avg_win_pct": 2.81,
+          "avg_loss_pct": 0.78,
+          "net_return_pct": 2.51,
+          "total_costs_inr": 4500.02,
           "max_consec_losses": 1
         },
-        "max_drawdown_pct": 0.06
+        "max_drawdown_pct": 0.25
       }
     },
     {
@@ -842,34 +844,34 @@
         }
       },
       "candidate": {
-        "trades": 111,
+        "trades": 85,
         "metrics": {
-          "trades": 111,
-          "win_rate_pct": 53.15,
-          "expectancy_pct": -0.485,
-          "profit_factor": 0.68,
-          "avg_win_pct": 2.05,
-          "avg_loss_pct": 3.37,
-          "net_return_pct": -10.4,
-          "total_costs_inr": 67917.33,
-          "max_consec_losses": 4
+          "trades": 85,
+          "win_rate_pct": 40.0,
+          "expectancy_pct": -0.723,
+          "profit_factor": 0.61,
+          "avg_win_pct": 2.94,
+          "avg_loss_pct": 3.16,
+          "net_return_pct": -11.71,
+          "total_costs_inr": 52272.64,
+          "max_consec_losses": 6
         },
-        "max_drawdown_pct": 12.4
+        "max_drawdown_pct": 15.99
       },
       "arbitrated": {
-        "trades": 10,
+        "trades": 9,
         "metrics": {
-          "trades": 10,
-          "win_rate_pct": 50.0,
-          "expectancy_pct": -0.811,
-          "profit_factor": 0.57,
-          "avg_win_pct": 2.16,
+          "trades": 9,
+          "win_rate_pct": 44.44,
+          "expectancy_pct": -0.42,
+          "profit_factor": 0.79,
+          "avg_win_pct": 3.79,
           "avg_loss_pct": 3.79,
-          "net_return_pct": -1.61,
-          "total_costs_inr": 6458.04,
+          "net_return_pct": -0.77,
+          "total_costs_inr": 5861.74,
           "max_consec_losses": 3
         },
-        "max_drawdown_pct": 2.46
+        "max_drawdown_pct": 1.91
       }
     },
     {
@@ -921,34 +923,34 @@
         }
       },
       "candidate": {
-        "trades": 120,
+        "trades": 89,
         "metrics": {
-          "trades": 120,
-          "win_rate_pct": 53.33,
-          "expectancy_pct": -0.544,
-          "profit_factor": 0.65,
-          "avg_win_pct": 1.98,
-          "avg_loss_pct": 3.42,
-          "net_return_pct": -12.33,
-          "total_costs_inr": 72998.83,
-          "max_consec_losses": 4
+          "trades": 89,
+          "win_rate_pct": 47.19,
+          "expectancy_pct": -0.16,
+          "profit_factor": 0.88,
+          "avg_win_pct": 3.07,
+          "avg_loss_pct": 3.04,
+          "net_return_pct": -3.39,
+          "total_costs_inr": 56549.73,
+          "max_consec_losses": 6
         },
-        "max_drawdown_pct": 12.8
+        "max_drawdown_pct": 5.36
       },
       "arbitrated": {
         "trades": 8,
         "metrics": {
           "trades": 8,
           "win_rate_pct": 37.5,
-          "expectancy_pct": -1.106,
-          "profit_factor": 0.42,
-          "avg_win_pct": 2.16,
+          "expectancy_pct": -1.169,
+          "profit_factor": 0.39,
+          "avg_win_pct": 1.99,
           "avg_loss_pct": 3.07,
-          "net_return_pct": -1.76,
-          "total_costs_inr": 5247.99,
+          "net_return_pct": -1.86,
+          "total_costs_inr": 5246.34,
           "max_consec_losses": 2
         },
-        "max_drawdown_pct": 1.81
+        "max_drawdown_pct": 1.86
       }
     },
     {
@@ -999,31 +1001,31 @@
         }
       },
       "candidate": {
-        "trades": 106,
+        "trades": 83,
         "metrics": {
-          "trades": 106,
-          "win_rate_pct": 46.23,
-          "expectancy_pct": -0.787,
-          "profit_factor": 0.53,
-          "avg_win_pct": 1.99,
-          "avg_loss_pct": 3.18,
-          "net_return_pct": -15.48,
-          "total_costs_inr": 61996.91,
+          "trades": 83,
+          "win_rate_pct": 31.33,
+          "expectancy_pct": -1.344,
+          "profit_factor": 0.37,
+          "avg_win_pct": 2.55,
+          "avg_loss_pct": 3.12,
+          "net_return_pct": -20.13,
+          "total_costs_inr": 48832.36,
           "max_consec_losses": 6
         },
-        "max_drawdown_pct": 18.46
+        "max_drawdown_pct": 20.73
       },
       "arbitrated": {
         "trades": 1,
         "metrics": {
           "trades": 1,
           "win_rate_pct": 100.0,
-          "expectancy_pct": 2.16,
+          "expectancy_pct": 1.64,
           "profit_factor": 99.99,
-          "avg_win_pct": 2.16,
+          "avg_win_pct": 1.64,
           "avg_loss_pct": 0.0,
-          "net_return_pct": 0.43,
-          "total_costs_inr": 670.51,
+          "net_return_pct": 0.33,
+          "total_costs_inr": 668.92,
           "max_consec_losses": 0
         },
         "max_drawdown_pct": 0.0
@@ -1078,31 +1080,31 @@
         }
       },
       "candidate": {
-        "trades": 113,
+        "trades": 83,
         "metrics": {
-          "trades": 113,
-          "win_rate_pct": 60.18,
-          "expectancy_pct": -0.052,
-          "profit_factor": 0.95,
-          "avg_win_pct": 2.04,
-          "avg_loss_pct": 3.21,
-          "net_return_pct": -1.28,
-          "total_costs_inr": 68195.28,
-          "max_consec_losses": 4
+          "trades": 83,
+          "win_rate_pct": 42.17,
+          "expectancy_pct": -0.458,
+          "profit_factor": 0.74,
+          "avg_win_pct": 3.12,
+          "avg_loss_pct": 3.06,
+          "net_return_pct": -7.07,
+          "total_costs_inr": 49643.71,
+          "max_consec_losses": 5
         },
-        "max_drawdown_pct": 7.37
+        "max_drawdown_pct": 8.44
       },
       "arbitrated": {
-        "trades": 12,
+        "trades": 11,
         "metrics": {
-          "trades": 12,
-          "win_rate_pct": 58.33,
-          "expectancy_pct": -0.132,
-          "profit_factor": 0.93,
-          "avg_win_pct": 2.01,
+          "trades": 11,
+          "win_rate_pct": 54.55,
+          "expectancy_pct": 0.049,
+          "profit_factor": 1.08,
+          "avg_win_pct": 2.7,
           "avg_loss_pct": 3.13,
-          "net_return_pct": -0.22,
-          "total_costs_inr": 7498.62,
+          "net_return_pct": 0.23,
+          "total_costs_inr": 6853.85,
           "max_consec_losses": 4
         },
         "max_drawdown_pct": 1.92
@@ -1143,7 +1145,7 @@
       "ml": {
         "n_oos": 384,
         "base_rate": 0.2708,
-        "mean_probability": 0.2708,
+        "mean_probability": 0.2709,
         "per_model_metrics": {
           "xgboost": {
             "is_calibrated": true
@@ -1157,19 +1159,19 @@
         }
       },
       "candidate": {
-        "trades": 107,
+        "trades": 84,
         "metrics": {
-          "trades": 107,
-          "win_rate_pct": 50.47,
-          "expectancy_pct": -0.463,
-          "profit_factor": 0.67,
-          "avg_win_pct": 1.97,
-          "avg_loss_pct": 2.94,
-          "net_return_pct": -9.51,
-          "total_costs_inr": 64094.21,
-          "max_consec_losses": 6
+          "trades": 84,
+          "win_rate_pct": 41.67,
+          "expectancy_pct": -0.826,
+          "profit_factor": 0.52,
+          "avg_win_pct": 2.31,
+          "avg_loss_pct": 3.06,
+          "net_return_pct": -13.07,
+          "total_costs_inr": 49702.44,
+          "max_consec_losses": 8
         },
-        "max_drawdown_pct": 14.45
+        "max_drawdown_pct": 14.38
       },
       "arbitrated": {
         "trades": 2,
@@ -1192,31 +1194,31 @@
       "horizon": "general",
       "bars": 615,
       "candidate_bars": 521,
-      "approved_bars": 8,
+      "approved_bars": 9,
       "multi_candidate_bars": 357,
       "funnel": {
         "candidates": 521,
-        "delivered": 8,
-        "delivery_rate_pct": 1.54,
+        "delivered": 9,
+        "delivery_rate_pct": 1.73,
         "actions": {
-          "WAIT": 513,
-          "SELL": 8
+          "WAIT": 512,
+          "SELL": 9
         },
         "blocked_by_stage": {
           "REGIME": 279,
           "HTF_BIAS": 103,
           "TRIGGER": 81,
-          "ML_VETO": 50
+          "ML_VETO": 49
         },
         "lifecycle_states": {
-          "NEW": 434,
-          "ACTIVE": 7,
-          "INVALIDATED": 79,
-          "STOP_HIT": 1
+          "NEW": 372,
+          "ACTIVE": 10,
+          "STOP_HIT": 60,
+          "INVALIDATED": 79
         },
         "hysteresis_rules": {
-          "WAIT_DEESCALATION": 513,
-          "PASS": 8
+          "WAIT_DEESCALATION": 512,
+          "PASS": 9
         }
       },
       "ml": {
@@ -1236,34 +1238,34 @@
         }
       },
       "candidate": {
-        "trades": 113,
+        "trades": 86,
         "metrics": {
-          "trades": 113,
-          "win_rate_pct": 53.98,
-          "expectancy_pct": -0.404,
-          "profit_factor": 0.71,
-          "avg_win_pct": 1.99,
-          "avg_loss_pct": 3.21,
-          "net_return_pct": -8.94,
-          "total_costs_inr": 68707.04,
-          "max_consec_losses": 5
+          "trades": 86,
+          "win_rate_pct": 41.86,
+          "expectancy_pct": -0.419,
+          "profit_factor": 0.75,
+          "avg_win_pct": 3.02,
+          "avg_loss_pct": 2.89,
+          "net_return_pct": -7.03,
+          "total_costs_inr": 53573.15,
+          "max_consec_losses": 6
         },
-        "max_drawdown_pct": 10.31
+        "max_drawdown_pct": 8.16
       },
       "arbitrated": {
         "trades": 6,
         "metrics": {
           "trades": 6,
-          "win_rate_pct": 66.67,
-          "expectancy_pct": -0.327,
-          "profit_factor": 0.81,
-          "avg_win_pct": 2.18,
-          "avg_loss_pct": 5.34,
-          "net_return_pct": -0.39,
-          "total_costs_inr": 3592.58,
-          "max_consec_losses": 1
+          "win_rate_pct": 50.0,
+          "expectancy_pct": 0.983,
+          "profit_factor": 1.58,
+          "avg_win_pct": 4.76,
+          "avg_loss_pct": 2.8,
+          "net_return_pct": 0.98,
+          "total_costs_inr": 3669.48,
+          "max_consec_losses": 2
         },
-        "max_drawdown_pct": 1.17
+        "max_drawdown_pct": 1.05
       }
     },
     {
@@ -1271,36 +1273,38 @@
       "horizon": "general",
       "bars": 615,
       "candidate_bars": 521,
-      "approved_bars": 2,
-      "multi_candidate_bars": 354,
+      "approved_bars": 6,
+      "multi_candidate_bars": 355,
       "funnel": {
         "candidates": 521,
-        "delivered": 2,
-        "delivery_rate_pct": 0.38,
+        "delivered": 6,
+        "delivery_rate_pct": 1.15,
         "actions": {
-          "WAIT": 519,
+          "WAIT": 515,
+          "SELL": 4,
           "BUY": 2
         },
         "blocked_by_stage": {
           "REGIME": 278,
-          "HTF_BIAS": 146,
-          "TRIGGER": 51,
-          "ML_VETO": 44
+          "HTF_BIAS": 128,
+          "TRIGGER": 65,
+          "ML_VETO": 43,
+          "RISK_GATE": 1
         },
         "lifecycle_states": {
-          "NEW": 400,
-          "ACTIVE": 1,
-          "INVALIDATED": 120
+          "NEW": 309,
+          "ACTIVE": 2,
+          "INVALIDATED": 210
         },
         "hysteresis_rules": {
-          "WAIT_DEESCALATION": 519,
-          "PASS": 2
+          "WAIT_DEESCALATION": 515,
+          "PASS": 6
         }
       },
       "ml": {
         "n_oos": 384,
         "base_rate": 0.2318,
-        "mean_probability": 0.232,
+        "mean_probability": 0.2321,
         "per_model_metrics": {
           "xgboost": {
             "is_calibrated": true
@@ -1314,31 +1318,31 @@
         }
       },
       "candidate": {
-        "trades": 118,
+        "trades": 82,
         "metrics": {
-          "trades": 118,
-          "win_rate_pct": 54.24,
-          "expectancy_pct": -0.509,
-          "profit_factor": 0.68,
-          "avg_win_pct": 2.07,
-          "avg_loss_pct": 3.57,
-          "net_return_pct": -11.53,
-          "total_costs_inr": 70793.97,
+          "trades": 82,
+          "win_rate_pct": 36.59,
+          "expectancy_pct": -0.761,
+          "profit_factor": 0.65,
+          "avg_win_pct": 4.03,
+          "avg_loss_pct": 3.53,
+          "net_return_pct": -11.67,
+          "total_costs_inr": 49118.21,
           "max_consec_losses": 7
         },
-        "max_drawdown_pct": 14.51
+        "max_drawdown_pct": 16.54
       },
       "arbitrated": {
-        "trades": 2,
+        "trades": 5,
         "metrics": {
-          "trades": 2,
-          "win_rate_pct": 50.0,
-          "expectancy_pct": -0.615,
-          "profit_factor": 0.63,
-          "avg_win_pct": 2.16,
+          "trades": 5,
+          "win_rate_pct": 80.0,
+          "expectancy_pct": 4.7,
+          "profit_factor": 7.47,
+          "avg_win_pct": 6.72,
           "avg_loss_pct": 3.39,
-          "net_return_pct": -0.25,
-          "total_costs_inr": 1322.27,
+          "net_return_pct": 4.47,
+          "total_costs_inr": 3093.0,
           "max_consec_losses": 1
         },
         "max_drawdown_pct": 0.68
@@ -1394,31 +1398,31 @@
         }
       },
       "candidate": {
-        "trades": 99,
+        "trades": 79,
         "metrics": {
-          "trades": 99,
-          "win_rate_pct": 51.52,
-          "expectancy_pct": -0.062,
-          "profit_factor": 0.94,
-          "avg_win_pct": 1.95,
-          "avg_loss_pct": 2.2,
-          "net_return_pct": -1.19,
-          "total_costs_inr": 63518.6,
-          "max_consec_losses": 6
+          "trades": 79,
+          "win_rate_pct": 41.77,
+          "expectancy_pct": -0.155,
+          "profit_factor": 0.87,
+          "avg_win_pct": 2.6,
+          "avg_loss_pct": 2.13,
+          "net_return_pct": -2.45,
+          "total_costs_inr": 49786.16,
+          "max_consec_losses": 9
         },
-        "max_drawdown_pct": 3.9
+        "max_drawdown_pct": 7.67
       },
       "arbitrated": {
-        "trades": 6,
+        "trades": 5,
         "metrics": {
-          "trades": 6,
-          "win_rate_pct": 50.0,
-          "expectancy_pct": -0.418,
-          "profit_factor": 0.72,
-          "avg_win_pct": 2.18,
-          "avg_loss_pct": 3.02,
-          "net_return_pct": -0.51,
-          "total_costs_inr": 3864.97,
+          "trades": 5,
+          "win_rate_pct": 40.0,
+          "expectancy_pct": 0.42,
+          "profit_factor": 1.37,
+          "avg_win_pct": 3.87,
+          "avg_loss_pct": 1.88,
+          "net_return_pct": 0.41,
+          "total_costs_inr": 3209.19,
           "max_consec_losses": 2
         },
         "max_drawdown_pct": 0.9
@@ -1429,31 +1433,31 @@
       "horizon": "general",
       "bars": 615,
       "candidate_bars": 498,
-      "approved_bars": 13,
+      "approved_bars": 10,
       "multi_candidate_bars": 290,
       "funnel": {
         "candidates": 498,
-        "delivered": 13,
-        "delivery_rate_pct": 2.61,
+        "delivered": 10,
+        "delivery_rate_pct": 2.01,
         "actions": {
-          "WAIT": 485,
-          "BUY": 13
+          "WAIT": 488,
+          "BUY": 10
         },
         "blocked_by_stage": {
           "REGIME": 270,
           "HTF_BIAS": 144,
           "TRIGGER": 49,
-          "ML_VETO": 22
+          "ML_VETO": 25
         },
         "lifecycle_states": {
-          "NEW": 227,
-          "ACTIVE": 30,
-          "STOP_HIT": 18,
-          "INVALIDATED": 223
+          "NEW": 196,
+          "ACTIVE": 29,
+          "STOP_HIT": 196,
+          "INVALIDATED": 77
         },
         "hysteresis_rules": {
-          "WAIT_DEESCALATION": 485,
-          "PASS": 13
+          "WAIT_DEESCALATION": 488,
+          "PASS": 10
         }
       },
       "ml": {
@@ -1473,34 +1477,34 @@
         }
       },
       "candidate": {
-        "trades": 107,
+        "trades": 88,
         "metrics": {
-          "trades": 107,
-          "win_rate_pct": 47.66,
-          "expectancy_pct": -0.497,
-          "profit_factor": 0.65,
-          "avg_win_pct": 1.99,
-          "avg_loss_pct": 2.76,
-          "net_return_pct": -10.18,
-          "total_costs_inr": 65966.32,
-          "max_consec_losses": 7
+          "trades": 88,
+          "win_rate_pct": 43.18,
+          "expectancy_pct": -0.554,
+          "profit_factor": 0.67,
+          "avg_win_pct": 2.66,
+          "avg_loss_pct": 3.0,
+          "net_return_pct": -9.45,
+          "total_costs_inr": 55057.45,
+          "max_consec_losses": 4
         },
-        "max_drawdown_pct": 11.43
+        "max_drawdown_pct": 10.41
       },
       "arbitrated": {
-        "trades": 8,
+        "trades": 5,
         "metrics": {
-          "trades": 8,
-          "win_rate_pct": 12.5,
-          "expectancy_pct": -1.496,
-          "profit_factor": 0.15,
-          "avg_win_pct": 2.16,
-          "avg_loss_pct": 2.02,
-          "net_return_pct": -2.36,
-          "total_costs_inr": 5212.13,
-          "max_consec_losses": 6
+          "trades": 5,
+          "win_rate_pct": 20.0,
+          "expectancy_pct": -0.502,
+          "profit_factor": 0.66,
+          "avg_win_pct": 4.9,
+          "avg_loss_pct": 1.85,
+          "net_return_pct": -0.51,
+          "total_costs_inr": 3292.73,
+          "max_consec_losses": 3
         },
-        "max_drawdown_pct": 2.36
+        "max_drawdown_pct": 0.76
       }
     },
     {
@@ -1552,34 +1556,34 @@
         }
       },
       "candidate": {
-        "trades": 115,
+        "trades": 79,
         "metrics": {
-          "trades": 115,
-          "win_rate_pct": 55.65,
-          "expectancy_pct": -0.127,
-          "profit_factor": 0.9,
-          "avg_win_pct": 2.06,
-          "avg_loss_pct": 2.87,
-          "net_return_pct": -2.65,
-          "total_costs_inr": 72004.89,
-          "max_consec_losses": 7
+          "trades": 79,
+          "win_rate_pct": 51.9,
+          "expectancy_pct": 0.241,
+          "profit_factor": 1.2,
+          "avg_win_pct": 3.29,
+          "avg_loss_pct": 3.05,
+          "net_return_pct": 4.44,
+          "total_costs_inr": 51867.14,
+          "max_consec_losses": 5
         },
-        "max_drawdown_pct": 7.91
+        "max_drawdown_pct": 4.89
       },
       "arbitrated": {
-        "trades": 18,
+        "trades": 13,
         "metrics": {
-          "trades": 18,
-          "win_rate_pct": 61.11,
-          "expectancy_pct": 0.422,
-          "profit_factor": 1.52,
-          "avg_win_pct": 1.99,
-          "avg_loss_pct": 2.04,
-          "net_return_pct": 1.51,
-          "total_costs_inr": 12004.54,
-          "max_consec_losses": 3
+          "trades": 13,
+          "win_rate_pct": 53.85,
+          "expectancy_pct": 0.622,
+          "profit_factor": 1.63,
+          "avg_win_pct": 2.96,
+          "avg_loss_pct": 2.1,
+          "net_return_pct": 1.6,
+          "total_costs_inr": 8662.51,
+          "max_consec_losses": 2
         },
-        "max_drawdown_pct": 1.37
+        "max_drawdown_pct": 0.83
       }
     },
     {
@@ -1587,30 +1591,30 @@
       "horizon": "general",
       "bars": 615,
       "candidate_bars": 528,
-      "approved_bars": 23,
-      "multi_candidate_bars": 355,
+      "approved_bars": 22,
+      "multi_candidate_bars": 356,
       "funnel": {
         "candidates": 528,
-        "delivered": 23,
-        "delivery_rate_pct": 4.36,
+        "delivered": 22,
+        "delivery_rate_pct": 4.17,
         "actions": {
-          "WAIT": 505,
-          "BUY": 23
+          "WAIT": 506,
+          "BUY": 22
         },
         "blocked_by_stage": {
           "REGIME": 286,
           "HTF_BIAS": 104,
           "TRIGGER": 87,
-          "ML_VETO": 28
+          "ML_VETO": 29
         },
         "lifecycle_states": {
-          "NEW": 297,
+          "NEW": 296,
           "ACTIVE": 18,
-          "INVALIDATED": 213
+          "INVALIDATED": 214
         },
         "hysteresis_rules": {
-          "WAIT_DEESCALATION": 505,
-          "PASS": 23
+          "WAIT_DEESCALATION": 506,
+          "PASS": 22
         }
       },
       "ml": {
@@ -1630,34 +1634,34 @@
         }
       },
       "candidate": {
-        "trades": 112,
+        "trades": 83,
         "metrics": {
-          "trades": 112,
-          "win_rate_pct": 47.32,
-          "expectancy_pct": -0.887,
-          "profit_factor": 0.52,
-          "avg_win_pct": 2.0,
-          "avg_loss_pct": 3.48,
-          "net_return_pct": -17.06,
-          "total_costs_inr": 63781.41,
+          "trades": 83,
+          "win_rate_pct": 42.17,
+          "expectancy_pct": -0.65,
+          "profit_factor": 0.67,
+          "avg_win_pct": 3.05,
+          "avg_loss_pct": 3.35,
+          "net_return_pct": -9.65,
+          "total_costs_inr": 49547.05,
           "max_consec_losses": 8
         },
-        "max_drawdown_pct": 17.58
+        "max_drawdown_pct": 11.33
       },
       "arbitrated": {
-        "trades": 10,
+        "trades": 6,
         "metrics": {
-          "trades": 10,
-          "win_rate_pct": 80.0,
-          "expectancy_pct": 1.237,
-          "profit_factor": 3.54,
-          "avg_win_pct": 2.16,
-          "avg_loss_pct": 2.46,
-          "net_return_pct": 2.48,
-          "total_costs_inr": 6670.95,
+          "trades": 6,
+          "win_rate_pct": 66.67,
+          "expectancy_pct": 0.955,
+          "profit_factor": 3.72,
+          "avg_win_pct": 1.96,
+          "avg_loss_pct": 1.05,
+          "net_return_pct": 1.14,
+          "total_costs_inr": 3986.05,
           "max_consec_losses": 1
         },
-        "max_drawdown_pct": 0.64
+        "max_drawdown_pct": 0.33
       }
     },
     {
@@ -1666,7 +1670,7 @@
       "bars": 615,
       "candidate_bars": 524,
       "approved_bars": 10,
-      "multi_candidate_bars": 340,
+      "multi_candidate_bars": 339,
       "funnel": {
         "candidates": 524,
         "delivered": 10,
@@ -1708,34 +1712,34 @@
         }
       },
       "candidate": {
-        "trades": 103,
+        "trades": 82,
         "metrics": {
-          "trades": 103,
-          "win_rate_pct": 51.46,
-          "expectancy_pct": -0.362,
-          "profit_factor": 0.72,
-          "avg_win_pct": 1.83,
-          "avg_loss_pct": 2.68,
-          "net_return_pct": -7.29,
-          "total_costs_inr": 65795.67,
-          "max_consec_losses": 8
+          "trades": 82,
+          "win_rate_pct": 37.8,
+          "expectancy_pct": -0.495,
+          "profit_factor": 0.64,
+          "avg_win_pct": 2.33,
+          "avg_loss_pct": 2.21,
+          "net_return_pct": -7.91,
+          "total_costs_inr": 51220.99,
+          "max_consec_losses": 10
         },
-        "max_drawdown_pct": 8.24
+        "max_drawdown_pct": 8.95
       },
       "arbitrated": {
-        "trades": 8,
+        "trades": 7,
         "metrics": {
-          "trades": 8,
-          "win_rate_pct": 87.5,
-          "expectancy_pct": 1.406,
-          "profit_factor": 37.46,
-          "avg_win_pct": 1.65,
-          "avg_loss_pct": 0.31,
-          "net_return_pct": 2.27,
-          "total_costs_inr": 5154.23,
+          "trades": 7,
+          "win_rate_pct": 71.43,
+          "expectancy_pct": 1.869,
+          "profit_factor": 9.3,
+          "avg_win_pct": 2.93,
+          "avg_loss_pct": 0.78,
+          "net_return_pct": 2.63,
+          "total_costs_inr": 4501.2,
           "max_consec_losses": 1
         },
-        "max_drawdown_pct": 0.06
+        "max_drawdown_pct": 0.25
       }
     },
     {
@@ -1788,34 +1792,34 @@
         }
       },
       "candidate": {
-        "trades": 112,
+        "trades": 78,
         "metrics": {
-          "trades": 112,
-          "win_rate_pct": 56.25,
-          "expectancy_pct": -0.224,
-          "profit_factor": 0.84,
-          "avg_win_pct": 2.04,
-          "avg_loss_pct": 3.14,
-          "net_return_pct": -5.0,
-          "total_costs_inr": 72331.34,
-          "max_consec_losses": 6
+          "trades": 78,
+          "win_rate_pct": 38.46,
+          "expectancy_pct": -0.484,
+          "profit_factor": 0.73,
+          "avg_win_pct": 3.32,
+          "avg_loss_pct": 2.86,
+          "net_return_pct": -7.23,
+          "total_costs_inr": 49971.15,
+          "max_consec_losses": 7
         },
-        "max_drawdown_pct": 10.44
+        "max_drawdown_pct": 10.86
       },
       "arbitrated": {
-        "trades": 11,
+        "trades": 10,
         "metrics": {
-          "trades": 11,
-          "win_rate_pct": 45.45,
-          "expectancy_pct": -1.062,
-          "profit_factor": 0.48,
-          "avg_win_pct": 2.16,
+          "trades": 10,
+          "win_rate_pct": 40.0,
+          "expectancy_pct": -0.687,
+          "profit_factor": 0.69,
+          "avg_win_pct": 3.91,
           "avg_loss_pct": 3.75,
-          "net_return_pct": -2.3,
-          "total_costs_inr": 7089.87,
+          "net_return_pct": -1.38,
+          "total_costs_inr": 6501.4,
           "max_consec_losses": 3
         },
-        "max_drawdown_pct": 2.73
+        "max_drawdown_pct": 1.92
       }
     },
     {
@@ -1824,7 +1828,7 @@
       "bars": 615,
       "candidate_bars": 531,
       "approved_bars": 22,
-      "multi_candidate_bars": 368,
+      "multi_candidate_bars": 367,
       "funnel": {
         "candidates": 531,
         "delivered": 22,
@@ -1867,34 +1871,34 @@
         }
       },
       "candidate": {
-        "trades": 121,
+        "trades": 88,
         "metrics": {
-          "trades": 121,
-          "win_rate_pct": 54.55,
-          "expectancy_pct": -0.416,
-          "profit_factor": 0.72,
-          "avg_win_pct": 2.01,
-          "avg_loss_pct": 3.33,
-          "net_return_pct": -9.69,
-          "total_costs_inr": 73555.11,
-          "max_consec_losses": 5
+          "trades": 88,
+          "win_rate_pct": 45.45,
+          "expectancy_pct": -0.458,
+          "profit_factor": 0.74,
+          "avg_win_pct": 2.93,
+          "avg_loss_pct": 3.28,
+          "net_return_pct": -7.79,
+          "total_costs_inr": 55543.16,
+          "max_consec_losses": 6
         },
-        "max_drawdown_pct": 10.85
+        "max_drawdown_pct": 8.78
       },
       "arbitrated": {
-        "trades": 8,
+        "trades": 7,
         "metrics": {
-          "trades": 8,
-          "win_rate_pct": 37.5,
-          "expectancy_pct": -1.106,
-          "profit_factor": 0.42,
-          "avg_win_pct": 2.16,
-          "avg_loss_pct": 3.07,
-          "net_return_pct": -1.76,
-          "total_costs_inr": 5248.01,
-          "max_consec_losses": 2
+          "trades": 7,
+          "win_rate_pct": 28.57,
+          "expectancy_pct": -1.271,
+          "profit_factor": 0.28,
+          "avg_win_pct": 1.75,
+          "avg_loss_pct": 2.48,
+          "net_return_pct": -1.77,
+          "total_costs_inr": 4586.75,
+          "max_consec_losses": 3
         },
-        "max_drawdown_pct": 1.81
+        "max_drawdown_pct": 1.77
       }
     },
     {
@@ -1946,34 +1950,34 @@
         }
       },
       "candidate": {
-        "trades": 110,
+        "trades": 84,
         "metrics": {
-          "trades": 110,
-          "win_rate_pct": 50.0,
-          "expectancy_pct": -0.518,
-          "profit_factor": 0.65,
-          "avg_win_pct": 2.0,
-          "avg_loss_pct": 3.03,
-          "net_return_pct": -10.81,
-          "total_costs_inr": 66498.29,
-          "max_consec_losses": 4
+          "trades": 84,
+          "win_rate_pct": 34.52,
+          "expectancy_pct": -0.861,
+          "profit_factor": 0.54,
+          "avg_win_pct": 3.04,
+          "avg_loss_pct": 2.92,
+          "net_return_pct": -13.62,
+          "total_costs_inr": 50072.78,
+          "max_consec_losses": 5
         },
-        "max_drawdown_pct": 13.89
+        "max_drawdown_pct": 14.28
       },
       "arbitrated": {
         "trades": 3,
         "metrics": {
           "trades": 3,
           "win_rate_pct": 66.67,
-          "expectancy_pct": 0.18,
-          "profit_factor": 1.19,
-          "avg_win_pct": 1.67,
-          "avg_loss_pct": 2.79,
-          "net_return_pct": 0.1,
-          "total_costs_inr": 1999.07,
+          "expectancy_pct": -0.22,
+          "profit_factor": 0.77,
+          "avg_win_pct": 1.13,
+          "avg_loss_pct": 2.92,
+          "net_return_pct": -0.13,
+          "total_costs_inr": 1992.6,
           "max_consec_losses": 1
         },
-        "max_drawdown_pct": 0.56
+        "max_drawdown_pct": 0.58
       }
     },
     {
@@ -1999,9 +2003,9 @@
           "ML_VETO": 36
         },
         "lifecycle_states": {
-          "NEW": 216,
+          "NEW": 218,
           "INVALIDATED": 253,
-          "ACTIVE": 44
+          "ACTIVE": 42
         },
         "hysteresis_rules": {
           "WAIT_DEESCALATION": 479,
@@ -2025,31 +2029,31 @@
         }
       },
       "candidate": {
-        "trades": 115,
+        "trades": 79,
         "metrics": {
-          "trades": 115,
-          "win_rate_pct": 54.78,
-          "expectancy_pct": -0.235,
-          "profit_factor": 0.82,
-          "avg_win_pct": 2.06,
-          "avg_loss_pct": 3.01,
-          "net_return_pct": -5.06,
-          "total_costs_inr": 69192.34,
-          "max_consec_losses": 6
+          "trades": 79,
+          "win_rate_pct": 48.1,
+          "expectancy_pct": -0.289,
+          "profit_factor": 0.8,
+          "avg_win_pct": 2.88,
+          "avg_loss_pct": 3.23,
+          "net_return_pct": -4.85,
+          "total_costs_inr": 47848.83,
+          "max_consec_losses": 5
         },
-        "max_drawdown_pct": 8.81
+        "max_drawdown_pct": 7.68
       },
       "arbitrated": {
-        "trades": 12,
+        "trades": 11,
         "metrics": {
-          "trades": 12,
-          "win_rate_pct": 58.33,
-          "expectancy_pct": -0.208,
-          "profit_factor": 0.87,
-          "avg_win_pct": 2.01,
+          "trades": 11,
+          "win_rate_pct": 54.55,
+          "expectancy_pct": 0.204,
+          "profit_factor": 1.17,
+          "avg_win_pct": 3.13,
           "avg_loss_pct": 3.31,
-          "net_return_pct": -0.42,
-          "total_costs_inr": 7453.79,
+          "net_return_pct": 0.54,
+          "total_costs_inr": 6800.66,
           "max_consec_losses": 4
         },
         "max_drawdown_pct": 2.09
@@ -2060,7 +2064,8 @@
     "One candidate per bar: when several strategies fire, the first in registry order is used because per-bar selection_score is only computed inside SignalService.",
     "The TRIGGER stage uses trigger_entry_type (causal breakout/pullback mirror), not the full six-gate EntryQualityEvaluator.",
     "Confidence is a constant, so hysteresis only exercises its cooldown/min-hold clocks.",
-    "ML probabilities are out-of-fold from a purged + embargoed expanding-window CV; bars with no OOF fold have no probability and the ML veto blocks them.",
+    "ML probabilities are out-of-fold from a purged + embargoed expanding-window CV; bars with no OOF fold have no probability and the ML veto blocks them, which silently removes the first part of the window from the delivered set.",
+    "Exits use the risk plan target_1 of each signal; the plan stop equals the 1.8xATR stop used here because the harness setup carries no structural stop.",
     "Regime and HTF bias are refreshed every REFRESH_BARS bars, not every bar."
   ]
 }

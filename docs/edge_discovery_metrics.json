@@ -1,0 +1,6980 @@
+{
+  "generated_at": "2026-12-09T17:22:35.900016+00:00",
+  "window": {
+    "start": "2024-01-01",
+    "end": "2026-06-30"
+  },
+  "universe": [
+    "RELIANCE",
+    "TCS",
+    "INFY",
+    "HDFCBANK",
+    "ICICIBANK",
+    "SBIN",
+    "LT",
+    "ITC",
+    "BHARTIARTL",
+    "AXISBANK",
+    "KOTAKBANK",
+    "MARUTI"
+  ],
+  "benchmark": "NIFTY_50",
+  "config": {
+    "horizons": [
+      "short_term",
+      "general"
+    ],
+    "execution": "next bar open",
+    "costs": "indian statutory + spread/slippage/impact (DELIVERY)",
+    "base": {
+      "atr_stop_mult": 1.8,
+      "target_pct": {
+        "short_term": 0.025,
+        "general": 0.025,
+        "swing": 0.06
+      },
+      "hold_bars": {
+        "short_term": 7,
+        "general": 7,
+        "swing": 20
+      },
+      "initial_capital": 1000000.0
+    },
+    "min_segment_trades": 30,
+    "bootstrap_draws": 2000,
+    "folds": 3
+  },
+  "signal_frequency": {
+    "candidates": 11841,
+    "delivered": 361,
+    "delivery_rate_pct": 3.05
+  },
+  "simulator_vs_engine": {
+    "engine_trades": 176,
+    "simulator_trades": 176,
+    "trade_count_match": true,
+    "engine_expectancy_pct": -0.05,
+    "simulator_expectancy_pct": -0.048,
+    "note": "Simulator mirrors the engine; a mismatch means the comparison is not like-for-like."
+  },
+  "baseline": {
+    "arbitrated": {
+      "trades": 176,
+      "win_rate_pct": 57.39,
+      "win_rate_ci95_pct": [
+        50.0,
+        64.46
+      ],
+      "avg_win_pct": 2.027,
+      "avg_loss_pct": 2.843,
+      "expectancy_pct": -0.048,
+      "expectancy_ci95_pct": [
+        -0.457,
+        0.331
+      ],
+      "payoff_ratio": 0.713,
+      "profit_factor": 0.97,
+      "max_drawdown_pct": 9.02,
+      "sharpe": -0.3,
+      "avg_mfe_pct": 2.345,
+      "avg_mae_pct": -1.965,
+      "total_costs_inr": 114051.86,
+      "avg_cost_bps": 32.87,
+      "avg_holding_bars": 3.91,
+      "significant": true
+    },
+    "candidate": {
+      "trades": 2676,
+      "win_rate_pct": 51.98,
+      "win_rate_ci95_pct": [
+        50.09,
+        53.87
+      ],
+      "avg_win_pct": 2.008,
+      "avg_loss_pct": 3.032,
+      "expectancy_pct": -0.412,
+      "expectancy_ci95_pct": [
+        -0.517,
+        -0.304
+      ],
+      "payoff_ratio": 0.662,
+      "profit_factor": 0.71,
+      "max_drawdown_pct": 206.85,
+      "sharpe": -3.24,
+      "avg_mfe_pct": 2.242,
+      "avg_mae_pct": -2.392,
+      "total_costs_inr": 1635284.46,
+      "avg_cost_bps": 32.77,
+      "avg_holding_bars": 3.97,
+      "significant": true
+    }
+  },
+  "loss_anatomy": {
+    "losers": 75,
+    "winners": 101,
+    "losers_exit_reasons": {
+      "STOP_LOSS": 40,
+      "TIME_STOP": 28,
+      "GAP_THROUGH_STOP": 7
+    },
+    "winners_exit_reasons": {
+      "TARGET_HIT": 92,
+      "TIME_STOP": 9
+    },
+    "losers_avg_mae_pct": -3.338,
+    "losers_avg_mfe_pct": 0.831,
+    "losers_with_mfe_ge_1pct_pct": 37.33,
+    "losers_with_mfe_ge_target_pct": 0.0,
+    "winners_avg_mae_pct": -0.945,
+    "avg_stop_distance_pct": 3.642,
+    "avg_planned_rr": 1.529,
+    "payoff_ratio": 0.713,
+    "breakeven_win_rate_at_payoff_pct": 58.38,
+    "avg_cost_bps": 32.87,
+    "cost_share_of_avg_win_pct": 16.22
+  },
+  "segments": {
+    "side": {
+      "BUY": {
+        "trades": 122,
+        "win_rate_pct": 51.64,
+        "win_rate_ci95_pct": [
+          42.86,
+          60.32
+        ],
+        "avg_win_pct": 2.089,
+        "avg_loss_pct": 2.762,
+        "expectancy_pct": -0.257,
+        "expectancy_ci95_pct": [
+          -0.683,
+          0.181
+        ],
+        "payoff_ratio": 0.756,
+        "profit_factor": 0.81,
+        "max_drawdown_pct": 9.77,
+        "sharpe": -1.51,
+        "avg_mfe_pct": 2.127,
+        "avg_mae_pct": -1.822,
+        "total_costs_inr": 80140.07,
+        "avg_cost_bps": 33.16,
+        "avg_holding_bars": 3.92,
+        "significant": true
+      },
+      "SELL": {
+        "trades": 54,
+        "win_rate_pct": 70.37,
+        "win_rate_ci95_pct": [
+          57.17,
+          80.86
+        ],
+        "avg_win_pct": 1.925,
+        "avg_loss_pct": 3.14,
+        "expectancy_pct": 0.425,
+        "expectancy_ci95_pct": [
+          -0.349,
+          1.096
+        ],
+        "payoff_ratio": 0.613,
+        "profit_factor": 1.47,
+        "max_drawdown_pct": 2.24,
+        "sharpe": 2.96,
+        "avg_mfe_pct": 2.839,
+        "avg_mae_pct": -2.288,
+        "total_costs_inr": 33911.79,
+        "avg_cost_bps": 32.21,
+        "avg_holding_bars": 3.89,
+        "significant": true
+      }
+    },
+    "symbol": {
+      "SBIN": {
+        "trades": 36,
+        "win_rate_pct": 63.89,
+        "win_rate_ci95_pct": [
+          47.57,
+          77.52
+        ],
+        "avg_win_pct": 2.001,
+        "avg_loss_pct": 2.196,
+        "expectancy_pct": 0.485,
+        "expectancy_ci95_pct": [
+          -0.218,
+          1.183
+        ],
+        "payoff_ratio": 0.911,
+        "profit_factor": 1.6,
+        "max_drawdown_pct": 2.72,
+        "sharpe": 3.43,
+        "avg_mfe_pct": 2.22,
+        "avg_mae_pct": -1.281,
+        "total_costs_inr": 24068.09,
+        "avg_cost_bps": 33.26,
+        "avg_holding_bars": 3.67,
+        "significant": true
+      },
+      "MARUTI": {
+        "trades": 24,
+        "win_rate_pct": 58.33,
+        "win_rate_ci95_pct": [
+          38.83,
+          75.53
+        ],
+        "avg_win_pct": 2.009,
+        "avg_loss_pct": 3.22,
+        "expectancy_pct": -0.169,
+        "expectancy_ci95_pct": [
+          -1.264,
+          0.89
+        ],
+        "payoff_ratio": 0.624,
+        "profit_factor": 0.9,
+        "max_drawdown_pct": 3.32,
+        "sharpe": -0.77,
+        "avg_mfe_pct": 2.596,
+        "avg_mae_pct": -2.591,
+        "total_costs_inr": 14952.41,
+        "avg_cost_bps": 32.66,
+        "avg_holding_bars": 4.42,
+        "significant": false
+      },
+      "BHARTIARTL": {
+        "trades": 21,
+        "win_rate_pct": 47.62,
+        "win_rate_ci95_pct": [
+          28.34,
+          67.63
+        ],
+        "avg_win_pct": 2.168,
+        "avg_loss_pct": 3.766,
+        "expectancy_pct": -0.94,
+        "expectancy_ci95_pct": [
+          -2.157,
+          0.298
+        ],
+        "payoff_ratio": 0.576,
+        "profit_factor": 0.52,
+        "max_drawdown_pct": 4.07,
+        "sharpe": -4.74,
+        "avg_mfe_pct": 2.417,
+        "avg_mae_pct": -2.363,
+        "total_costs_inr": 13547.91,
+        "avg_cost_bps": 32.89,
+        "avg_holding_bars": 3.05,
+        "significant": false
+      },
+      "LT": {
+        "trades": 18,
+        "win_rate_pct": 83.33,
+        "win_rate_ci95_pct": [
+          60.78,
+          94.16
+        ],
+        "avg_win_pct": 2.165,
+        "avg_loss_pct": 2.721,
+        "expectancy_pct": 1.35,
+        "expectancy_ci95_pct": [
+          0.447,
+          2.165
+        ],
+        "payoff_ratio": 0.795,
+        "profit_factor": 3.98,
+        "max_drawdown_pct": 1.27,
+        "sharpe": 10.21,
+        "avg_mfe_pct": 2.707,
+        "avg_mae_pct": -0.963,
+        "total_costs_inr": 12009.77,
+        "avg_cost_bps": 33.42,
+        "avg_holding_bars": 3.56,
+        "significant": false
+      },
+      "AXISBANK": {
+        "trades": 16,
+        "win_rate_pct": 37.5,
+        "win_rate_ci95_pct": [
+          18.48,
+          61.36
+        ],
+        "avg_win_pct": 2.165,
+        "avg_loss_pct": 3.067,
+        "expectancy_pct": -1.105,
+        "expectancy_ci95_pct": [
+          -2.398,
+          0.177
+        ],
+        "payoff_ratio": 0.706,
+        "profit_factor": 0.42,
+        "max_drawdown_pct": 3.63,
+        "sharpe": -5.95,
+        "avg_mfe_pct": 2.016,
+        "avg_mae_pct": -2.789,
+        "total_costs_inr": 10496.0,
+        "avg_cost_bps": 33.03,
+        "avg_holding_bars": 4.62,
+        "significant": false
+      },
+      "ITC": {
+        "trades": 14,
+        "win_rate_pct": 85.71,
+        "win_rate_ci95_pct": [
+          60.06,
+          95.99
+        ],
+        "avg_win_pct": 1.566,
+        "avg_loss_pct": 0.312,
+        "expectancy_pct": 1.297,
+        "expectancy_ci95_pct": [
+          0.727,
+          1.796
+        ],
+        "payoff_ratio": 5.018,
+        "profit_factor": 30.33,
+        "max_drawdown_pct": 0.06,
+        "sharpe": 18.33,
+        "avg_mfe_pct": 2.974,
+        "avg_mae_pct": -0.814,
+        "total_costs_inr": 9009.44,
+        "avg_cost_bps": 32.08,
+        "avg_holding_bars": 4.14,
+        "significant": false
+      },
+      "TCS": {
+        "trades": 14,
+        "win_rate_pct": 57.14,
+        "win_rate_ci95_pct": [
+          32.59,
+          78.62
+        ],
+        "avg_win_pct": 2.181,
+        "avg_loss_pct": 4.599,
+        "expectancy_pct": -0.725,
+        "expectancy_ci95_pct": [
+          -2.679,
+          0.933
+        ],
+        "payoff_ratio": 0.474,
+        "profit_factor": 0.61,
+        "max_drawdown_pct": 2.37,
+        "sharpe": -3.33,
+        "avg_mfe_pct": 2.716,
+        "avg_mae_pct": -3.749,
+        "total_costs_inr": 8449.7,
+        "avg_cost_bps": 32.39,
+        "avg_holding_bars": 3.29,
+        "significant": false
+      },
+      "ICICIBANK": {
+        "trades": 10,
+        "win_rate_pct": 20.0,
+        "win_rate_ci95_pct": [
+          5.67,
+          50.98
+        ],
+        "avg_win_pct": 2.165,
+        "avg_loss_pct": 2.089,
+        "expectancy_pct": -1.238,
+        "expectancy_ci95_pct": [
+          -2.306,
+          -0.023
+        ],
+        "payoff_ratio": 1.037,
+        "profit_factor": 0.26,
+        "max_drawdown_pct": 1.9,
+        "sharpe": -8.64,
+        "avg_mfe_pct": 1.622,
+        "avg_mae_pct": -1.988,
+        "total_costs_inr": 6537.5,
+        "avg_cost_bps": 32.98,
+        "avg_holding_bars": 5.3,
+        "significant": false
+      },
+      "HDFCBANK": {
+        "trades": 9,
+        "win_rate_pct": 44.44,
+        "win_rate_ci95_pct": [
+          18.88,
+          73.34
+        ],
+        "avg_win_pct": 2.181,
+        "avg_loss_pct": 2.243,
+        "expectancy_pct": -0.277,
+        "expectancy_ci95_pct": [
+          -1.907,
+          1.191
+        ],
+        "payoff_ratio": 0.972,
+        "profit_factor": 0.77,
+        "max_drawdown_pct": 0.95,
+        "sharpe": -1.69,
+        "avg_mfe_pct": 1.794,
+        "avg_mae_pct": -1.909,
+        "total_costs_inr": 5799.58,
+        "avg_cost_bps": 32.36,
+        "avg_holding_bars": 4.67,
+        "significant": false
+      },
+      "INFY": {
+        "trades": 6,
+        "win_rate_pct": 66.67,
+        "win_rate_ci95_pct": [
+          30.0,
+          90.32
+        ],
+        "avg_win_pct": 2.173,
+        "avg_loss_pct": 3.385,
+        "expectancy_pct": 0.32,
+        "expectancy_ci95_pct": [
+          -1.535,
+          2.176
+        ],
+        "payoff_ratio": 0.642,
+        "profit_factor": 1.28,
+        "max_drawdown_pct": 1.34,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 2.268,
+        "avg_mae_pct": -1.392,
+        "total_costs_inr": 3926.16,
+        "avg_cost_bps": 32.68,
+        "avg_holding_bars": 2.0,
+        "significant": false
+      },
+      "KOTAKBANK": {
+        "trades": 4,
+        "win_rate_pct": 75.0,
+        "win_rate_ci95_pct": [
+          30.06,
+          95.44
+        ],
+        "avg_win_pct": 1.833,
+        "avg_loss_pct": 2.794,
+        "expectancy_pct": 0.676,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.656,
+        "profit_factor": 1.96,
+        "max_drawdown_pct": 0.56,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 2.31,
+        "avg_mae_pct": -1.47,
+        "total_costs_inr": 2669.58,
+        "avg_cost_bps": 33.31,
+        "avg_holding_bars": 4.25,
+        "significant": false
+      },
+      "RELIANCE": {
+        "trades": 4,
+        "win_rate_pct": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          48.99
+        ],
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 1.624,
+        "expectancy_pct": -1.624,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.79,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.974,
+        "avg_mae_pct": -2.692,
+        "total_costs_inr": 2585.72,
+        "avg_cost_bps": 32.52,
+        "avg_holding_bars": 5.0,
+        "significant": false
+      }
+    },
+    "strategy": {
+      "EMA_9_20_VWAP_RSI": {
+        "trades": 55,
+        "win_rate_pct": 52.73,
+        "win_rate_ci95_pct": [
+          39.79,
+          65.31
+        ],
+        "avg_win_pct": 2.031,
+        "avg_loss_pct": 2.75,
+        "expectancy_pct": -0.229,
+        "expectancy_ci95_pct": [
+          -0.915,
+          0.435
+        ],
+        "payoff_ratio": 0.739,
+        "profit_factor": 0.82,
+        "max_drawdown_pct": 3.36,
+        "sharpe": -1.45,
+        "avg_mfe_pct": 2.279,
+        "avg_mae_pct": -2.112,
+        "total_costs_inr": 35618.68,
+        "avg_cost_bps": 32.87,
+        "avg_holding_bars": 4.05,
+        "significant": true
+      },
+      "ST_EMA20_PULLBACK": {
+        "trades": 43,
+        "win_rate_pct": 48.84,
+        "win_rate_ci95_pct": [
+          34.62,
+          63.25
+        ],
+        "avg_win_pct": 2.079,
+        "avg_loss_pct": 2.873,
+        "expectancy_pct": -0.455,
+        "expectancy_ci95_pct": [
+          -1.267,
+          0.292
+        ],
+        "payoff_ratio": 0.724,
+        "profit_factor": 0.69,
+        "max_drawdown_pct": 3.46,
+        "sharpe": -2.88,
+        "avg_mfe_pct": 2.151,
+        "avg_mae_pct": -2.234,
+        "total_costs_inr": 27798.84,
+        "avg_cost_bps": 32.95,
+        "avg_holding_bars": 3.95,
+        "significant": true
+      },
+      "ST_DAILY_FVG_ORDER_BLOCK": {
+        "trades": 17,
+        "win_rate_pct": 70.59,
+        "win_rate_ci95_pct": [
+          46.87,
+          86.72
+        ],
+        "avg_win_pct": 1.865,
+        "avg_loss_pct": 3.241,
+        "expectancy_pct": 0.363,
+        "expectancy_ci95_pct": [
+          -0.924,
+          1.432
+        ],
+        "payoff_ratio": 0.576,
+        "profit_factor": 1.43,
+        "max_drawdown_pct": 1.09,
+        "sharpe": 2.51,
+        "avg_mfe_pct": 2.883,
+        "avg_mae_pct": -1.662,
+        "total_costs_inr": 11021.41,
+        "avg_cost_bps": 32.81,
+        "avg_holding_bars": 3.65,
+        "significant": false
+      },
+      "VWAP_RECLAIM_SWEEP_CHOCH": {
+        "trades": 15,
+        "win_rate_pct": 60.0,
+        "win_rate_ci95_pct": [
+          35.75,
+          80.18
+        ],
+        "avg_win_pct": 1.97,
+        "avg_loss_pct": 2.893,
+        "expectancy_pct": 0.025,
+        "expectancy_ci95_pct": [
+          -1.273,
+          1.255
+        ],
+        "payoff_ratio": 0.681,
+        "profit_factor": 1.02,
+        "max_drawdown_pct": 1.22,
+        "sharpe": 0.13,
+        "avg_mfe_pct": 2.47,
+        "avg_mae_pct": -1.596,
+        "total_costs_inr": 9664.09,
+        "avg_cost_bps": 32.93,
+        "avg_holding_bars": 3.53,
+        "significant": false
+      },
+      "SUPERTREND_ADX_VOLUME": {
+        "trades": 13,
+        "win_rate_pct": 61.54,
+        "win_rate_ci95_pct": [
+          35.52,
+          82.29
+        ],
+        "avg_win_pct": 2.171,
+        "avg_loss_pct": 2.649,
+        "expectancy_pct": 0.317,
+        "expectancy_ci95_pct": [
+          -0.984,
+          1.509
+        ],
+        "payoff_ratio": 0.82,
+        "profit_factor": 1.29,
+        "max_drawdown_pct": 1.86,
+        "sharpe": 2.15,
+        "avg_mfe_pct": 2.147,
+        "avg_mae_pct": -1.761,
+        "total_costs_inr": 8527.35,
+        "avg_cost_bps": 32.85,
+        "avg_holding_bars": 3.69,
+        "significant": false
+      },
+      "ST_SUPERTREND_EMA50": {
+        "trades": 11,
+        "win_rate_pct": 81.82,
+        "win_rate_ci95_pct": [
+          52.3,
+          94.86
+        ],
+        "avg_win_pct": 2.043,
+        "avg_loss_pct": 0.827,
+        "expectancy_pct": 1.521,
+        "expectancy_ci95_pct": [
+          0.763,
+          2.169
+        ],
+        "payoff_ratio": 2.471,
+        "profit_factor": 11.15,
+        "max_drawdown_pct": 0.26,
+        "sharpe": 19.59,
+        "avg_mfe_pct": 2.912,
+        "avg_mae_pct": -1.276,
+        "total_costs_inr": 7150.65,
+        "avg_cost_bps": 32.8,
+        "avg_holding_bars": 4.73,
+        "significant": false
+      },
+      "ST_20D_HIGH_BREAKOUT": {
+        "trades": 5,
+        "win_rate_pct": 80.0,
+        "win_rate_ci95_pct": [
+          37.55,
+          96.38
+        ],
+        "avg_win_pct": 2.173,
+        "avg_loss_pct": 2.661,
+        "expectancy_pct": 1.206,
+        "expectancy_ci95_pct": [
+          -0.727,
+          2.178
+        ],
+        "payoff_ratio": 0.817,
+        "profit_factor": 3.13,
+        "max_drawdown_pct": 0.54,
+        "sharpe": 8.47,
+        "avg_mfe_pct": 2.616,
+        "avg_mae_pct": -1.632,
+        "total_costs_inr": 3226.26,
+        "avg_cost_bps": 32.71,
+        "avg_holding_bars": 3.8,
+        "significant": false
+      },
+      "ST_DAILY_BOS_RETEST": {
+        "trades": 5,
+        "win_rate_pct": 40.0,
+        "win_rate_ci95_pct": [
+          11.76,
+          76.93
+        ],
+        "avg_win_pct": 2.165,
+        "avg_loss_pct": 2.215,
+        "expectancy_pct": -0.463,
+        "expectancy_ci95_pct": [
+          -2.262,
+          1.386
+        ],
+        "payoff_ratio": 0.978,
+        "profit_factor": 0.65,
+        "max_drawdown_pct": 0.95,
+        "sharpe": -2.98,
+        "avg_mfe_pct": 1.685,
+        "avg_mae_pct": -1.615,
+        "total_costs_inr": 3343.23,
+        "avg_cost_bps": 33.1,
+        "avg_holding_bars": 4.6,
+        "significant": false
+      },
+      "ADX_EMA50_HTF_STRUCTURE": {
+        "trades": 3,
+        "win_rate_pct": 66.67,
+        "win_rate_ci95_pct": [
+          20.77,
+          93.85
+        ],
+        "avg_win_pct": 1.23,
+        "avg_loss_pct": 3.209,
+        "expectancy_pct": -0.25,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.383,
+        "profit_factor": 0.78,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 2.413,
+        "avg_mae_pct": -1.423,
+        "total_costs_inr": 1961.18,
+        "avg_cost_bps": 32.61,
+        "avg_holding_bars": 3.67,
+        "significant": false
+      },
+      "ANCHORED_VWAP_VP_ORDER_BLOCK": {
+        "trades": 2,
+        "win_rate_pct": 50.0,
+        "win_rate_ci95_pct": [
+          9.45,
+          90.55
+        ],
+        "avg_win_pct": 2.181,
+        "avg_loss_pct": 3.649,
+        "expectancy_pct": -0.734,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.598,
+        "profit_factor": 0.59,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 2.568,
+        "avg_mae_pct": -3.814,
+        "total_costs_inr": 1244.62,
+        "avg_cost_bps": 32.28,
+        "avg_holding_bars": 4.0,
+        "significant": false
+      },
+      "ATR_DONCHIAN_RS_NIFTY": {
+        "trades": 2,
+        "win_rate_pct": 50.0,
+        "win_rate_ci95_pct": [
+          9.45,
+          90.55
+        ],
+        "avg_win_pct": 2.164,
+        "avg_loss_pct": 5.981,
+        "expectancy_pct": -1.908,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.362,
+        "profit_factor": 0.41,
+        "max_drawdown_pct": 1.05,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 1.272,
+        "avg_mae_pct": -3.715,
+        "total_costs_inr": 1252.81,
+        "avg_cost_bps": 33.42,
+        "avg_holding_bars": 3.0,
+        "significant": false
+      },
+      "ST_RSI2_MEAN_REVERSION": {
+        "trades": 2,
+        "win_rate_pct": 50.0,
+        "win_rate_ci95_pct": [
+          9.45,
+          90.55
+        ],
+        "avg_win_pct": 2.164,
+        "avg_loss_pct": 4.326,
+        "expectancy_pct": -1.081,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.5,
+        "profit_factor": 0.5,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 1.692,
+        "avg_mae_pct": -2.471,
+        "total_costs_inr": 1319.27,
+        "avg_cost_bps": 33.03,
+        "avg_holding_bars": 4.5,
+        "significant": false
+      },
+      "BOLLINGER_SQUEEZE_MACD_VOLUME": {
+        "trades": 1,
+        "win_rate_pct": 100.0,
+        "win_rate_ci95_pct": [
+          20.65,
+          100.0
+        ],
+        "avg_win_pct": 2.181,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 2.181,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "profit_factor": 99.99,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 4.272,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 638.82,
+        "avg_cost_bps": 31.92,
+        "avg_holding_bars": 1.0,
+        "significant": false
+      },
+      "ST_RSI_DIVERGENCE": {
+        "trades": 1,
+        "win_rate_pct": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          79.35
+        ],
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 3.592,
+        "expectancy_pct": -3.592,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.689,
+        "avg_mae_pct": -3.593,
+        "total_costs_inr": 648.82,
+        "avg_cost_bps": 32.62,
+        "avg_holding_bars": 2.0,
+        "significant": false
+      },
+      "ST_VOLUME_EXPANSION_BREAKOUT": {
+        "trades": 1,
+        "win_rate_pct": 100.0,
+        "win_rate_ci95_pct": [
+          20.65,
+          100.0
+        ],
+        "avg_win_pct": 2.181,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 2.181,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "profit_factor": 99.99,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 4.108,
+        "avg_mae_pct": -0.394,
+        "total_costs_inr": 635.83,
+        "avg_cost_bps": 31.91,
+        "avg_holding_bars": 1.0,
+        "significant": false
+      }
+    },
+    "regime": {
+      "WEAK_BULLISH_TREND": {
+        "trades": 143,
+        "win_rate_pct": 60.14,
+        "win_rate_ci95_pct": [
+          51.95,
+          67.8
+        ],
+        "avg_win_pct": 2.001,
+        "avg_loss_pct": 2.686,
+        "expectancy_pct": 0.133,
+        "expectancy_ci95_pct": [
+          -0.29,
+          0.496
+        ],
+        "payoff_ratio": 0.745,
+        "profit_factor": 1.14,
+        "max_drawdown_pct": 6.73,
+        "sharpe": 1.14,
+        "avg_mfe_pct": 2.386,
+        "avg_mae_pct": -1.711,
+        "total_costs_inr": 93183.58,
+        "avg_cost_bps": 32.95,
+        "avg_holding_bars": 3.96,
+        "significant": true
+      },
+      "WEAK_BEARISH_TREND": {
+        "trades": 33,
+        "win_rate_pct": 45.45,
+        "win_rate_ci95_pct": [
+          29.84,
+          62.01
+        ],
+        "avg_win_pct": 2.177,
+        "avg_loss_pct": 3.341,
+        "expectancy_pct": -0.833,
+        "expectancy_ci95_pct": [
+          -1.867,
+          0.137
+        ],
+        "payoff_ratio": 0.652,
+        "profit_factor": 0.53,
+        "max_drawdown_pct": 5.96,
+        "sharpe": -4.71,
+        "avg_mfe_pct": 2.168,
+        "avg_mae_pct": -3.067,
+        "total_costs_inr": 20868.28,
+        "avg_cost_bps": 32.51,
+        "avg_holding_bars": 3.7,
+        "significant": true
+      }
+    },
+    "trend_state": {
+      "UPTREND": {
+        "trades": 128,
+        "win_rate_pct": 52.34,
+        "win_rate_ci95_pct": [
+          43.75,
+          60.8
+        ],
+        "avg_win_pct": 2.06,
+        "avg_loss_pct": 2.756,
+        "expectancy_pct": -0.235,
+        "expectancy_ci95_pct": [
+          -0.692,
+          0.182
+        ],
+        "payoff_ratio": 0.748,
+        "profit_factor": 0.82,
+        "max_drawdown_pct": 9.77,
+        "sharpe": -1.45,
+        "avg_mfe_pct": 2.22,
+        "avg_mae_pct": -1.87,
+        "total_costs_inr": 83848.53,
+        "avg_cost_bps": 33.1,
+        "avg_holding_bars": 3.96,
+        "significant": true
+      },
+      "DOWNTREND": {
+        "trades": 48,
+        "win_rate_pct": 70.83,
+        "win_rate_ci95_pct": [
+          56.82,
+          81.76
+        ],
+        "avg_win_pct": 1.963,
+        "avg_loss_pct": 3.222,
+        "expectancy_pct": 0.451,
+        "expectancy_ci95_pct": [
+          -0.335,
+          1.158
+        ],
+        "payoff_ratio": 0.609,
+        "profit_factor": 1.51,
+        "max_drawdown_pct": 2.18,
+        "sharpe": 3.15,
+        "avg_mfe_pct": 2.678,
+        "avg_mae_pct": -2.218,
+        "total_costs_inr": 30203.33,
+        "avg_cost_bps": 32.27,
+        "avg_holding_bars": 3.77,
+        "significant": true
+      }
+    },
+    "entry_type": {
+      "PULLBACK": {
+        "trades": 123,
+        "win_rate_pct": 56.91,
+        "win_rate_ci95_pct": [
+          48.08,
+          65.32
+        ],
+        "avg_win_pct": 1.964,
+        "avg_loss_pct": 2.774,
+        "expectancy_pct": -0.078,
+        "expectancy_ci95_pct": [
+          -0.552,
+          0.381
+        ],
+        "payoff_ratio": 0.708,
+        "profit_factor": 0.94,
+        "max_drawdown_pct": 8.0,
+        "sharpe": -0.49,
+        "avg_mfe_pct": 2.281,
+        "avg_mae_pct": -2.032,
+        "total_costs_inr": 79524.57,
+        "avg_cost_bps": 32.89,
+        "avg_holding_bars": 4.09,
+        "significant": true
+      },
+      "BREAKOUT": {
+        "trades": 53,
+        "win_rate_pct": 58.49,
+        "win_rate_ci95_pct": [
+          45.09,
+          70.74
+        ],
+        "avg_win_pct": 2.172,
+        "avg_loss_pct": 3.009,
+        "expectancy_pct": 0.021,
+        "expectancy_ci95_pct": [
+          -0.721,
+          0.725
+        ],
+        "payoff_ratio": 0.722,
+        "profit_factor": 1.03,
+        "max_drawdown_pct": 3.45,
+        "sharpe": 0.28,
+        "avg_mfe_pct": 2.495,
+        "avg_mae_pct": -1.809,
+        "total_costs_inr": 34527.29,
+        "avg_cost_bps": 32.83,
+        "avg_holding_bars": 3.49,
+        "significant": true
+      }
+    },
+    "horizon": {
+      "general": {
+        "trades": 91,
+        "win_rate_pct": 56.04,
+        "win_rate_ci95_pct": [
+          45.81,
+          65.79
+        ],
+        "avg_win_pct": 2.019,
+        "avg_loss_pct": 2.873,
+        "expectancy_pct": -0.131,
+        "expectancy_ci95_pct": [
+          -0.676,
+          0.411
+        ],
+        "payoff_ratio": 0.703,
+        "profit_factor": 0.9,
+        "max_drawdown_pct": 4.92,
+        "sharpe": -0.93,
+        "avg_mfe_pct": 2.302,
+        "avg_mae_pct": -2.003,
+        "total_costs_inr": 58907.55,
+        "avg_cost_bps": 32.86,
+        "avg_holding_bars": 3.85,
+        "significant": true
+      },
+      "short_term": {
+        "trades": 85,
+        "win_rate_pct": 58.82,
+        "win_rate_ci95_pct": [
+          48.2,
+          68.68
+        ],
+        "avg_win_pct": 2.036,
+        "avg_loss_pct": 2.808,
+        "expectancy_pct": 0.041,
+        "expectancy_ci95_pct": [
+          -0.508,
+          0.585
+        ],
+        "payoff_ratio": 0.725,
+        "profit_factor": 1.04,
+        "max_drawdown_pct": 3.38,
+        "sharpe": 0.36,
+        "avg_mfe_pct": 2.391,
+        "avg_mae_pct": -1.924,
+        "total_costs_inr": 55144.31,
+        "avg_cost_bps": 32.88,
+        "avg_holding_bars": 3.98,
+        "significant": true
+      }
+    },
+    "weekday": {
+      "Tuesday": {
+        "trades": 51,
+        "win_rate_pct": 70.59,
+        "win_rate_ci95_pct": [
+          57.0,
+          81.29
+        ],
+        "avg_win_pct": 1.903,
+        "avg_loss_pct": 3.025,
+        "expectancy_pct": 0.454,
+        "expectancy_ci95_pct": [
+          -0.205,
+          1.1
+        ],
+        "payoff_ratio": 0.629,
+        "profit_factor": 1.49,
+        "max_drawdown_pct": 2.89,
+        "sharpe": 3.23,
+        "avg_mfe_pct": 2.402,
+        "avg_mae_pct": -1.627,
+        "total_costs_inr": 32997.19,
+        "avg_cost_bps": 32.73,
+        "avg_holding_bars": 4.16,
+        "significant": true
+      },
+      "Wednesday": {
+        "trades": 46,
+        "win_rate_pct": 54.35,
+        "win_rate_ci95_pct": [
+          40.18,
+          67.85
+        ],
+        "avg_win_pct": 2.167,
+        "avg_loss_pct": 2.385,
+        "expectancy_pct": 0.089,
+        "expectancy_ci95_pct": [
+          -0.606,
+          0.761
+        ],
+        "payoff_ratio": 0.909,
+        "profit_factor": 1.08,
+        "max_drawdown_pct": 4.83,
+        "sharpe": 0.54,
+        "avg_mfe_pct": 2.624,
+        "avg_mae_pct": -1.759,
+        "total_costs_inr": 29724.01,
+        "avg_cost_bps": 33.05,
+        "avg_holding_bars": 3.61,
+        "significant": true
+      },
+      "Monday": {
+        "trades": 34,
+        "win_rate_pct": 44.12,
+        "win_rate_ci95_pct": [
+          28.88,
+          60.55
+        ],
+        "avg_win_pct": 2.168,
+        "avg_loss_pct": 2.714,
+        "expectancy_pct": -0.56,
+        "expectancy_ci95_pct": [
+          -1.464,
+          0.306
+        ],
+        "payoff_ratio": 0.799,
+        "profit_factor": 0.64,
+        "max_drawdown_pct": 3.0,
+        "sharpe": -3.16,
+        "avg_mfe_pct": 1.931,
+        "avg_mae_pct": -2.215,
+        "total_costs_inr": 22156.13,
+        "avg_cost_bps": 32.92,
+        "avg_holding_bars": 4.21,
+        "significant": true
+      },
+      "Friday": {
+        "trades": 25,
+        "win_rate_pct": 44.0,
+        "win_rate_ci95_pct": [
+          26.67,
+          62.93
+        ],
+        "avg_win_pct": 2.171,
+        "avg_loss_pct": 2.999,
+        "expectancy_pct": -0.725,
+        "expectancy_ci95_pct": [
+          -1.823,
+          0.357
+        ],
+        "payoff_ratio": 0.724,
+        "profit_factor": 0.58,
+        "max_drawdown_pct": 5.01,
+        "sharpe": -3.58,
+        "avg_mfe_pct": 2.345,
+        "avg_mae_pct": -2.708,
+        "total_costs_inr": 16291.34,
+        "avg_cost_bps": 32.92,
+        "avg_holding_bars": 3.68,
+        "significant": false
+      },
+      "Thursday": {
+        "trades": 20,
+        "win_rate_pct": 70.0,
+        "win_rate_ci95_pct": [
+          48.1,
+          85.45
+        ],
+        "avg_win_pct": 1.834,
+        "avg_loss_pct": 4.03,
+        "expectancy_pct": 0.074,
+        "expectancy_ci95_pct": [
+          -1.313,
+          1.259
+        ],
+        "payoff_ratio": 0.455,
+        "profit_factor": 1.12,
+        "max_drawdown_pct": 2.11,
+        "sharpe": 0.74,
+        "avg_mfe_pct": 2.262,
+        "avg_mae_pct": -1.947,
+        "total_costs_inr": 12883.19,
+        "avg_cost_bps": 32.68,
+        "avg_holding_bars": 3.75,
+        "significant": false
+      }
+    },
+    "volatility_bucket": {
+      "HIGH": {
+        "trades": 59,
+        "win_rate_pct": 59.32,
+        "win_rate_ci95_pct": [
+          46.59,
+          70.91
+        ],
+        "avg_win_pct": 2.112,
+        "avg_loss_pct": 3.473,
+        "expectancy_pct": -0.16,
+        "expectancy_ci95_pct": [
+          -0.934,
+          0.564
+        ],
+        "payoff_ratio": 0.608,
+        "profit_factor": 0.89,
+        "max_drawdown_pct": 4.52,
+        "sharpe": -1.12,
+        "avg_mfe_pct": 2.699,
+        "avg_mae_pct": -2.674,
+        "total_costs_inr": 37306.21,
+        "avg_cost_bps": 32.41,
+        "avg_holding_bars": 3.69,
+        "significant": true
+      },
+      "LOW": {
+        "trades": 59,
+        "win_rate_pct": 55.93,
+        "win_rate_ci95_pct": [
+          43.29,
+          67.85
+        ],
+        "avg_win_pct": 1.798,
+        "avg_loss_pct": 2.337,
+        "expectancy_pct": -0.024,
+        "expectancy_ci95_pct": [
+          -0.584,
+          0.522
+        ],
+        "payoff_ratio": 0.77,
+        "profit_factor": 0.98,
+        "max_drawdown_pct": 4.06,
+        "sharpe": -0.16,
+        "avg_mfe_pct": 1.891,
+        "avg_mae_pct": -1.453,
+        "total_costs_inr": 39053.85,
+        "avg_cost_bps": 33.12,
+        "avg_holding_bars": 4.27,
+        "significant": true
+      },
+      "MID": {
+        "trades": 58,
+        "win_rate_pct": 56.9,
+        "win_rate_ci95_pct": [
+          44.12,
+          68.82
+        ],
+        "avg_win_pct": 2.167,
+        "avg_loss_pct": 2.764,
+        "expectancy_pct": 0.042,
+        "expectancy_ci95_pct": [
+          -0.585,
+          0.673
+        ],
+        "payoff_ratio": 0.784,
+        "profit_factor": 1.04,
+        "max_drawdown_pct": 4.97,
+        "sharpe": 0.28,
+        "avg_mfe_pct": 2.447,
+        "avg_mae_pct": -1.765,
+        "total_costs_inr": 37691.8,
+        "avg_cost_bps": 33.08,
+        "avg_holding_bars": 3.76,
+        "significant": true
+      }
+    },
+    "holding_bucket": {
+      "MID": {
+        "trades": 64,
+        "win_rate_pct": 64.06,
+        "win_rate_ci95_pct": [
+          51.82,
+          74.71
+        ],
+        "avg_win_pct": 2.169,
+        "avg_loss_pct": 3.54,
+        "expectancy_pct": 0.117,
+        "expectancy_ci95_pct": [
+          -0.616,
+          0.757
+        ],
+        "payoff_ratio": 0.613,
+        "profit_factor": 1.1,
+        "max_drawdown_pct": 3.28,
+        "sharpe": 0.75,
+        "avg_mfe_pct": 2.595,
+        "avg_mae_pct": -2.133,
+        "total_costs_inr": 41751.14,
+        "avg_cost_bps": 32.99,
+        "avg_holding_bars": 3.72,
+        "significant": true
+      },
+      "LOW": {
+        "trades": 59,
+        "win_rate_pct": 59.32,
+        "win_rate_ci95_pct": [
+          46.59,
+          70.91
+        ],
+        "avg_win_pct": 2.171,
+        "avg_loss_pct": 3.693,
+        "expectancy_pct": -0.214,
+        "expectancy_ci95_pct": [
+          -0.998,
+          0.529
+        ],
+        "payoff_ratio": 0.588,
+        "profit_factor": 0.86,
+        "max_drawdown_pct": 3.85,
+        "sharpe": -1.13,
+        "avg_mfe_pct": 2.426,
+        "avg_mae_pct": -1.95,
+        "total_costs_inr": 38156.91,
+        "avg_cost_bps": 32.85,
+        "avg_holding_bars": 1.47,
+        "significant": true
+      },
+      "HIGH": {
+        "trades": 53,
+        "win_rate_pct": 47.17,
+        "win_rate_ci95_pct": [
+          34.38,
+          60.34
+        ],
+        "avg_win_pct": 1.595,
+        "avg_loss_pct": 1.541,
+        "expectancy_pct": -0.062,
+        "expectancy_ci95_pct": [
+          -0.538,
+          0.432
+        ],
+        "payoff_ratio": 1.035,
+        "profit_factor": 0.92,
+        "max_drawdown_pct": 5.17,
+        "sharpe": -0.54,
+        "avg_mfe_pct": 1.953,
+        "avg_mae_pct": -1.779,
+        "total_costs_inr": 34143.81,
+        "avg_cost_bps": 32.75,
+        "avg_holding_bars": 6.85,
+        "significant": true
+      }
+    },
+    "exit_reason": {
+      "TARGET_HIT": {
+        "trades": 92,
+        "win_rate_pct": 100.0,
+        "win_rate_ci95_pct": [
+          95.99,
+          100.0
+        ],
+        "avg_win_pct": 2.17,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 2.17,
+        "expectancy_ci95_pct": [
+          2.169,
+          2.172
+        ],
+        "payoff_ratio": 0.0,
+        "profit_factor": 99.99,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 45.04,
+        "avg_mfe_pct": 3.621,
+        "avg_mae_pct": -0.921,
+        "total_costs_inr": 59790.63,
+        "avg_cost_bps": 32.97,
+        "avg_holding_bars": 3.29,
+        "significant": true
+      },
+      "STOP_LOSS": {
+        "trades": 40,
+        "win_rate_pct": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          8.76
+        ],
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 3.422,
+        "expectancy_pct": -3.422,
+        "expectancy_ci95_pct": [
+          -3.689,
+          -3.183
+        ],
+        "payoff_ratio": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 26.34,
+        "sharpe": -38.12,
+        "avg_mfe_pct": 0.496,
+        "avg_mae_pct": -3.79,
+        "total_costs_inr": 25838.6,
+        "avg_cost_bps": 32.76,
+        "avg_holding_bars": 2.58,
+        "significant": true
+      },
+      "TIME_STOP": {
+        "trades": 37,
+        "win_rate_pct": 24.32,
+        "win_rate_ci95_pct": [
+          13.36,
+          40.12
+        ],
+        "avg_win_pct": 0.567,
+        "avg_loss_pct": 1.541,
+        "expectancy_pct": -1.028,
+        "expectancy_ci95_pct": [
+          -1.393,
+          -0.652
+        ],
+        "payoff_ratio": 0.368,
+        "profit_factor": 0.12,
+        "max_drawdown_pct": 7.39,
+        "sharpe": -10.99,
+        "avg_mfe_pct": 1.448,
+        "avg_mae_pct": -1.874,
+        "total_costs_inr": 23937.58,
+        "avg_cost_bps": 32.76,
+        "avg_holding_bars": 7.0,
+        "significant": true
+      },
+      "GAP_THROUGH_STOP": {
+        "trades": 7,
+        "win_rate_pct": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          35.43
+        ],
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 4.739,
+        "expectancy_pct": -4.739,
+        "expectancy_ci95_pct": [
+          -5.19,
+          -3.967
+        ],
+        "payoff_ratio": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 5.57,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.886,
+        "avg_mae_pct": -5.733,
+        "total_costs_inr": 4485.05,
+        "avg_cost_bps": 32.71,
+        "avg_holding_bars": 3.29,
+        "significant": false
+      }
+    },
+    "ml_bucket": {
+      "MID": {
+        "trades": 65,
+        "win_rate_pct": 44.62,
+        "win_rate_ci95_pct": [
+          33.17,
+          56.66
+        ],
+        "avg_win_pct": 2.168,
+        "avg_loss_pct": 3.193,
+        "expectancy_pct": -0.801,
+        "expectancy_ci95_pct": [
+          -1.523,
+          -0.109
+        ],
+        "payoff_ratio": 0.679,
+        "profit_factor": 0.55,
+        "max_drawdown_pct": 10.05,
+        "sharpe": -4.27,
+        "avg_mfe_pct": 2.085,
+        "avg_mae_pct": -2.464,
+        "total_costs_inr": 42074.9,
+        "avg_cost_bps": 32.96,
+        "avg_holding_bars": 4.23,
+        "significant": true
+      },
+      "LOW": {
+        "trades": 59,
+        "win_rate_pct": 59.32,
+        "win_rate_ci95_pct": [
+          46.59,
+          70.91
+        ],
+        "avg_win_pct": 1.902,
+        "avg_loss_pct": 2.737,
+        "expectancy_pct": 0.015,
+        "expectancy_ci95_pct": [
+          -0.666,
+          0.65
+        ],
+        "payoff_ratio": 0.695,
+        "profit_factor": 1.01,
+        "max_drawdown_pct": 4.48,
+        "sharpe": 0.09,
+        "avg_mfe_pct": 2.475,
+        "avg_mae_pct": -2.126,
+        "total_costs_inr": 37439.73,
+        "avg_cost_bps": 32.36,
+        "avg_holding_bars": 3.85,
+        "significant": true
+      },
+      "HIGH": {
+        "trades": 52,
+        "win_rate_pct": 71.15,
+        "win_rate_ci95_pct": [
+          57.73,
+          81.67
+        ],
+        "avg_win_pct": 2.036,
+        "avg_loss_pct": 2.172,
+        "expectancy_pct": 0.822,
+        "expectancy_ci95_pct": [
+          0.231,
+          1.341
+        ],
+        "payoff_ratio": 0.937,
+        "profit_factor": 2.31,
+        "max_drawdown_pct": 2.0,
+        "sharpe": 6.05,
+        "avg_mfe_pct": 2.523,
+        "avg_mae_pct": -1.158,
+        "total_costs_inr": 34537.23,
+        "avg_cost_bps": 33.33,
+        "avg_holding_bars": 3.58,
+        "significant": true
+      }
+    },
+    "fold": {
+      "F3": {
+        "trades": 103,
+        "win_rate_pct": 66.99,
+        "win_rate_ci95_pct": [
+          57.44,
+          75.32
+        ],
+        "avg_win_pct": 2.018,
+        "avg_loss_pct": 3.182,
+        "expectancy_pct": 0.301,
+        "expectancy_ci95_pct": [
+          -0.196,
+          0.793
+        ],
+        "payoff_ratio": 0.634,
+        "profit_factor": 1.29,
+        "max_drawdown_pct": 2.96,
+        "sharpe": 2.53,
+        "avg_mfe_pct": 2.528,
+        "avg_mae_pct": -2.026,
+        "total_costs_inr": 66658.98,
+        "avg_cost_bps": 32.75,
+        "avg_holding_bars": 3.81,
+        "significant": true
+      },
+      "F2": {
+        "trades": 73,
+        "win_rate_pct": 43.84,
+        "win_rate_ci95_pct": [
+          33.05,
+          55.24
+        ],
+        "avg_win_pct": 2.048,
+        "avg_loss_pct": 2.561,
+        "expectancy_pct": -0.541,
+        "expectancy_ci95_pct": [
+          -1.082,
+          0.032
+        ],
+        "payoff_ratio": 0.8,
+        "profit_factor": 0.63,
+        "max_drawdown_pct": 9.02,
+        "sharpe": -3.35,
+        "avg_mfe_pct": 2.087,
+        "avg_mae_pct": -1.878,
+        "total_costs_inr": 47392.88,
+        "avg_cost_bps": 33.04,
+        "avg_holding_bars": 4.05,
+        "significant": true
+      }
+    },
+    "planned_rr_bucket": {
+      "R1-2": {
+        "trades": 175,
+        "win_rate_pct": 57.14,
+        "win_rate_ci95_pct": [
+          49.73,
+          64.24
+        ],
+        "avg_win_pct": 2.026,
+        "avg_loss_pct": 2.843,
+        "expectancy_pct": -0.061,
+        "expectancy_ci95_pct": [
+          -0.455,
+          0.314
+        ],
+        "payoff_ratio": 0.713,
+        "profit_factor": 0.96,
+        "max_drawdown_pct": 9.02,
+        "sharpe": -0.39,
+        "avg_mfe_pct": 2.334,
+        "avg_mae_pct": -1.974,
+        "total_costs_inr": 113389.1,
+        "avg_cost_bps": 32.87,
+        "avg_holding_bars": 3.92,
+        "significant": true
+      },
+      "R>=2": {
+        "trades": 1,
+        "win_rate_pct": 100.0,
+        "win_rate_ci95_pct": [
+          20.65,
+          100.0
+        ],
+        "avg_win_pct": 2.164,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 2.164,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "profit_factor": 99.99,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 4.201,
+        "avg_mae_pct": -0.297,
+        "total_costs_inr": 662.76,
+        "avg_cost_bps": 33.58,
+        "avg_holding_bars": 2.0,
+        "significant": false
+      }
+    },
+    "blocked_stage": {
+      "REGIME": {
+        "trades": 1533,
+        "win_rate_pct": 52.05,
+        "win_rate_ci95_pct": [
+          49.55,
+          54.55
+        ],
+        "avg_win_pct": 2.028,
+        "avg_loss_pct": 3.1,
+        "expectancy_pct": -0.431,
+        "expectancy_ci95_pct": [
+          -0.569,
+          -0.29
+        ],
+        "payoff_ratio": 0.654,
+        "profit_factor": 0.71,
+        "max_drawdown_pct": 126.97,
+        "sharpe": -2.92,
+        "avg_mfe_pct": 2.275,
+        "avg_mae_pct": -2.451,
+        "total_costs_inr": 958980.88,
+        "avg_cost_bps": 32.73,
+        "avg_holding_bars": 3.97,
+        "significant": true
+      },
+      "HTF_BIAS": {
+        "trades": 815,
+        "win_rate_pct": 50.06,
+        "win_rate_ci95_pct": [
+          46.64,
+          53.49
+        ],
+        "avg_win_pct": 1.919,
+        "avg_loss_pct": 2.957,
+        "expectancy_pct": -0.516,
+        "expectancy_ci95_pct": [
+          -0.71,
+          -0.322
+        ],
+        "payoff_ratio": 0.649,
+        "profit_factor": 0.65,
+        "max_drawdown_pct": 81.61,
+        "sharpe": -4.15,
+        "avg_mfe_pct": 2.126,
+        "avg_mae_pct": -2.29,
+        "total_costs_inr": 515814.04,
+        "avg_cost_bps": 32.73,
+        "avg_holding_bars": 4.1,
+        "significant": true
+      },
+      "TRIGGER": {
+        "trades": 526,
+        "win_rate_pct": 54.94,
+        "win_rate_ci95_pct": [
+          50.67,
+          59.14
+        ],
+        "avg_win_pct": 2.048,
+        "avg_loss_pct": 2.714,
+        "expectancy_pct": -0.098,
+        "expectancy_ci95_pct": [
+          -0.333,
+          0.117
+        ],
+        "payoff_ratio": 0.755,
+        "profit_factor": 0.91,
+        "max_drawdown_pct": 21.85,
+        "sharpe": -0.9,
+        "avg_mfe_pct": 2.245,
+        "avg_mae_pct": -2.109,
+        "total_costs_inr": 339748.64,
+        "avg_cost_bps": 32.83,
+        "avg_holding_bars": 3.91,
+        "significant": true
+      },
+      "ML_VETO": {
+        "trades": 425,
+        "win_rate_pct": 50.82,
+        "win_rate_ci95_pct": [
+          46.08,
+          55.55
+        ],
+        "avg_win_pct": 1.942,
+        "avg_loss_pct": 2.897,
+        "expectancy_pct": -0.437,
+        "expectancy_ci95_pct": [
+          -0.683,
+          -0.183
+        ],
+        "payoff_ratio": 0.67,
+        "profit_factor": 0.69,
+        "max_drawdown_pct": 38.71,
+        "sharpe": -2.9,
+        "avg_mfe_pct": 2.236,
+        "avg_mae_pct": -2.449,
+        "total_costs_inr": 274381.95,
+        "avg_cost_bps": 32.81,
+        "avg_holding_bars": 3.89,
+        "significant": true
+      },
+      "DELIVERED": {
+        "trades": 176,
+        "win_rate_pct": 57.39,
+        "win_rate_ci95_pct": [
+          50.0,
+          64.46
+        ],
+        "avg_win_pct": 2.027,
+        "avg_loss_pct": 2.843,
+        "expectancy_pct": -0.048,
+        "expectancy_ci95_pct": [
+          -0.457,
+          0.331
+        ],
+        "payoff_ratio": 0.713,
+        "profit_factor": 0.97,
+        "max_drawdown_pct": 9.02,
+        "sharpe": -0.3,
+        "avg_mfe_pct": 2.345,
+        "avg_mae_pct": -1.965,
+        "total_costs_inr": 114051.86,
+        "avg_cost_bps": 32.87,
+        "avg_holding_bars": 3.91,
+        "significant": true
+      },
+      "RISK_GATE": {
+        "trades": 1,
+        "win_rate_pct": 100.0,
+        "win_rate_ci95_pct": [
+          20.65,
+          100.0
+        ],
+        "avg_win_pct": 2.161,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 2.161,
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "profit_factor": 99.99,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 3.116,
+        "avg_mae_pct": -1.146,
+        "total_costs_inr": 441.5,
+        "avg_cost_bps": 33.89,
+        "avg_holding_bars": 1.0,
+        "significant": false
+      }
+    }
+  },
+  "experiments": {
+    "arbitrated": {
+      "base": {
+        "trades": 176,
+        "win_rate_pct": 57.39,
+        "expectancy_pct": -0.048,
+        "expectancy_ci95_pct": [
+          -0.457,
+          0.331
+        ],
+        "profit_factor": 0.97,
+        "max_drawdown_pct": 9.02,
+        "avg_mfe_pct": 2.345,
+        "avg_mae_pct": -1.965,
+        "avg_holding_bars": 3.91,
+        "significant": true
+      },
+      "plan_levels": {
+        "trades": 149,
+        "win_rate_pct": 54.36,
+        "expectancy_pct": 0.403,
+        "expectancy_ci95_pct": [
+          -0.099,
+          0.94
+        ],
+        "profit_factor": 1.36,
+        "max_drawdown_pct": 6.99,
+        "avg_mfe_pct": 3.039,
+        "avg_mae_pct": -2.041,
+        "avg_holding_bars": 5.56,
+        "significant": true
+      },
+      "plan_levels_hold_15": {
+        "trades": 130,
+        "win_rate_pct": 53.08,
+        "expectancy_pct": 0.702,
+        "expectancy_ci95_pct": [
+          -0.007,
+          1.423
+        ],
+        "profit_factor": 1.47,
+        "max_drawdown_pct": 5.5,
+        "avg_mfe_pct": 3.748,
+        "avg_mae_pct": -2.444,
+        "avg_holding_bars": 8.77,
+        "significant": true
+      },
+      "plan_stop_trail_2.5xATR": {
+        "trades": 105,
+        "win_rate_pct": 50.48,
+        "expectancy_pct": 1.356,
+        "expectancy_ci95_pct": [
+          0.267,
+          2.474
+        ],
+        "profit_factor": 1.85,
+        "max_drawdown_pct": 7.28,
+        "avg_mfe_pct": 5.566,
+        "avg_mae_pct": -2.305,
+        "avg_holding_bars": 13.06,
+        "significant": true
+      },
+      "target_1.0R": {
+        "trades": 169,
+        "win_rate_pct": 54.44,
+        "expectancy_pct": 0.002,
+        "expectancy_ci95_pct": [
+          -0.407,
+          0.405
+        ],
+        "profit_factor": 1.0,
+        "max_drawdown_pct": 7.29,
+        "avg_mfe_pct": 2.566,
+        "avg_mae_pct": -1.986,
+        "avg_holding_bars": 4.31,
+        "significant": true
+      },
+      "target_1.5R": {
+        "trades": 150,
+        "win_rate_pct": 52.67,
+        "expectancy_pct": 0.229,
+        "expectancy_ci95_pct": [
+          -0.271,
+          0.699
+        ],
+        "profit_factor": 1.19,
+        "max_drawdown_pct": 5.96,
+        "avg_mfe_pct": 2.883,
+        "avg_mae_pct": -2.043,
+        "avg_holding_bars": 5.17,
+        "significant": true
+      },
+      "target_2.0R": {
+        "trades": 144,
+        "win_rate_pct": 52.78,
+        "expectancy_pct": 0.411,
+        "expectancy_ci95_pct": [
+          -0.147,
+          0.993
+        ],
+        "profit_factor": 1.34,
+        "max_drawdown_pct": 6.67,
+        "avg_mfe_pct": 3.134,
+        "avg_mae_pct": -1.991,
+        "avg_holding_bars": 5.51,
+        "significant": true
+      },
+      "target_2.5R": {
+        "trades": 138,
+        "win_rate_pct": 52.9,
+        "expectancy_pct": 0.439,
+        "expectancy_ci95_pct": [
+          -0.139,
+          1.047
+        ],
+        "profit_factor": 1.36,
+        "max_drawdown_pct": 6.6,
+        "avg_mfe_pct": 3.175,
+        "avg_mae_pct": -2.002,
+        "avg_holding_bars": 5.68,
+        "significant": true
+      },
+      "target_3.0R": {
+        "trades": 138,
+        "win_rate_pct": 52.9,
+        "expectancy_pct": 0.43,
+        "expectancy_ci95_pct": [
+          -0.143,
+          1.042
+        ],
+        "profit_factor": 1.35,
+        "max_drawdown_pct": 5.96,
+        "avg_mfe_pct": 3.216,
+        "avg_mae_pct": -2.011,
+        "avg_holding_bars": 5.8,
+        "significant": true
+      },
+      "stop_1.2xATR": {
+        "trades": 183,
+        "win_rate_pct": 54.64,
+        "expectancy_pct": 0.049,
+        "expectancy_ci95_pct": [
+          -0.284,
+          0.369
+        ],
+        "profit_factor": 1.05,
+        "max_drawdown_pct": 8.39,
+        "avg_mfe_pct": 2.231,
+        "avg_mae_pct": -1.735,
+        "avg_holding_bars": 3.39,
+        "significant": true
+      },
+      "stop_2.4xATR": {
+        "trades": 171,
+        "win_rate_pct": 62.57,
+        "expectancy_pct": 0.096,
+        "expectancy_ci95_pct": [
+          -0.284,
+          0.466
+        ],
+        "profit_factor": 1.06,
+        "max_drawdown_pct": 8.82,
+        "avg_mfe_pct": 2.425,
+        "avg_mae_pct": -2.128,
+        "avg_holding_bars": 4.6,
+        "significant": true
+      },
+      "stop_3.0xATR": {
+        "trades": 169,
+        "win_rate_pct": 63.31,
+        "expectancy_pct": 0.059,
+        "expectancy_ci95_pct": [
+          -0.376,
+          0.466
+        ],
+        "profit_factor": 1.04,
+        "max_drawdown_pct": 5.7,
+        "avg_mfe_pct": 2.451,
+        "avg_mae_pct": -2.205,
+        "avg_holding_bars": 4.78,
+        "significant": true
+      },
+      "hold_5": {
+        "trades": 190,
+        "win_rate_pct": 53.68,
+        "expectancy_pct": -0.156,
+        "expectancy_ci95_pct": [
+          -0.513,
+          0.173
+        ],
+        "profit_factor": 0.87,
+        "max_drawdown_pct": 9.03,
+        "avg_mfe_pct": 2.086,
+        "avg_mae_pct": -1.857,
+        "avg_holding_bars": 3.23,
+        "significant": true
+      },
+      "hold_10": {
+        "trades": 174,
+        "win_rate_pct": 60.34,
+        "expectancy_pct": -0.094,
+        "expectancy_ci95_pct": [
+          -0.507,
+          0.321
+        ],
+        "profit_factor": 0.93,
+        "max_drawdown_pct": 9.68,
+        "avg_mfe_pct": 2.389,
+        "avg_mae_pct": -2.074,
+        "avg_holding_bars": 4.18,
+        "significant": true
+      },
+      "hold_15": {
+        "trades": 167,
+        "win_rate_pct": 59.88,
+        "expectancy_pct": -0.067,
+        "expectancy_ci95_pct": [
+          -0.501,
+          0.346
+        ],
+        "profit_factor": 0.95,
+        "max_drawdown_pct": 8.07,
+        "avg_mfe_pct": 2.489,
+        "avg_mae_pct": -2.131,
+        "avg_holding_bars": 4.69,
+        "significant": true
+      },
+      "trail_2.5xATR": {
+        "trades": 105,
+        "win_rate_pct": 50.48,
+        "expectancy_pct": 1.356,
+        "expectancy_ci95_pct": [
+          0.267,
+          2.474
+        ],
+        "profit_factor": 1.85,
+        "max_drawdown_pct": 7.28,
+        "avg_mfe_pct": 5.566,
+        "avg_mae_pct": -2.305,
+        "avg_holding_bars": 13.06,
+        "significant": true
+      },
+      "trail_1.5xATR": {
+        "trades": 112,
+        "win_rate_pct": 46.43,
+        "expectancy_pct": 1.0,
+        "expectancy_ci95_pct": [
+          0.142,
+          1.901
+        ],
+        "profit_factor": 1.78,
+        "max_drawdown_pct": 9.54,
+        "avg_mfe_pct": 4.712,
+        "avg_mae_pct": -1.963,
+        "avg_holding_bars": 10.08,
+        "significant": true
+      },
+      "be_at_1R_target_2R": {
+        "trades": 144,
+        "win_rate_pct": 52.78,
+        "expectancy_pct": 0.411,
+        "expectancy_ci95_pct": [
+          -0.147,
+          0.993
+        ],
+        "profit_factor": 1.34,
+        "max_drawdown_pct": 6.67,
+        "avg_mfe_pct": 3.134,
+        "avg_mae_pct": -1.991,
+        "avg_holding_bars": 5.51,
+        "significant": true
+      },
+      "trail_1.5xATR_target_3R": {
+        "trades": 112,
+        "win_rate_pct": 53.57,
+        "expectancy_pct": 1.036,
+        "expectancy_ci95_pct": [
+          0.074,
+          2.038
+        ],
+        "profit_factor": 1.66,
+        "max_drawdown_pct": 5.83,
+        "avg_mfe_pct": 4.82,
+        "avg_mae_pct": -2.289,
+        "avg_holding_bars": 10.91,
+        "significant": true
+      }
+    },
+    "candidate": {
+      "base": {
+        "trades": 2676,
+        "win_rate_pct": 51.98,
+        "expectancy_pct": -0.412,
+        "expectancy_ci95_pct": [
+          -0.517,
+          -0.304
+        ],
+        "profit_factor": 0.71,
+        "avg_mfe_pct": 2.242,
+        "avg_mae_pct": -2.392
+      },
+      "plan_levels": {
+        "trades": 1979,
+        "win_rate_pct": 41.44,
+        "expectancy_pct": -0.513,
+        "expectancy_ci95_pct": [
+          -0.663,
+          -0.368
+        ],
+        "profit_factor": 0.69,
+        "avg_mfe_pct": 2.796,
+        "avg_mae_pct": -2.662
+      },
+      "plan_levels_hold_15": {
+        "trades": 1271,
+        "win_rate_pct": 40.6,
+        "expectancy_pct": -0.589,
+        "expectancy_ci95_pct": [
+          -0.813,
+          -0.357
+        ],
+        "profit_factor": 0.73,
+        "avg_mfe_pct": 3.594,
+        "avg_mae_pct": -3.271
+      },
+      "plan_stop_trail_2.5xATR": {
+        "trades": 1055,
+        "win_rate_pct": 32.32,
+        "expectancy_pct": -0.656,
+        "expectancy_ci95_pct": [
+          -0.92,
+          -0.378
+        ],
+        "profit_factor": 0.7,
+        "avg_mfe_pct": 4.348,
+        "avg_mae_pct": -3.097
+      },
+      "target_1.0R": {
+        "trades": 2307,
+        "win_rate_pct": 44.95,
+        "expectancy_pct": -0.443,
+        "expectancy_ci95_pct": [
+          -0.567,
+          -0.315
+        ],
+        "profit_factor": 0.72,
+        "avg_mfe_pct": 2.496,
+        "avg_mae_pct": -2.518
+      },
+      "target_1.5R": {
+        "trades": 2073,
+        "win_rate_pct": 41.24,
+        "expectancy_pct": -0.533,
+        "expectancy_ci95_pct": [
+          -0.676,
+          -0.381
+        ],
+        "profit_factor": 0.69,
+        "avg_mfe_pct": 2.723,
+        "avg_mae_pct": -2.599
+      },
+      "target_2.0R": {
+        "trades": 1981,
+        "win_rate_pct": 40.18,
+        "expectancy_pct": -0.544,
+        "expectancy_ci95_pct": [
+          -0.694,
+          -0.4
+        ],
+        "profit_factor": 0.68,
+        "avg_mfe_pct": 2.84,
+        "avg_mae_pct": -2.61
+      },
+      "target_2.5R": {
+        "trades": 1943,
+        "win_rate_pct": 40.14,
+        "expectancy_pct": -0.544,
+        "expectancy_ci95_pct": [
+          -0.704,
+          -0.387
+        ],
+        "profit_factor": 0.68,
+        "avg_mfe_pct": 2.901,
+        "avg_mae_pct": -2.593
+      },
+      "target_3.0R": {
+        "trades": 1935,
+        "win_rate_pct": 39.84,
+        "expectancy_pct": -0.556,
+        "expectancy_ci95_pct": [
+          -0.707,
+          -0.405
+        ],
+        "profit_factor": 0.68,
+        "avg_mfe_pct": 2.9,
+        "avg_mae_pct": -2.593
+      },
+      "stop_1.2xATR": {
+        "trades": 3253,
+        "win_rate_pct": 46.02,
+        "expectancy_pct": -0.478,
+        "expectancy_ci95_pct": [
+          -0.56,
+          -0.395
+        ],
+        "profit_factor": 0.66,
+        "avg_mfe_pct": 2.101,
+        "avg_mae_pct": -2.107
+      },
+      "stop_2.4xATR": {
+        "trades": 2435,
+        "win_rate_pct": 53.76,
+        "expectancy_pct": -0.455,
+        "expectancy_ci95_pct": [
+          -0.572,
+          -0.343
+        ],
+        "profit_factor": 0.69,
+        "avg_mfe_pct": 2.274,
+        "avg_mae_pct": -2.604
+      },
+      "stop_3.0xATR": {
+        "trades": 2336,
+        "win_rate_pct": 54.32,
+        "expectancy_pct": -0.489,
+        "expectancy_ci95_pct": [
+          -0.611,
+          -0.364
+        ],
+        "profit_factor": 0.68,
+        "avg_mfe_pct": 2.289,
+        "avg_mae_pct": -2.685
+      },
+      "hold_5": {
+        "trades": 3036,
+        "win_rate_pct": 49.6,
+        "expectancy_pct": -0.466,
+        "expectancy_ci95_pct": [
+          -0.554,
+          -0.371
+        ],
+        "profit_factor": 0.66,
+        "avg_mfe_pct": 2.082,
+        "avg_mae_pct": -2.262
+      },
+      "hold_10": {
+        "trades": 2364,
+        "win_rate_pct": 54.7,
+        "expectancy_pct": -0.507,
+        "expectancy_ci95_pct": [
+          -0.631,
+          -0.385
+        ],
+        "profit_factor": 0.69,
+        "avg_mfe_pct": 2.365,
+        "avg_mae_pct": -2.614
+      },
+      "hold_15": {
+        "trades": 2188,
+        "win_rate_pct": 56.17,
+        "expectancy_pct": -0.476,
+        "expectancy_ci95_pct": [
+          -0.609,
+          -0.35
+        ],
+        "profit_factor": 0.71,
+        "avg_mfe_pct": 2.448,
+        "avg_mae_pct": -2.718
+      },
+      "trail_2.5xATR": {
+        "trades": 1055,
+        "win_rate_pct": 32.32,
+        "expectancy_pct": -0.656,
+        "expectancy_ci95_pct": [
+          -0.92,
+          -0.378
+        ],
+        "profit_factor": 0.7,
+        "avg_mfe_pct": 4.348,
+        "avg_mae_pct": -3.097
+      },
+      "trail_1.5xATR": {
+        "trades": 1448,
+        "win_rate_pct": 32.67,
+        "expectancy_pct": -0.544,
+        "expectancy_ci95_pct": [
+          -0.73,
+          -0.34
+        ],
+        "profit_factor": 0.7,
+        "avg_mfe_pct": 3.826,
+        "avg_mae_pct": -2.605
+      },
+      "be_at_1R_target_2R": {
+        "trades": 1988,
+        "win_rate_pct": 39.79,
+        "expectancy_pct": -0.529,
+        "expectancy_ci95_pct": [
+          -0.685,
+          -0.367
+        ],
+        "profit_factor": 0.69,
+        "avg_mfe_pct": 2.829,
+        "avg_mae_pct": -2.604
+      },
+      "trail_1.5xATR_target_3R": {
+        "trades": 1156,
+        "win_rate_pct": 41.18,
+        "expectancy_pct": -0.567,
+        "expectancy_ci95_pct": [
+          -0.817,
+          -0.291
+        ],
+        "profit_factor": 0.75,
+        "avg_mfe_pct": 4.024,
+        "avg_mae_pct": -3.302
+      }
+    }
+  },
+  "walk_forward": {
+    "arbitrated": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false,
+        "window": [
+          "",
+          ""
+        ]
+      },
+      "F2": {
+        "trades": 73,
+        "win_rate_pct": 43.84,
+        "win_rate_ci95_pct": [
+          33.05,
+          55.24
+        ],
+        "avg_win_pct": 2.048,
+        "avg_loss_pct": 2.561,
+        "expectancy_pct": -0.541,
+        "expectancy_ci95_pct": [
+          -1.082,
+          0.032
+        ],
+        "payoff_ratio": 0.8,
+        "profit_factor": 0.63,
+        "max_drawdown_pct": 9.02,
+        "sharpe": -3.35,
+        "avg_mfe_pct": 2.087,
+        "avg_mae_pct": -1.878,
+        "total_costs_inr": 47392.88,
+        "avg_cost_bps": 33.04,
+        "avg_holding_bars": 4.05,
+        "significant": true,
+        "window": [
+          "2025-02-17",
+          "2025-10-01"
+        ]
+      },
+      "F3": {
+        "trades": 103,
+        "win_rate_pct": 66.99,
+        "win_rate_ci95_pct": [
+          57.44,
+          75.32
+        ],
+        "avg_win_pct": 2.018,
+        "avg_loss_pct": 3.182,
+        "expectancy_pct": 0.301,
+        "expectancy_ci95_pct": [
+          -0.196,
+          0.793
+        ],
+        "payoff_ratio": 0.634,
+        "profit_factor": 1.29,
+        "max_drawdown_pct": 2.96,
+        "sharpe": 2.53,
+        "avg_mfe_pct": 2.528,
+        "avg_mae_pct": -2.026,
+        "total_costs_inr": 66658.98,
+        "avg_cost_bps": 32.75,
+        "avg_holding_bars": 3.81,
+        "significant": true,
+        "window": [
+          "2025-10-07",
+          "2026-06-15"
+        ]
+      }
+    },
+    "candidate": {
+      "F1": {
+        "trades": 917,
+        "win_rate_pct": 49.84,
+        "win_rate_ci95_pct": [
+          46.61,
+          53.07
+        ],
+        "avg_win_pct": 1.998,
+        "avg_loss_pct": 3.101,
+        "expectancy_pct": -0.56,
+        "expectancy_ci95_pct": [
+          -0.739,
+          -0.376
+        ],
+        "payoff_ratio": 0.644,
+        "profit_factor": 0.64,
+        "max_drawdown_pct": 98.14,
+        "sharpe": -4.17,
+        "avg_mfe_pct": 2.223,
+        "avg_mae_pct": -2.635,
+        "total_costs_inr": 581553.17,
+        "avg_cost_bps": 32.81,
+        "avg_holding_bars": 4.02,
+        "significant": true,
+        "window": [
+          "2024-04-01",
+          "2025-01-02"
+        ]
+      },
+      "F2": {
+        "trades": 842,
+        "win_rate_pct": 48.1,
+        "win_rate_ci95_pct": [
+          44.74,
+          51.48
+        ],
+        "avg_win_pct": 1.973,
+        "avg_loss_pct": 2.843,
+        "expectancy_pct": -0.527,
+        "expectancy_ci95_pct": [
+          -0.695,
+          -0.358
+        ],
+        "payoff_ratio": 0.694,
+        "profit_factor": 0.64,
+        "max_drawdown_pct": 83.63,
+        "sharpe": -4.34,
+        "avg_mfe_pct": 2.1,
+        "avg_mae_pct": -2.253,
+        "total_costs_inr": 515863.02,
+        "avg_cost_bps": 32.8,
+        "avg_holding_bars": 4.21,
+        "significant": true,
+        "window": [
+          "2025-01-03",
+          "2025-10-01"
+        ]
+      },
+      "F3": {
+        "trades": 917,
+        "win_rate_pct": 57.69,
+        "win_rate_ci95_pct": [
+          54.46,
+          60.85
+        ],
+        "avg_win_pct": 2.043,
+        "avg_loss_pct": 3.162,
+        "expectancy_pct": -0.159,
+        "expectancy_ci95_pct": [
+          -0.338,
+          0.021
+        ],
+        "payoff_ratio": 0.646,
+        "profit_factor": 0.88,
+        "max_drawdown_pct": 36.2,
+        "sharpe": -1.24,
+        "avg_mfe_pct": 2.391,
+        "avg_mae_pct": -2.277,
+        "total_costs_inr": 537868.27,
+        "avg_cost_bps": 32.69,
+        "avg_holding_bars": 3.69,
+        "significant": true,
+        "window": [
+          "2025-10-03",
+          "2026-06-29"
+        ]
+      }
+    }
+  },
+  "experiment_folds": {
+    "base": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 73,
+        "win_rate_pct": 43.84,
+        "win_rate_ci95_pct": [
+          33.05,
+          55.24
+        ],
+        "avg_win_pct": 2.048,
+        "avg_loss_pct": 2.561,
+        "expectancy_pct": -0.541,
+        "expectancy_ci95_pct": [
+          -1.082,
+          0.032
+        ],
+        "payoff_ratio": 0.8,
+        "profit_factor": 0.63,
+        "max_drawdown_pct": 9.02,
+        "sharpe": -3.35,
+        "avg_mfe_pct": 2.087,
+        "avg_mae_pct": -1.878,
+        "total_costs_inr": 47392.88,
+        "avg_cost_bps": 33.04,
+        "avg_holding_bars": 4.05,
+        "significant": true
+      },
+      "F3": {
+        "trades": 103,
+        "win_rate_pct": 66.99,
+        "win_rate_ci95_pct": [
+          57.44,
+          75.32
+        ],
+        "avg_win_pct": 2.018,
+        "avg_loss_pct": 3.182,
+        "expectancy_pct": 0.301,
+        "expectancy_ci95_pct": [
+          -0.196,
+          0.793
+        ],
+        "payoff_ratio": 0.634,
+        "profit_factor": 1.29,
+        "max_drawdown_pct": 2.96,
+        "sharpe": 2.53,
+        "avg_mfe_pct": 2.528,
+        "avg_mae_pct": -2.026,
+        "total_costs_inr": 66658.98,
+        "avg_cost_bps": 32.75,
+        "avg_holding_bars": 3.81,
+        "significant": true
+      }
+    },
+    "plan_levels": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 61,
+        "win_rate_pct": 40.98,
+        "win_rate_ci95_pct": [
+          29.54,
+          53.5
+        ],
+        "avg_win_pct": 2.256,
+        "avg_loss_pct": 2.408,
+        "expectancy_pct": -0.497,
+        "expectancy_ci95_pct": [
+          -1.139,
+          0.191
+        ],
+        "payoff_ratio": 0.937,
+        "profit_factor": 0.65,
+        "max_drawdown_pct": 6.99,
+        "sharpe": -2.83,
+        "avg_mfe_pct": 2.336,
+        "avg_mae_pct": -2.15,
+        "total_costs_inr": 39304.14,
+        "avg_cost_bps": 33.0,
+        "avg_holding_bars": 5.69,
+        "significant": true
+      },
+      "F3": {
+        "trades": 88,
+        "win_rate_pct": 63.64,
+        "win_rate_ci95_pct": [
+          53.21,
+          72.92
+        ],
+        "avg_win_pct": 3.069,
+        "avg_loss_pct": 2.548,
+        "expectancy_pct": 1.026,
+        "expectancy_ci95_pct": [
+          0.323,
+          1.735
+        ],
+        "payoff_ratio": 1.204,
+        "profit_factor": 2.11,
+        "max_drawdown_pct": 2.84,
+        "sharpe": 5.37,
+        "avg_mfe_pct": 3.527,
+        "avg_mae_pct": -1.965,
+        "total_costs_inr": 55783.39,
+        "avg_cost_bps": 32.68,
+        "avg_holding_bars": 5.47,
+        "significant": true
+      }
+    },
+    "plan_levels_hold_15": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 56,
+        "win_rate_pct": 39.29,
+        "win_rate_ci95_pct": [
+          27.58,
+          52.37
+        ],
+        "avg_win_pct": 3.6,
+        "avg_loss_pct": 2.874,
+        "expectancy_pct": -0.331,
+        "expectancy_ci95_pct": [
+          -1.234,
+          0.624
+        ],
+        "payoff_ratio": 1.252,
+        "profit_factor": 0.8,
+        "max_drawdown_pct": 5.5,
+        "sharpe": -1.55,
+        "avg_mfe_pct": 2.897,
+        "avg_mae_pct": -2.581,
+        "total_costs_inr": 36109.18,
+        "avg_cost_bps": 33.03,
+        "avg_holding_bars": 8.86,
+        "significant": true
+      },
+      "F3": {
+        "trades": 74,
+        "win_rate_pct": 63.51,
+        "win_rate_ci95_pct": [
+          52.13,
+          73.56
+        ],
+        "avg_win_pct": 4.295,
+        "avg_loss_pct": 3.41,
+        "expectancy_pct": 1.484,
+        "expectancy_ci95_pct": [
+          0.48,
+          2.446
+        ],
+        "payoff_ratio": 1.26,
+        "profit_factor": 2.19,
+        "max_drawdown_pct": 2.97,
+        "sharpe": 5.93,
+        "avg_mfe_pct": 4.393,
+        "avg_mae_pct": -2.34,
+        "total_costs_inr": 46516.99,
+        "avg_cost_bps": 32.59,
+        "avg_holding_bars": 8.7,
+        "significant": true
+      }
+    },
+    "plan_stop_trail_2.5xATR": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 52,
+        "win_rate_pct": 36.54,
+        "win_rate_ci95_pct": [
+          24.8,
+          50.13
+        ],
+        "avg_win_pct": 6.013,
+        "avg_loss_pct": 3.04,
+        "expectancy_pct": 0.267,
+        "expectancy_ci95_pct": [
+          -1.133,
+          1.945
+        ],
+        "payoff_ratio": 1.978,
+        "profit_factor": 1.12,
+        "max_drawdown_pct": 7.28,
+        "sharpe": 0.7,
+        "avg_mfe_pct": 4.399,
+        "avg_mae_pct": -2.516,
+        "total_costs_inr": 33953.47,
+        "avg_cost_bps": 33.12,
+        "avg_holding_bars": 11.94,
+        "significant": true
+      },
+      "F3": {
+        "trades": 53,
+        "win_rate_pct": 64.15,
+        "win_rate_ci95_pct": [
+          50.69,
+          75.7
+        ],
+        "avg_win_pct": 5.583,
+        "avg_loss_pct": 3.227,
+        "expectancy_pct": 2.425,
+        "expectancy_ci95_pct": [
+          0.883,
+          4.018
+        ],
+        "payoff_ratio": 1.73,
+        "profit_factor": 3.03,
+        "max_drawdown_pct": 3.29,
+        "sharpe": 6.64,
+        "avg_mfe_pct": 6.711,
+        "avg_mae_pct": -2.097,
+        "total_costs_inr": 34152.07,
+        "avg_cost_bps": 32.42,
+        "avg_holding_bars": 14.15,
+        "significant": true
+      }
+    },
+    "target_1.0R": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 73,
+        "win_rate_pct": 43.84,
+        "win_rate_ci95_pct": [
+          33.05,
+          55.24
+        ],
+        "avg_win_pct": 2.237,
+        "avg_loss_pct": 2.561,
+        "expectancy_pct": -0.458,
+        "expectancy_ci95_pct": [
+          -1.024,
+          0.136
+        ],
+        "payoff_ratio": 0.873,
+        "profit_factor": 0.68,
+        "max_drawdown_pct": 7.29,
+        "sharpe": -2.86,
+        "avg_mfe_pct": 2.397,
+        "avg_mae_pct": -1.864,
+        "total_costs_inr": 47442.17,
+        "avg_cost_bps": 33.04,
+        "avg_holding_bars": 4.25,
+        "significant": true
+      },
+      "F3": {
+        "trades": 96,
+        "win_rate_pct": 62.5,
+        "win_rate_ci95_pct": [
+          52.51,
+          71.53
+        ],
+        "avg_win_pct": 2.329,
+        "avg_loss_pct": 2.942,
+        "expectancy_pct": 0.352,
+        "expectancy_ci95_pct": [
+          -0.2,
+          0.895
+        ],
+        "payoff_ratio": 0.792,
+        "profit_factor": 1.32,
+        "max_drawdown_pct": 2.9,
+        "sharpe": 2.26,
+        "avg_mfe_pct": 2.694,
+        "avg_mae_pct": -2.079,
+        "total_costs_inr": 62025.5,
+        "avg_cost_bps": 32.74,
+        "avg_holding_bars": 4.36,
+        "significant": true
+      }
+    },
+    "target_1.5R": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 63,
+        "win_rate_pct": 41.27,
+        "win_rate_ci95_pct": [
+          29.96,
+          53.58
+        ],
+        "avg_win_pct": 2.514,
+        "avg_loss_pct": 2.516,
+        "expectancy_pct": -0.44,
+        "expectancy_ci95_pct": [
+          -1.116,
+          0.309
+        ],
+        "payoff_ratio": 1.0,
+        "profit_factor": 0.71,
+        "max_drawdown_pct": 5.96,
+        "sharpe": -2.28,
+        "avg_mfe_pct": 2.309,
+        "avg_mae_pct": -1.954,
+        "total_costs_inr": 40950.59,
+        "avg_cost_bps": 33.01,
+        "avg_holding_bars": 5.27,
+        "significant": true
+      },
+      "F3": {
+        "trades": 87,
+        "win_rate_pct": 60.92,
+        "win_rate_ci95_pct": [
+          50.41,
+          70.5
+        ],
+        "avg_win_pct": 2.973,
+        "avg_loss_pct": 2.809,
+        "expectancy_pct": 0.713,
+        "expectancy_ci95_pct": [
+          -0.042,
+          1.402
+        ],
+        "payoff_ratio": 1.058,
+        "profit_factor": 1.66,
+        "max_drawdown_pct": 3.25,
+        "sharpe": 3.75,
+        "avg_mfe_pct": 3.298,
+        "avg_mae_pct": -2.107,
+        "total_costs_inr": 56088.46,
+        "avg_cost_bps": 32.66,
+        "avg_holding_bars": 5.09,
+        "significant": true
+      }
+    },
+    "target_2.0R": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 63,
+        "win_rate_pct": 41.27,
+        "win_rate_ci95_pct": [
+          29.96,
+          53.58
+        ],
+        "avg_win_pct": 2.548,
+        "avg_loss_pct": 2.516,
+        "expectancy_pct": -0.426,
+        "expectancy_ci95_pct": [
+          -1.094,
+          0.322
+        ],
+        "payoff_ratio": 1.013,
+        "profit_factor": 0.72,
+        "max_drawdown_pct": 6.67,
+        "sharpe": -2.03,
+        "avg_mfe_pct": 2.418,
+        "avg_mae_pct": -1.954,
+        "total_costs_inr": 40939.84,
+        "avg_cost_bps": 33.01,
+        "avg_holding_bars": 5.48,
+        "significant": true
+      },
+      "F3": {
+        "trades": 81,
+        "win_rate_pct": 61.73,
+        "win_rate_ci95_pct": [
+          50.84,
+          71.55
+        ],
+        "avg_win_pct": 3.332,
+        "avg_loss_pct": 2.601,
+        "expectancy_pct": 1.062,
+        "expectancy_ci95_pct": [
+          0.235,
+          1.885
+        ],
+        "payoff_ratio": 1.281,
+        "profit_factor": 2.04,
+        "max_drawdown_pct": 3.23,
+        "sharpe": 5.36,
+        "avg_mfe_pct": 3.691,
+        "avg_mae_pct": -2.02,
+        "total_costs_inr": 52383.89,
+        "avg_cost_bps": 32.67,
+        "avg_holding_bars": 5.53,
+        "significant": true
+      }
+    },
+    "target_2.5R": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 63,
+        "win_rate_pct": 38.1,
+        "win_rate_ci95_pct": [
+          27.12,
+          50.44
+        ],
+        "avg_win_pct": 2.998,
+        "avg_loss_pct": 2.528,
+        "expectancy_pct": -0.423,
+        "expectancy_ci95_pct": [
+          -1.163,
+          0.378
+        ],
+        "payoff_ratio": 1.186,
+        "profit_factor": 0.74,
+        "max_drawdown_pct": 6.6,
+        "sharpe": -1.83,
+        "avg_mfe_pct": 2.455,
+        "avg_mae_pct": -2.003,
+        "total_costs_inr": 40957.21,
+        "avg_cost_bps": 33.01,
+        "avg_holding_bars": 5.44,
+        "significant": true
+      },
+      "F3": {
+        "trades": 75,
+        "win_rate_pct": 65.33,
+        "win_rate_ci95_pct": [
+          54.05,
+          75.12
+        ],
+        "avg_win_pct": 3.215,
+        "avg_loss_pct": 2.703,
+        "expectancy_pct": 1.163,
+        "expectancy_ci95_pct": [
+          0.345,
+          1.989
+        ],
+        "payoff_ratio": 1.189,
+        "profit_factor": 2.22,
+        "max_drawdown_pct": 3.05,
+        "sharpe": 5.51,
+        "avg_mfe_pct": 3.779,
+        "avg_mae_pct": -2.001,
+        "total_costs_inr": 48360.25,
+        "avg_cost_bps": 32.65,
+        "avg_holding_bars": 5.88,
+        "significant": true
+      }
+    },
+    "target_3.0R": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 63,
+        "win_rate_pct": 38.1,
+        "win_rate_ci95_pct": [
+          27.12,
+          50.44
+        ],
+        "avg_win_pct": 3.194,
+        "avg_loss_pct": 2.528,
+        "expectancy_pct": -0.348,
+        "expectancy_ci95_pct": [
+          -1.141,
+          0.5
+        ],
+        "payoff_ratio": 1.263,
+        "profit_factor": 0.78,
+        "max_drawdown_pct": 5.96,
+        "sharpe": -1.6,
+        "avg_mfe_pct": 2.574,
+        "avg_mae_pct": -2.003,
+        "total_costs_inr": 40980.64,
+        "avg_cost_bps": 33.02,
+        "avg_holding_bars": 5.57,
+        "significant": true
+      },
+      "F3": {
+        "trades": 75,
+        "win_rate_pct": 65.33,
+        "win_rate_ci95_pct": [
+          54.05,
+          75.12
+        ],
+        "avg_win_pct": 3.093,
+        "avg_loss_pct": 2.703,
+        "expectancy_pct": 1.084,
+        "expectancy_ci95_pct": [
+          0.34,
+          1.841
+        ],
+        "payoff_ratio": 1.144,
+        "profit_factor": 2.13,
+        "max_drawdown_pct": 3.06,
+        "sharpe": 5.75,
+        "avg_mfe_pct": 3.755,
+        "avg_mae_pct": -2.018,
+        "total_costs_inr": 48406.03,
+        "avg_cost_bps": 32.66,
+        "avg_holding_bars": 5.99,
+        "significant": true
+      }
+    },
+    "stop_1.2xATR": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 77,
+        "win_rate_pct": 41.56,
+        "win_rate_ci95_pct": [
+          31.21,
+          52.71
+        ],
+        "avg_win_pct": 2.048,
+        "avg_loss_pct": 2.08,
+        "expectancy_pct": -0.365,
+        "expectancy_ci95_pct": [
+          -0.834,
+          0.115
+        ],
+        "payoff_ratio": 0.984,
+        "profit_factor": 0.7,
+        "max_drawdown_pct": 8.39,
+        "sharpe": -2.76,
+        "avg_mfe_pct": 1.975,
+        "avg_mae_pct": -1.684,
+        "total_costs_inr": 50133.27,
+        "avg_cost_bps": 33.07,
+        "avg_holding_bars": 3.26,
+        "significant": true
+      },
+      "F3": {
+        "trades": 106,
+        "win_rate_pct": 64.15,
+        "win_rate_ci95_pct": [
+          54.67,
+          72.64
+        ],
+        "avg_win_pct": 1.97,
+        "avg_loss_pct": 2.548,
+        "expectancy_pct": 0.35,
+        "expectancy_ci95_pct": [
+          -0.041,
+          0.779
+        ],
+        "payoff_ratio": 0.773,
+        "profit_factor": 1.39,
+        "max_drawdown_pct": 2.17,
+        "sharpe": 3.14,
+        "avg_mfe_pct": 2.417,
+        "avg_mae_pct": -1.772,
+        "total_costs_inr": 69044.69,
+        "avg_cost_bps": 32.72,
+        "avg_holding_bars": 3.49,
+        "significant": true
+      }
+    },
+    "stop_2.4xATR": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 68,
+        "win_rate_pct": 45.59,
+        "win_rate_ci95_pct": [
+          34.3,
+          57.34
+        ],
+        "avg_win_pct": 1.937,
+        "avg_loss_pct": 2.686,
+        "expectancy_pct": -0.579,
+        "expectancy_ci95_pct": [
+          -1.211,
+          0.031
+        ],
+        "payoff_ratio": 0.721,
+        "profit_factor": 0.61,
+        "max_drawdown_pct": 8.82,
+        "sharpe": -2.94,
+        "avg_mfe_pct": 2.101,
+        "avg_mae_pct": -2.25,
+        "total_costs_inr": 43932.22,
+        "avg_cost_bps": 33.03,
+        "avg_holding_bars": 5.16,
+        "significant": true
+      },
+      "F3": {
+        "trades": 103,
+        "win_rate_pct": 73.79,
+        "win_rate_ci95_pct": [
+          64.55,
+          81.31
+        ],
+        "avg_win_pct": 1.907,
+        "avg_loss_pct": 3.305,
+        "expectancy_pct": 0.541,
+        "expectancy_ci95_pct": [
+          0.041,
+          1.022
+        ],
+        "payoff_ratio": 0.577,
+        "profit_factor": 1.57,
+        "max_drawdown_pct": 2.9,
+        "sharpe": 4.22,
+        "avg_mfe_pct": 2.639,
+        "avg_mae_pct": -2.047,
+        "total_costs_inr": 62936.47,
+        "avg_cost_bps": 32.76,
+        "avg_holding_bars": 4.23,
+        "significant": true
+      }
+    },
+    "stop_3.0xATR": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 66,
+        "win_rate_pct": 46.97,
+        "win_rate_ci95_pct": [
+          35.43,
+          58.84
+        ],
+        "avg_win_pct": 1.937,
+        "avg_loss_pct": 2.649,
+        "expectancy_pct": -0.495,
+        "expectancy_ci95_pct": [
+          -1.139,
+          0.162
+        ],
+        "payoff_ratio": 0.731,
+        "profit_factor": 0.67,
+        "max_drawdown_pct": 5.7,
+        "sharpe": -2.65,
+        "avg_mfe_pct": 2.158,
+        "avg_mae_pct": -2.321,
+        "total_costs_inr": 41050.68,
+        "avg_cost_bps": 33.06,
+        "avg_holding_bars": 5.52,
+        "significant": true
+      },
+      "F3": {
+        "trades": 103,
+        "win_rate_pct": 73.79,
+        "win_rate_ci95_pct": [
+          64.55,
+          81.31
+        ],
+        "avg_win_pct": 1.907,
+        "avg_loss_pct": 3.788,
+        "expectancy_pct": 0.414,
+        "expectancy_ci95_pct": [
+          -0.149,
+          0.947
+        ],
+        "payoff_ratio": 0.503,
+        "profit_factor": 1.4,
+        "max_drawdown_pct": 2.74,
+        "sharpe": 3.09,
+        "avg_mfe_pct": 2.639,
+        "avg_mae_pct": -2.131,
+        "total_costs_inr": 57461.57,
+        "avg_cost_bps": 32.78,
+        "avg_holding_bars": 4.31,
+        "significant": true
+      }
+    },
+    "hold_5": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 80,
+        "win_rate_pct": 45.0,
+        "win_rate_ci95_pct": [
+          34.58,
+          55.88
+        ],
+        "avg_win_pct": 1.895,
+        "avg_loss_pct": 2.375,
+        "expectancy_pct": -0.453,
+        "expectancy_ci95_pct": [
+          -0.97,
+          0.071
+        ],
+        "payoff_ratio": 0.798,
+        "profit_factor": 0.66,
+        "max_drawdown_pct": 9.03,
+        "sharpe": -3.02,
+        "avg_mfe_pct": 1.933,
+        "avg_mae_pct": -1.795,
+        "total_costs_inr": 52104.02,
+        "avg_cost_bps": 33.07,
+        "avg_holding_bars": 3.29,
+        "significant": true
+      },
+      "F3": {
+        "trades": 110,
+        "win_rate_pct": 60.0,
+        "win_rate_ci95_pct": [
+          50.66,
+          68.67
+        ],
+        "avg_win_pct": 1.857,
+        "avg_loss_pct": 2.636,
+        "expectancy_pct": 0.06,
+        "expectancy_ci95_pct": [
+          -0.394,
+          0.504
+        ],
+        "payoff_ratio": 0.704,
+        "profit_factor": 1.06,
+        "max_drawdown_pct": 4.11,
+        "sharpe": 0.55,
+        "avg_mfe_pct": 2.197,
+        "avg_mae_pct": -1.903,
+        "total_costs_inr": 71175.34,
+        "avg_cost_bps": 32.77,
+        "avg_holding_bars": 3.19,
+        "significant": true
+      }
+    },
+    "hold_10": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 71,
+        "win_rate_pct": 49.3,
+        "win_rate_ci95_pct": [
+          38.0,
+          60.66
+        ],
+        "avg_win_pct": 1.964,
+        "avg_loss_pct": 3.101,
+        "expectancy_pct": -0.604,
+        "expectancy_ci95_pct": [
+          -1.187,
+          0.045
+        ],
+        "payoff_ratio": 0.633,
+        "profit_factor": 0.62,
+        "max_drawdown_pct": 9.68,
+        "sharpe": -3.66,
+        "avg_mfe_pct": 2.137,
+        "avg_mae_pct": -2.033,
+        "total_costs_inr": 46019.34,
+        "avg_cost_bps": 33.02,
+        "avg_holding_bars": 4.45,
+        "significant": true
+      },
+      "F3": {
+        "trades": 103,
+        "win_rate_pct": 67.96,
+        "win_rate_ci95_pct": [
+          58.44,
+          76.19
+        ],
+        "avg_win_pct": 2.054,
+        "avg_loss_pct": 3.551,
+        "expectancy_pct": 0.258,
+        "expectancy_ci95_pct": [
+          -0.272,
+          0.776
+        ],
+        "payoff_ratio": 0.578,
+        "profit_factor": 1.23,
+        "max_drawdown_pct": 3.75,
+        "sharpe": 2.0,
+        "avg_mfe_pct": 2.563,
+        "avg_mae_pct": -2.102,
+        "total_costs_inr": 66385.87,
+        "avg_cost_bps": 32.73,
+        "avg_holding_bars": 3.99,
+        "significant": true
+      }
+    },
+    "hold_15": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 68,
+        "win_rate_pct": 47.06,
+        "win_rate_ci95_pct": [
+          35.67,
+          58.76
+        ],
+        "avg_win_pct": 2.166,
+        "avg_loss_pct": 2.959,
+        "expectancy_pct": -0.548,
+        "expectancy_ci95_pct": [
+          -1.229,
+          0.117
+        ],
+        "payoff_ratio": 0.732,
+        "profit_factor": 0.65,
+        "max_drawdown_pct": 8.07,
+        "sharpe": -3.21,
+        "avg_mfe_pct": 2.263,
+        "avg_mae_pct": -2.089,
+        "total_costs_inr": 44245.28,
+        "avg_cost_bps": 33.04,
+        "avg_holding_bars": 5.21,
+        "significant": true
+      },
+      "F3": {
+        "trades": 99,
+        "win_rate_pct": 68.69,
+        "win_rate_ci95_pct": [
+          59.0,
+          76.98
+        ],
+        "avg_win_pct": 2.111,
+        "avg_loss_pct": 3.792,
+        "expectancy_pct": 0.262,
+        "expectancy_ci95_pct": [
+          -0.302,
+          0.806
+        ],
+        "payoff_ratio": 0.557,
+        "profit_factor": 1.23,
+        "max_drawdown_pct": 3.72,
+        "sharpe": 1.95,
+        "avg_mfe_pct": 2.645,
+        "avg_mae_pct": -2.16,
+        "total_costs_inr": 63923.12,
+        "avg_cost_bps": 32.73,
+        "avg_holding_bars": 4.34,
+        "significant": true
+      }
+    },
+    "trail_2.5xATR": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 52,
+        "win_rate_pct": 36.54,
+        "win_rate_ci95_pct": [
+          24.8,
+          50.13
+        ],
+        "avg_win_pct": 6.013,
+        "avg_loss_pct": 3.04,
+        "expectancy_pct": 0.267,
+        "expectancy_ci95_pct": [
+          -1.133,
+          1.945
+        ],
+        "payoff_ratio": 1.978,
+        "profit_factor": 1.12,
+        "max_drawdown_pct": 7.28,
+        "sharpe": 0.7,
+        "avg_mfe_pct": 4.399,
+        "avg_mae_pct": -2.516,
+        "total_costs_inr": 33953.47,
+        "avg_cost_bps": 33.12,
+        "avg_holding_bars": 11.94,
+        "significant": true
+      },
+      "F3": {
+        "trades": 53,
+        "win_rate_pct": 64.15,
+        "win_rate_ci95_pct": [
+          50.69,
+          75.7
+        ],
+        "avg_win_pct": 5.583,
+        "avg_loss_pct": 3.227,
+        "expectancy_pct": 2.425,
+        "expectancy_ci95_pct": [
+          0.883,
+          4.018
+        ],
+        "payoff_ratio": 1.73,
+        "profit_factor": 3.03,
+        "max_drawdown_pct": 3.29,
+        "sharpe": 6.64,
+        "avg_mfe_pct": 6.711,
+        "avg_mae_pct": -2.097,
+        "total_costs_inr": 34152.07,
+        "avg_cost_bps": 32.42,
+        "avg_holding_bars": 14.15,
+        "significant": true
+      }
+    },
+    "trail_1.5xATR": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 55,
+        "win_rate_pct": 34.55,
+        "win_rate_ci95_pct": [
+          23.36,
+          47.75
+        ],
+        "avg_win_pct": 3.792,
+        "avg_loss_pct": 2.582,
+        "expectancy_pct": -0.38,
+        "expectancy_ci95_pct": [
+          -1.257,
+          0.594
+        ],
+        "payoff_ratio": 1.469,
+        "profit_factor": 0.78,
+        "max_drawdown_pct": 9.54,
+        "sharpe": -1.66,
+        "avg_mfe_pct": 3.35,
+        "avg_mae_pct": -2.064,
+        "total_costs_inr": 35802.0,
+        "avg_cost_bps": 33.03,
+        "avg_holding_bars": 8.56,
+        "significant": true
+      },
+      "F3": {
+        "trades": 57,
+        "win_rate_pct": 57.89,
+        "win_rate_ci95_pct": [
+          44.98,
+          69.81
+        ],
+        "avg_win_pct": 5.488,
+        "avg_loss_pct": 2.009,
+        "expectancy_pct": 2.331,
+        "expectancy_ci95_pct": [
+          0.982,
+          3.768
+        ],
+        "payoff_ratio": 2.732,
+        "profit_factor": 3.68,
+        "max_drawdown_pct": 2.63,
+        "sharpe": 6.99,
+        "avg_mfe_pct": 6.026,
+        "avg_mae_pct": -1.866,
+        "total_costs_inr": 36687.0,
+        "avg_cost_bps": 32.47,
+        "avg_holding_bars": 11.54,
+        "significant": true
+      }
+    },
+    "be_at_1R_target_2R": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 63,
+        "win_rate_pct": 41.27,
+        "win_rate_ci95_pct": [
+          29.96,
+          53.58
+        ],
+        "avg_win_pct": 2.548,
+        "avg_loss_pct": 2.516,
+        "expectancy_pct": -0.426,
+        "expectancy_ci95_pct": [
+          -1.094,
+          0.322
+        ],
+        "payoff_ratio": 1.013,
+        "profit_factor": 0.72,
+        "max_drawdown_pct": 6.67,
+        "sharpe": -2.03,
+        "avg_mfe_pct": 2.418,
+        "avg_mae_pct": -1.954,
+        "total_costs_inr": 40939.84,
+        "avg_cost_bps": 33.01,
+        "avg_holding_bars": 5.48,
+        "significant": true
+      },
+      "F3": {
+        "trades": 81,
+        "win_rate_pct": 61.73,
+        "win_rate_ci95_pct": [
+          50.84,
+          71.55
+        ],
+        "avg_win_pct": 3.332,
+        "avg_loss_pct": 2.601,
+        "expectancy_pct": 1.062,
+        "expectancy_ci95_pct": [
+          0.235,
+          1.885
+        ],
+        "payoff_ratio": 1.281,
+        "profit_factor": 2.04,
+        "max_drawdown_pct": 3.23,
+        "sharpe": 5.36,
+        "avg_mfe_pct": 3.691,
+        "avg_mae_pct": -2.02,
+        "total_costs_inr": 52383.89,
+        "avg_cost_bps": 32.67,
+        "avg_holding_bars": 5.53,
+        "significant": true
+      }
+    },
+    "trail_1.5xATR_target_3R": {
+      "F1": {
+        "trades": 0,
+        "win_rate_pct": 0.0,
+        "avg_win_pct": 0.0,
+        "avg_loss_pct": 0.0,
+        "expectancy_pct": 0.0,
+        "profit_factor": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe": 0.0,
+        "avg_mfe_pct": 0.0,
+        "avg_mae_pct": 0.0,
+        "total_costs_inr": 0.0,
+        "avg_cost_bps": 0.0,
+        "avg_holding_bars": 0.0,
+        "win_rate_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "expectancy_ci95_pct": [
+          0.0,
+          0.0
+        ],
+        "payoff_ratio": 0.0,
+        "significant": false
+      },
+      "F2": {
+        "trades": 57,
+        "win_rate_pct": 38.6,
+        "win_rate_ci95_pct": [
+          27.06,
+          51.57
+        ],
+        "avg_win_pct": 4.639,
+        "avg_loss_pct": 3.1,
+        "expectancy_pct": -0.113,
+        "expectancy_ci95_pct": [
+          -1.225,
+          1.123
+        ],
+        "payoff_ratio": 1.496,
+        "profit_factor": 0.93,
+        "max_drawdown_pct": 5.83,
+        "sharpe": -0.44,
+        "avg_mfe_pct": 3.732,
+        "avg_mae_pct": -2.448,
+        "total_costs_inr": 37106.13,
+        "avg_cost_bps": 33.07,
+        "avg_holding_bars": 9.44,
+        "significant": true
+      },
+      "F3": {
+        "trades": 55,
+        "win_rate_pct": 69.09,
+        "win_rate_ci95_pct": [
+          55.97,
+          79.72
+        ],
+        "avg_win_pct": 4.867,
+        "avg_loss_pct": 3.674,
+        "expectancy_pct": 2.227,
+        "expectancy_ci95_pct": [
+          0.861,
+          3.684
+        ],
+        "payoff_ratio": 1.325,
+        "profit_factor": 2.91,
+        "max_drawdown_pct": 3.84,
+        "sharpe": 7.33,
+        "avg_mfe_pct": 5.948,
+        "avg_mae_pct": -2.124,
+        "total_costs_inr": 35425.39,
+        "avg_cost_bps": 32.53,
+        "avg_holding_bars": 12.44,
+        "significant": true
+      }
+    }
+  },
+  "cost_sensitivity": {
+    "arbitrated": {
+      "x0.0": {
+        "expectancy_pct": 0.281,
+        "win_rate_pct": 59.66,
+        "profit_factor": 1.27,
+        "trades": 176
+      },
+      "x0.5": {
+        "expectancy_pct": 0.116,
+        "win_rate_pct": 57.95,
+        "profit_factor": 1.11,
+        "trades": 176
+      },
+      "x1.0": {
+        "expectancy_pct": -0.048,
+        "win_rate_pct": 57.39,
+        "profit_factor": 0.97,
+        "trades": 176
+      },
+      "x1.5": {
+        "expectancy_pct": -0.212,
+        "win_rate_pct": 57.39,
+        "profit_factor": 0.84,
+        "trades": 176
+      },
+      "x2.0": {
+        "expectancy_pct": -0.377,
+        "win_rate_pct": 55.11,
+        "profit_factor": 0.72,
+        "trades": 176
+      }
+    },
+    "candidate": {
+      "x0.0": {
+        "expectancy_pct": -0.084,
+        "win_rate_pct": 54.75,
+        "profit_factor": 0.94,
+        "trades": 2676
+      },
+      "x0.5": {
+        "expectancy_pct": -0.248,
+        "win_rate_pct": 53.4,
+        "profit_factor": 0.82,
+        "trades": 2676
+      },
+      "x1.0": {
+        "expectancy_pct": -0.412,
+        "win_rate_pct": 51.98,
+        "profit_factor": 0.71,
+        "trades": 2676
+      },
+      "x1.5": {
+        "expectancy_pct": -0.576,
+        "win_rate_pct": 51.08,
+        "profit_factor": 0.62,
+        "trades": 2676
+      },
+      "x2.0": {
+        "expectancy_pct": -0.74,
+        "win_rate_pct": 50.71,
+        "profit_factor": 0.54,
+        "trades": 2676
+      }
+    }
+  },
+  "ml": {
+    "per_symbol": {
+      "RELIANCE": {
+        "n_oos": 384,
+        "base_rate": 0.2708,
+        "mean_probability": 0.2709,
+        "brier": 0.1974,
+        "brier_skill_vs_base_rate": 0.0004,
+        "log_loss": 0.5839,
+        "roc_auc": 0.5159,
+        "pr_auc": 0.2945,
+        "accuracy": 0.7292,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.2709,
+            "actual": 0.2708
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 50.0266,
+          "ema_20_50_spread": 41.0204,
+          "causal_ob_proximity": 35.5206,
+          "atr_pct": 33.03,
+          "adx_14": 21.0195,
+          "realized_vol_20": 18.5218,
+          "overnight_gap_pct": 16.5179,
+          "ret_5": 15.5196,
+          "ret_20": 15.023,
+          "dist_support_20_pct": 13.5207
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6068
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6068
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6979
+          }
+        }
+      },
+      "TCS": {
+        "n_oos": 384,
+        "base_rate": 0.2578,
+        "mean_probability": 0.2579,
+        "brier": 0.1896,
+        "brier_skill_vs_base_rate": 0.0091,
+        "log_loss": 0.5663,
+        "roc_auc": 0.5601,
+        "pr_auc": 0.2996,
+        "accuracy": 0.7422,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 374,
+            "predicted": 0.2592,
+            "actual": 0.262
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 40.028,
+          "adx_14": 31.0234,
+          "atr_pct": 30.5225,
+          "causal_ob_proximity": 27.5191,
+          "realized_vol_20": 25.0275,
+          "macd_hist_norm": 24.0151,
+          "ema_20_50_spread": 18.5166,
+          "bb_pos": 16.0195,
+          "ret_5": 15.0229,
+          "ret_10": 14.5197
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.599
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5078
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5156
+          }
+        }
+      },
+      "INFY": {
+        "n_oos": 384,
+        "base_rate": 0.2318,
+        "mean_probability": 0.232,
+        "brier": 0.1732,
+        "brier_skill_vs_base_rate": 0.0272,
+        "log_loss": 0.526,
+        "roc_auc": 0.5858,
+        "pr_auc": 0.2701,
+        "accuracy": 0.7682,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 73,
+            "predicted": 0.1605,
+            "actual": 0.0548
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 311,
+            "predicted": 0.2488,
+            "actual": 0.2733
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 58.0244,
+          "realized_vol_20": 52.0196,
+          "ema_20_50_spread": 31.0216,
+          "adx_14": 25.0187,
+          "atr_pct": 20.0251,
+          "dist_support_20_pct": 20.0207,
+          "rel_volume": 20.0145,
+          "macd_hist_norm": 19.5243,
+          "causal_ob_proximity": 18.5205,
+          "ret_20": 18.0161
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6979
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6719
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6615
+          }
+        }
+      },
+      "HDFCBANK": {
+        "n_oos": 384,
+        "base_rate": 0.2526,
+        "mean_probability": 0.2526,
+        "brier": 0.187,
+        "brier_skill_vs_base_rate": 0.0098,
+        "log_loss": 0.5602,
+        "roc_auc": 0.5719,
+        "pr_auc": 0.3208,
+        "accuracy": 0.7474,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.2526,
+            "actual": 0.2526
+          }
+        ],
+        "top_features": {
+          "causal_ob_proximity": 52.027,
+          "ema_50_200_spread": 38.5241,
+          "adx_14": 37.5253,
+          "ema_20_50_spread": 26.0232,
+          "macd_hist_norm": 23.5252,
+          "realized_vol_20": 22.0215,
+          "ret_1": 22.0102,
+          "atr_pct": 20.518,
+          "candle_body_pct": 14.5095,
+          "dist_resistance_20_pct": 13.0195
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5911
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5833
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6693
+          }
+        }
+      },
+      "ICICIBANK": {
+        "n_oos": 384,
+        "base_rate": 0.2656,
+        "mean_probability": 0.2657,
+        "brier": 0.1899,
+        "brier_skill_vs_base_rate": 0.0266,
+        "log_loss": 0.5657,
+        "roc_auc": 0.6049,
+        "pr_auc": 0.3554,
+        "accuracy": 0.7344,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 11,
+            "predicted": 0.1578,
+            "actual": 0.0909
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 373,
+            "predicted": 0.2688,
+            "actual": 0.2708
+          }
+        ],
+        "top_features": {
+          "ema_20_50_spread": 51.526,
+          "adx_14": 41.5196,
+          "atr_pct": 41.5193,
+          "realized_vol_20": 39.5203,
+          "causal_ob_proximity": 30.5287,
+          "dist_support_20_pct": 21.517,
+          "macd_hist_norm": 21.0206,
+          "ret_1": 20.516,
+          "ema_9_20_spread": 18.0169,
+          "ema_50_200_spread": 17.5164
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4844
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4922
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4401
+          }
+        }
+      },
+      "SBIN": {
+        "n_oos": 384,
+        "base_rate": 0.3229,
+        "mean_probability": 0.323,
+        "brier": 0.2087,
+        "brier_skill_vs_base_rate": 0.0454,
+        "log_loss": 0.6061,
+        "roc_auc": 0.6621,
+        "pr_auc": 0.4658,
+        "accuracy": 0.6771,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 379,
+            "predicted": 0.3219,
+            "actual": 0.3166
+          }
+        ],
+        "top_features": {
+          "dist_support_20_pct": 38.0221,
+          "atr_pct": 35.0298,
+          "adx_14": 32.5249,
+          "ema_50_200_spread": 32.5191,
+          "ret_5": 24.0208,
+          "causal_ob_proximity": 23.5205,
+          "ema_20_50_spread": 22.0212,
+          "ret_20": 19.5218,
+          "realized_vol_20": 17.5151,
+          "ret_3": 17.0184
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4531
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4427
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4401
+          }
+        }
+      },
+      "LT": {
+        "n_oos": 384,
+        "base_rate": 0.3307,
+        "mean_probability": 0.3308,
+        "brier": 0.221,
+        "brier_skill_vs_base_rate": 0.0014,
+        "log_loss": 0.634,
+        "roc_auc": 0.5281,
+        "pr_auc": 0.3608,
+        "accuracy": 0.6693,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.3308,
+            "actual": 0.3307
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 47.5236,
+          "atr_pct": 43.0275,
+          "causal_ob_proximity": 35.021,
+          "adx_14": 32.0309,
+          "realized_vol_20": 27.0221,
+          "ema_20_50_spread": 26.5257,
+          "ema_9_20_spread": 24.0249,
+          "ret_3": 18.0156,
+          "ret_5": 16.0171,
+          "dist_vwap_pct": 15.5233
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.612
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6094
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5807
+          }
+        }
+      },
+      "ITC": {
+        "n_oos": 384,
+        "base_rate": 0.224,
+        "mean_probability": 0.224,
+        "brier": 0.1678,
+        "brier_skill_vs_base_rate": 0.0342,
+        "log_loss": 0.5152,
+        "roc_auc": 0.6749,
+        "pr_auc": 0.3831,
+        "accuracy": 0.776,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 71,
+            "predicted": 0.1791,
+            "actual": 0.0563
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 311,
+            "predicted": 0.2327,
+            "actual": 0.2572
+          }
+        ],
+        "top_features": {
+          "adx_14": 41.52,
+          "ema_50_200_spread": 33.0174,
+          "realized_vol_20": 32.0214,
+          "causal_ob_proximity": 31.5191,
+          "rsi_14": 22.5278,
+          "dist_resistance_20_pct": 22.5167,
+          "macd_hist_norm": 21.0188,
+          "ret_3": 18.0173,
+          "ema_20_50_spread": 15.5223,
+          "ret_1": 15.5186
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6484
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6068
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.625
+          }
+        }
+      },
+      "BHARTIARTL": {
+        "n_oos": 384,
+        "base_rate": 0.3021,
+        "mean_probability": 0.3024,
+        "brier": 0.2012,
+        "brier_skill_vs_base_rate": 0.0458,
+        "log_loss": 0.5875,
+        "roc_auc": 0.5982,
+        "pr_auc": 0.3873,
+        "accuracy": 0.7109,
+        "precision": 0.8571,
+        "recall": 0.0517,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 26,
+            "predicted": 0.125,
+            "actual": 0.0
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 339,
+            "predicted": 0.3068,
+            "actual": 0.3097
+          },
+          {
+            "bin": "0.4-0.6",
+            "n": 19,
+            "predicted": 0.4675,
+            "actual": 0.5789
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 61.0237,
+          "macd_hist_norm": 39.0295,
+          "adx_14": 32.5191,
+          "causal_ob_proximity": 27.0215,
+          "rel_volume": 23.5177,
+          "ema_20_50_spread": 23.0178,
+          "realized_vol_20": 17.52,
+          "ret_20": 16.5168,
+          "overnight_gap_pct": 16.016,
+          "vol_zscore_20": 15.5119
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4714
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4557
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4896
+          }
+        }
+      },
+      "AXISBANK": {
+        "n_oos": 384,
+        "base_rate": 0.2891,
+        "mean_probability": 0.2891,
+        "brier": 0.2044,
+        "brier_skill_vs_base_rate": 0.0052,
+        "log_loss": 0.5987,
+        "roc_auc": 0.5719,
+        "pr_auc": 0.3379,
+        "accuracy": 0.7109,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.2891,
+            "actual": 0.2891
+          }
+        ],
+        "top_features": {
+          "adx_14": 40.5255,
+          "ema_50_200_spread": 38.0243,
+          "causal_ob_proximity": 31.5261,
+          "ema_9_20_spread": 26.0265,
+          "ema_20_50_spread": 23.5245,
+          "ret_20": 22.5225,
+          "atr_pct": 21.0254,
+          "dist_vwap_pct": 21.0216,
+          "realized_vol_20": 20.0208,
+          "macd_hist_norm": 19.0223
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6302
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.625
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6771
+          }
+        }
+      },
+      "KOTAKBANK": {
+        "n_oos": 384,
+        "base_rate": 0.2917,
+        "mean_probability": 0.2917,
+        "brier": 0.2037,
+        "brier_skill_vs_base_rate": 0.014,
+        "log_loss": 0.5965,
+        "roc_auc": 0.5954,
+        "pr_auc": 0.3467,
+        "accuracy": 0.7083,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 382,
+            "predicted": 0.2911,
+            "actual": 0.2932
+          }
+        ],
+        "top_features": {
+          "realized_vol_20": 51.5274,
+          "ema_50_200_spread": 38.0226,
+          "atr_pct": 31.0211,
+          "macd_hist_norm": 25.5227,
+          "dist_support_20_pct": 22.0255,
+          "adx_14": 21.0188,
+          "candle_body_pct": 19.5136,
+          "ret_10": 19.0212,
+          "ret_20": 19.021,
+          "bb_pos": 18.5209
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6719
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6406
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6745
+          }
+        }
+      },
+      "MARUTI": {
+        "n_oos": 384,
+        "base_rate": 0.3073,
+        "mean_probability": 0.3074,
+        "brier": 0.1973,
+        "brier_skill_vs_base_rate": 0.073,
+        "log_loss": 0.5768,
+        "roc_auc": 0.6262,
+        "pr_auc": 0.4194,
+        "accuracy": 0.7083,
+        "precision": 0.75,
+        "recall": 0.0763,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 38,
+            "predicted": 0.1073,
+            "actual": 0.0263
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 320,
+            "predicted": 0.3138,
+            "actual": 0.3187
+          },
+          {
+            "bin": "0.4-0.6",
+            "n": 21,
+            "predicted": 0.466,
+            "actual": 0.4762
+          }
+        ],
+        "top_features": {
+          "atr_pct": 38.0301,
+          "realized_vol_20": 38.0221,
+          "adx_14": 36.5215,
+          "ema_50_200_spread": 35.5192,
+          "ema_20_50_spread": 32.5209,
+          "overnight_gap_pct": 25.015,
+          "ret_10": 24.0248,
+          "macd_hist_norm": 21.5237,
+          "ret_20": 19.5168,
+          "ema_9_20_spread": 15.5171
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5755
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6146
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5729
+          }
+        }
+      }
+    },
+    "pooled": {
+      "n_oos": 4608,
+      "symbols": 12,
+      "base_rate": 0.2789,
+      "brier": 0.1951,
+      "brier_skill_vs_base_rate": 0.0243,
+      "log_loss": 0.5764,
+      "roc_auc": 0.5913,
+      "pr_auc": 0.3534,
+      "accuracy": 0.7235,
+      "precision": 0.1339,
+      "recall": 0.0107
+    },
+    "feature_drift_psi": {
+      "RELIANCE": {
+        "atr_pct": 0.6572,
+        "adx_14": 0.33
+      },
+      "TCS": {
+        "adx_14": 0.171,
+        "atr_pct": 1.2269
+      },
+      "INFY": {
+        "adx_14": 0.093,
+        "atr_pct": 0.1974
+      },
+      "HDFCBANK": {
+        "adx_14": 0.0858,
+        "atr_pct": 0.8744
+      },
+      "ICICIBANK": {
+        "adx_14": 0.0228,
+        "atr_pct": 0.1976
+      },
+      "SBIN": {
+        "atr_pct": 0.5856,
+        "adx_14": 0.2324
+      },
+      "LT": {
+        "atr_pct": 1.2413,
+        "adx_14": 0.0086
+      },
+      "ITC": {
+        "adx_14": 0.6268,
+        "rsi_14": 0.1572
+      },
+      "BHARTIARTL": {
+        "adx_14": 0.023
+      },
+      "AXISBANK": {
+        "adx_14": 0.2412,
+        "atr_pct": 0.4907
+      },
+      "KOTAKBANK": {
+        "atr_pct": 0.1964,
+        "adx_14": 0.0727
+      },
+      "MARUTI": {
+        "atr_pct": 0.4935,
+        "adx_14": 0.6077
+      }
+    }
+  },
+  "strategy_ranking_source": "D:\\bitStockz\\docs\\baseline_metrics.json",
+  "strategy_ranking": {
+    "ADX_EMA50_HTF_STRUCTURE": {
+      "trades": 769,
+      "win_rate_pct": 54.23,
+      "expectancy_pct": -0.344,
+      "profit_factor": 0.77,
+      "avg_win_pct": 2.01,
+      "avg_loss_pct": 3.13,
+      "net_return_pct": -49.24,
+      "total_costs_inr": 482176.89,
+      "max_consec_losses": 10
+    },
+    "ANCHORED_VWAP_VP_ORDER_BLOCK": {
+      "trades": 626,
+      "win_rate_pct": 57.83,
+      "expectancy_pct": -0.175,
+      "profit_factor": 0.86,
+      "avg_win_pct": 2.01,
+      "avg_loss_pct": 3.17,
+      "net_return_pct": -23.22,
+      "total_costs_inr": 397780.33,
+      "max_consec_losses": 7
+    },
+    "ATR_DONCHIAN_RS_NIFTY": {
+      "trades": 304,
+      "win_rate_pct": 50.99,
+      "expectancy_pct": -0.412,
+      "profit_factor": 0.72,
+      "avg_win_pct": 2.1,
+      "avg_loss_pct": 3.03,
+      "net_return_pct": -24.6,
+      "total_costs_inr": 194143.24,
+      "max_consec_losses": 10
+    },
+    "BOLLINGER_SQUEEZE_MACD_VOLUME": {
+      "trades": 164,
+      "win_rate_pct": 54.27,
+      "expectancy_pct": -0.214,
+      "profit_factor": 0.83,
+      "avg_win_pct": 1.94,
+      "avg_loss_pct": 2.77,
+      "net_return_pct": -7.02,
+      "total_costs_inr": 106385.03,
+      "max_consec_losses": 7
+    },
+    "EMA20_PULLBACK_FVG_ENGULFING": {
+      "trades": 194,
+      "win_rate_pct": 47.94,
+      "expectancy_pct": -0.651,
+      "profit_factor": 0.58,
+      "avg_win_pct": 1.83,
+      "avg_loss_pct": 2.94,
+      "net_return_pct": -24.67,
+      "total_costs_inr": 124652.27,
+      "max_consec_losses": 7
+    },
+    "EMA_9_20_VWAP_RSI": {
+      "trades": 1159,
+      "win_rate_pct": 51.08,
+      "expectancy_pct": -0.463,
+      "profit_factor": 0.68,
+      "avg_win_pct": 1.97,
+      "avg_loss_pct": 3.0,
+      "net_return_pct": -102.48,
+      "total_costs_inr": 717670.66,
+      "max_consec_losses": 12
+    },
+    "ORB_VWAP_REL_VOLUME": {
+      "trades": 539,
+      "win_rate_pct": 51.95,
+      "expectancy_pct": -0.417,
+      "profit_factor": 0.71,
+      "avg_win_pct": 2.03,
+      "avg_loss_pct": 3.06,
+      "net_return_pct": -43.79,
+      "total_costs_inr": 339127.57,
+      "max_consec_losses": 10
+    },
+    "RSI_OBV_DIVERGENCE_SUPPORT": {
+      "trades": 328,
+      "win_rate_pct": 58.54,
+      "expectancy_pct": -0.145,
+      "profit_factor": 0.88,
+      "avg_win_pct": 1.97,
+      "avg_loss_pct": 3.13,
+      "net_return_pct": -9.89,
+      "total_costs_inr": 212103.62,
+      "max_consec_losses": 10
+    },
+    "ST_20D_HIGH_BREAKOUT": {
+      "trades": 532,
+      "win_rate_pct": 49.62,
+      "expectancy_pct": -0.452,
+      "profit_factor": 0.7,
+      "avg_win_pct": 2.08,
+      "avg_loss_pct": 2.94,
+      "net_return_pct": -46.1,
+      "total_costs_inr": 334652.02,
+      "max_consec_losses": 9
+    },
+    "ST_DAILY_BOS_RETEST": {
+      "trades": 263,
+      "win_rate_pct": 46.01,
+      "expectancy_pct": -0.633,
+      "profit_factor": 0.6,
+      "avg_win_pct": 2.04,
+      "avg_loss_pct": 2.91,
+      "net_return_pct": -32.37,
+      "total_costs_inr": 168220.81,
+      "max_consec_losses": 9
+    },
+    "ST_DAILY_FVG_ORDER_BLOCK": {
+      "trades": 917,
+      "win_rate_pct": 51.69,
+      "expectancy_pct": -0.411,
+      "profit_factor": 0.71,
+      "avg_win_pct": 1.99,
+      "avg_loss_pct": 2.98,
+      "net_return_pct": -71.53,
+      "total_costs_inr": 570273.05,
+      "max_consec_losses": 12
+    },
+    "ST_EMA20_PULLBACK": {
+      "trades": 566,
+      "win_rate_pct": 51.24,
+      "expectancy_pct": -0.355,
+      "profit_factor": 0.74,
+      "avg_win_pct": 1.94,
+      "avg_loss_pct": 2.77,
+      "net_return_pct": -38.96,
+      "total_costs_inr": 361493.83,
+      "max_consec_losses": 9
+    },
+    "ST_MULTI_TIMEFRAME_SMC": {
+      "trades": 917,
+      "win_rate_pct": 51.69,
+      "expectancy_pct": -0.411,
+      "profit_factor": 0.71,
+      "avg_win_pct": 1.99,
+      "avg_loss_pct": 2.98,
+      "net_return_pct": -71.53,
+      "total_costs_inr": 570273.05,
+      "max_consec_losses": 12
+    },
+    "ST_NR7_INSIDE_BAR_BREAKOUT": {
+      "trades": 653,
+      "win_rate_pct": 52.22,
+      "expectancy_pct": -0.389,
+      "profit_factor": 0.73,
+      "avg_win_pct": 2.0,
+      "avg_loss_pct": 3.0,
+      "net_return_pct": -49.61,
+      "total_costs_inr": 411877.9,
+      "max_consec_losses": 7
+    },
+    "ST_RSI_DIVERGENCE": {
+      "trades": 332,
+      "win_rate_pct": 56.33,
+      "expectancy_pct": -0.259,
+      "profit_factor": 0.8,
+      "avg_win_pct": 1.95,
+      "avg_loss_pct": 3.11,
+      "net_return_pct": -17.55,
+      "total_costs_inr": 213424.33,
+      "max_consec_losses": 10
+    },
+    "ST_SUPERTREND_EMA50": {
+      "trades": 993,
+      "win_rate_pct": 53.07,
+      "expectancy_pct": -0.376,
+      "profit_factor": 0.74,
+      "avg_win_pct": 2.03,
+      "avg_loss_pct": 3.09,
+      "net_return_pct": -70.73,
+      "total_costs_inr": 621469.54,
+      "max_consec_losses": 10
+    },
+    "ST_VOLUME_EXPANSION_BREAKOUT": {
+      "trades": 324,
+      "win_rate_pct": 47.84,
+      "expectancy_pct": -0.594,
+      "profit_factor": 0.63,
+      "avg_win_pct": 2.09,
+      "avg_loss_pct": 3.06,
+      "net_return_pct": -37.15,
+      "total_costs_inr": 205566.78,
+      "max_consec_losses": 8
+    },
+    "SUPERTREND_ADX_VOLUME": {
+      "trades": 596,
+      "win_rate_pct": 56.54,
+      "expectancy_pct": -0.226,
+      "profit_factor": 0.84,
+      "avg_win_pct": 2.03,
+      "avg_loss_pct": 3.16,
+      "net_return_pct": -24.8,
+      "total_costs_inr": 377730.34,
+      "max_consec_losses": 9
+    },
+    "VWAP_RECLAIM_SWEEP_CHOCH": {
+      "trades": 494,
+      "win_rate_pct": 51.82,
+      "expectancy_pct": -0.332,
+      "profit_factor": 0.75,
+      "avg_win_pct": 1.99,
+      "avg_loss_pct": 2.83,
+      "net_return_pct": -33.1,
+      "total_costs_inr": 313773.43,
+      "max_consec_losses": 12
+    }
+  },
+  "runs": [
+    {
+      "symbol": "RELIANCE",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 496,
+        "delivered": 4,
+        "delivery_rate_pct": 0.81,
+        "actions": {
+          "WAIT": 492,
+          "SELL": 4
+        },
+        "blocked_by_stage": {
+          "REGIME": 282,
+          "HTF_BIAS": 129,
+          "TRIGGER": 44,
+          "ML_VETO": 37
+        },
+        "lifecycle_states": {
+          "NEW": 333,
+          "ACTIVE": 5,
+          "STOP_HIT": 152,
+          "INVALIDATED": 6
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 492,
+          "PASS": 4
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2708,
+        "mean_probability": 0.2709,
+        "brier": 0.1974,
+        "brier_skill_vs_base_rate": 0.0004,
+        "log_loss": 0.5839,
+        "roc_auc": 0.5159,
+        "pr_auc": 0.2945,
+        "accuracy": 0.7292,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.2709,
+            "actual": 0.2708
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 50.0266,
+          "ema_20_50_spread": 41.0204,
+          "causal_ob_proximity": 35.5206,
+          "atr_pct": 33.03,
+          "adx_14": 21.0195,
+          "realized_vol_20": 18.5218,
+          "overnight_gap_pct": 16.5179,
+          "ret_5": 15.5196,
+          "ret_20": 15.023,
+          "dist_support_20_pct": 13.5207
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6068
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6068
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6979
+          }
+        }
+      }
+    },
+    {
+      "symbol": "TCS",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 477,
+        "delivered": 10,
+        "delivery_rate_pct": 2.1,
+        "actions": {
+          "WAIT": 467,
+          "SELL": 10
+        },
+        "blocked_by_stage": {
+          "REGIME": 254,
+          "TRIGGER": 84,
+          "HTF_BIAS": 79,
+          "ML_VETO": 50
+        },
+        "lifecycle_states": {
+          "NEW": 338,
+          "ACTIVE": 7,
+          "STOP_HIT": 55,
+          "INVALIDATED": 77
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 467,
+          "PASS": 10
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2578,
+        "mean_probability": 0.2579,
+        "brier": 0.1896,
+        "brier_skill_vs_base_rate": 0.0091,
+        "log_loss": 0.5663,
+        "roc_auc": 0.5601,
+        "pr_auc": 0.2996,
+        "accuracy": 0.7422,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 374,
+            "predicted": 0.2592,
+            "actual": 0.262
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 40.028,
+          "adx_14": 31.0234,
+          "atr_pct": 30.5225,
+          "causal_ob_proximity": 27.5191,
+          "realized_vol_20": 25.0275,
+          "macd_hist_norm": 24.0151,
+          "ema_20_50_spread": 18.5166,
+          "bb_pos": 16.0195,
+          "ret_5": 15.0229,
+          "ret_10": 14.5197
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.599
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5078
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5156
+          }
+        }
+      }
+    },
+    {
+      "symbol": "INFY",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 486,
+        "delivered": 4,
+        "delivery_rate_pct": 0.82,
+        "actions": {
+          "WAIT": 482,
+          "SELL": 1,
+          "BUY": 3
+        },
+        "blocked_by_stage": {
+          "REGIME": 254,
+          "HTF_BIAS": 134,
+          "TRIGGER": 58,
+          "ML_VETO": 36
+        },
+        "lifecycle_states": {
+          "NEW": 287,
+          "ACTIVE": 3,
+          "INVALIDATED": 196
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 482,
+          "PASS": 4
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2318,
+        "mean_probability": 0.232,
+        "brier": 0.1732,
+        "brier_skill_vs_base_rate": 0.0272,
+        "log_loss": 0.526,
+        "roc_auc": 0.5858,
+        "pr_auc": 0.2701,
+        "accuracy": 0.7682,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 73,
+            "predicted": 0.1605,
+            "actual": 0.0548
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 311,
+            "predicted": 0.2488,
+            "actual": 0.2733
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 58.0244,
+          "realized_vol_20": 52.0196,
+          "ema_20_50_spread": 31.0216,
+          "adx_14": 25.0187,
+          "atr_pct": 20.0251,
+          "dist_support_20_pct": 20.0207,
+          "rel_volume": 20.0145,
+          "macd_hist_norm": 19.5243,
+          "causal_ob_proximity": 18.5205,
+          "ret_20": 18.0161
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6979
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6719
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6615
+          }
+        }
+      }
+    },
+    {
+      "symbol": "HDFCBANK",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 483,
+        "delivered": 7,
+        "delivery_rate_pct": 1.45,
+        "actions": {
+          "WAIT": 476,
+          "BUY": 3,
+          "SELL": 4
+        },
+        "blocked_by_stage": {
+          "REGIME": 264,
+          "HTF_BIAS": 107,
+          "ML_VETO": 55,
+          "TRIGGER": 50
+        },
+        "lifecycle_states": {
+          "NEW": 363,
+          "ACTIVE": 9,
+          "STOP_HIT": 29,
+          "INVALIDATED": 82
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 476,
+          "PASS": 7
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2526,
+        "mean_probability": 0.2526,
+        "brier": 0.187,
+        "brier_skill_vs_base_rate": 0.0098,
+        "log_loss": 0.5602,
+        "roc_auc": 0.5719,
+        "pr_auc": 0.3208,
+        "accuracy": 0.7474,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.2526,
+            "actual": 0.2526
+          }
+        ],
+        "top_features": {
+          "causal_ob_proximity": 52.027,
+          "ema_50_200_spread": 38.5241,
+          "adx_14": 37.5253,
+          "ema_20_50_spread": 26.0232,
+          "macd_hist_norm": 23.5252,
+          "realized_vol_20": 22.0215,
+          "ret_1": 22.0102,
+          "atr_pct": 20.518,
+          "candle_body_pct": 14.5095,
+          "dist_resistance_20_pct": 13.0195
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5911
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5833
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6693
+          }
+        }
+      }
+    },
+    {
+      "symbol": "ICICIBANK",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 438,
+        "delivered": 8,
+        "delivery_rate_pct": 1.83,
+        "actions": {
+          "WAIT": 430,
+          "BUY": 8
+        },
+        "blocked_by_stage": {
+          "REGIME": 243,
+          "HTF_BIAS": 124,
+          "TRIGGER": 42,
+          "ML_VETO": 21
+        },
+        "lifecycle_states": {
+          "NEW": 173,
+          "ACTIVE": 11,
+          "STOP_HIT": 10,
+          "INVALIDATED": 244
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 430,
+          "PASS": 8
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2656,
+        "mean_probability": 0.2657,
+        "brier": 0.1899,
+        "brier_skill_vs_base_rate": 0.0266,
+        "log_loss": 0.5657,
+        "roc_auc": 0.6049,
+        "pr_auc": 0.3554,
+        "accuracy": 0.7344,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 11,
+            "predicted": 0.1578,
+            "actual": 0.0909
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 373,
+            "predicted": 0.2688,
+            "actual": 0.2708
+          }
+        ],
+        "top_features": {
+          "ema_20_50_spread": 51.526,
+          "adx_14": 41.5196,
+          "atr_pct": 41.5193,
+          "realized_vol_20": 39.5203,
+          "causal_ob_proximity": 30.5287,
+          "dist_support_20_pct": 21.517,
+          "macd_hist_norm": 21.0206,
+          "ret_1": 20.516,
+          "ema_9_20_spread": 18.0169,
+          "ema_50_200_spread": 17.5164
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4844
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4922
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4401
+          }
+        }
+      }
+    },
+    {
+      "symbol": "SBIN",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 457,
+        "delivered": 34,
+        "delivery_rate_pct": 7.44,
+        "actions": {
+          "WAIT": 423,
+          "BUY": 34
+        },
+        "blocked_by_stage": {
+          "REGIME": 246,
+          "HTF_BIAS": 92,
+          "TRIGGER": 66,
+          "ML_VETO": 19
+        },
+        "lifecycle_states": {
+          "NEW": 253,
+          "ACTIVE": 28,
+          "INVALIDATED": 176
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 423,
+          "PASS": 34
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3229,
+        "mean_probability": 0.323,
+        "brier": 0.2087,
+        "brier_skill_vs_base_rate": 0.0454,
+        "log_loss": 0.6061,
+        "roc_auc": 0.6621,
+        "pr_auc": 0.4658,
+        "accuracy": 0.6771,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 379,
+            "predicted": 0.3219,
+            "actual": 0.3166
+          }
+        ],
+        "top_features": {
+          "dist_support_20_pct": 38.0221,
+          "atr_pct": 35.0298,
+          "adx_14": 32.5249,
+          "ema_50_200_spread": 32.5191,
+          "ret_5": 24.0208,
+          "causal_ob_proximity": 23.5205,
+          "ema_20_50_spread": 22.0212,
+          "ret_20": 19.5218,
+          "realized_vol_20": 17.5151,
+          "ret_3": 17.0184
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4531
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4427
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4401
+          }
+        }
+      }
+    },
+    {
+      "symbol": "LT",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 475,
+        "delivered": 20,
+        "delivery_rate_pct": 4.21,
+        "actions": {
+          "WAIT": 455,
+          "BUY": 20
+        },
+        "blocked_by_stage": {
+          "REGIME": 258,
+          "HTF_BIAS": 83,
+          "TRIGGER": 81,
+          "ML_VETO": 33
+        },
+        "lifecycle_states": {
+          "NEW": 264,
+          "ACTIVE": 16,
+          "INVALIDATED": 195
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 455,
+          "PASS": 20
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3307,
+        "mean_probability": 0.3308,
+        "brier": 0.221,
+        "brier_skill_vs_base_rate": 0.0014,
+        "log_loss": 0.634,
+        "roc_auc": 0.5281,
+        "pr_auc": 0.3608,
+        "accuracy": 0.6693,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.3308,
+            "actual": 0.3307
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 47.5236,
+          "atr_pct": 43.0275,
+          "causal_ob_proximity": 35.021,
+          "adx_14": 32.0309,
+          "realized_vol_20": 27.0221,
+          "ema_20_50_spread": 26.5257,
+          "ema_9_20_spread": 24.0249,
+          "ret_3": 18.0156,
+          "ret_5": 16.0171,
+          "dist_vwap_pct": 15.5233
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.612
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6094
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5807
+          }
+        }
+      }
+    },
+    {
+      "symbol": "ITC",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 456,
+        "delivered": 9,
+        "delivery_rate_pct": 1.97,
+        "actions": {
+          "WAIT": 447,
+          "SELL": 9
+        },
+        "blocked_by_stage": {
+          "REGIME": 262,
+          "HTF_BIAS": 73,
+          "ML_VETO": 67,
+          "TRIGGER": 45
+        },
+        "lifecycle_states": {
+          "NEW": 207,
+          "ACTIVE": 5,
+          "INVALIDATED": 244
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 447,
+          "PASS": 9
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.224,
+        "mean_probability": 0.224,
+        "brier": 0.1678,
+        "brier_skill_vs_base_rate": 0.0342,
+        "log_loss": 0.5152,
+        "roc_auc": 0.6749,
+        "pr_auc": 0.3831,
+        "accuracy": 0.776,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 71,
+            "predicted": 0.1791,
+            "actual": 0.0563
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 311,
+            "predicted": 0.2327,
+            "actual": 0.2572
+          }
+        ],
+        "top_features": {
+          "adx_14": 41.52,
+          "ema_50_200_spread": 33.0174,
+          "realized_vol_20": 32.0214,
+          "causal_ob_proximity": 31.5191,
+          "rsi_14": 22.5278,
+          "dist_resistance_20_pct": 22.5167,
+          "macd_hist_norm": 21.0188,
+          "ret_3": 18.0173,
+          "ema_20_50_spread": 15.5223,
+          "ret_1": 15.5186
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6484
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6068
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.625
+          }
+        }
+      }
+    },
+    {
+      "symbol": "BHARTIARTL",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 462,
+        "delivered": 15,
+        "delivery_rate_pct": 3.25,
+        "actions": {
+          "WAIT": 447,
+          "BUY": 14,
+          "SELL": 1
+        },
+        "blocked_by_stage": {
+          "REGIME": 247,
+          "HTF_BIAS": 104,
+          "TRIGGER": 53,
+          "ML_VETO": 43
+        },
+        "lifecycle_states": {
+          "NEW": 188,
+          "ACTIVE": 16,
+          "INVALIDATED": 244,
+          "STOP_HIT": 14
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 447,
+          "PASS": 15
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3021,
+        "mean_probability": 0.3024,
+        "brier": 0.2012,
+        "brier_skill_vs_base_rate": 0.0458,
+        "log_loss": 0.5875,
+        "roc_auc": 0.5982,
+        "pr_auc": 0.3873,
+        "accuracy": 0.7109,
+        "precision": 0.8571,
+        "recall": 0.0517,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 26,
+            "predicted": 0.125,
+            "actual": 0.0
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 339,
+            "predicted": 0.3068,
+            "actual": 0.3097
+          },
+          {
+            "bin": "0.4-0.6",
+            "n": 19,
+            "predicted": 0.4675,
+            "actual": 0.5789
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 61.0237,
+          "macd_hist_norm": 39.0295,
+          "adx_14": 32.5191,
+          "causal_ob_proximity": 27.0215,
+          "rel_volume": 23.5177,
+          "ema_20_50_spread": 23.0178,
+          "realized_vol_20": 17.52,
+          "ret_20": 16.5168,
+          "overnight_gap_pct": 16.016,
+          "vol_zscore_20": 15.5119
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4714
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4557
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4896
+          }
+        }
+      }
+    },
+    {
+      "symbol": "AXISBANK",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 492,
+        "delivered": 20,
+        "delivery_rate_pct": 4.07,
+        "actions": {
+          "WAIT": 472,
+          "BUY": 20
+        },
+        "blocked_by_stage": {
+          "REGIME": 282,
+          "HTF_BIAS": 131,
+          "TRIGGER": 40,
+          "ML_VETO": 19
+        },
+        "lifecycle_states": {
+          "NEW": 276,
+          "INVALIDATED": 193,
+          "ACTIVE": 14,
+          "STOP_HIT": 9
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 472,
+          "PASS": 20
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2891,
+        "mean_probability": 0.2891,
+        "brier": 0.2044,
+        "brier_skill_vs_base_rate": 0.0052,
+        "log_loss": 0.5987,
+        "roc_auc": 0.5719,
+        "pr_auc": 0.3379,
+        "accuracy": 0.7109,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.2891,
+            "actual": 0.2891
+          }
+        ],
+        "top_features": {
+          "adx_14": 40.5255,
+          "ema_50_200_spread": 38.0243,
+          "causal_ob_proximity": 31.5261,
+          "ema_9_20_spread": 26.0265,
+          "ema_20_50_spread": 23.5245,
+          "ret_20": 22.5225,
+          "atr_pct": 21.0254,
+          "dist_vwap_pct": 21.0216,
+          "realized_vol_20": 20.0208,
+          "macd_hist_norm": 19.0223
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6302
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.625
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6771
+          }
+        }
+      }
+    },
+    {
+      "symbol": "KOTAKBANK",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 421,
+        "delivered": 4,
+        "delivery_rate_pct": 0.95,
+        "actions": {
+          "WAIT": 417,
+          "BUY": 4
+        },
+        "blocked_by_stage": {
+          "REGIME": 235,
+          "HTF_BIAS": 107,
+          "TRIGGER": 43,
+          "ML_VETO": 32
+        },
+        "lifecycle_states": {
+          "NEW": 329,
+          "ACTIVE": 3,
+          "INVALIDATED": 89
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 417,
+          "PASS": 4
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2917,
+        "mean_probability": 0.2917,
+        "brier": 0.2037,
+        "brier_skill_vs_base_rate": 0.014,
+        "log_loss": 0.5965,
+        "roc_auc": 0.5954,
+        "pr_auc": 0.3467,
+        "accuracy": 0.7083,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 382,
+            "predicted": 0.2911,
+            "actual": 0.2932
+          }
+        ],
+        "top_features": {
+          "realized_vol_20": 51.5274,
+          "ema_50_200_spread": 38.0226,
+          "atr_pct": 31.0211,
+          "macd_hist_norm": 25.5227,
+          "dist_support_20_pct": 22.0255,
+          "adx_14": 21.0188,
+          "candle_body_pct": 19.5136,
+          "ret_10": 19.0212,
+          "ret_20": 19.021,
+          "bb_pos": 18.5209
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6719
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6406
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6745
+          }
+        }
+      }
+    },
+    {
+      "symbol": "MARUTI",
+      "horizon": "short_term",
+      "bars": 615,
+      "funnel": {
+        "candidates": 470,
+        "delivered": 33,
+        "delivery_rate_pct": 7.02,
+        "actions": {
+          "WAIT": 437,
+          "BUY": 14,
+          "SELL": 19
+        },
+        "blocked_by_stage": {
+          "REGIME": 261,
+          "HTF_BIAS": 87,
+          "TRIGGER": 61,
+          "ML_VETO": 28
+        },
+        "lifecycle_states": {
+          "NEW": 206,
+          "INVALIDATED": 227,
+          "ACTIVE": 37
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 437,
+          "PASS": 33
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3073,
+        "mean_probability": 0.3074,
+        "brier": 0.1973,
+        "brier_skill_vs_base_rate": 0.073,
+        "log_loss": 0.5768,
+        "roc_auc": 0.6262,
+        "pr_auc": 0.4194,
+        "accuracy": 0.7083,
+        "precision": 0.75,
+        "recall": 0.0763,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 38,
+            "predicted": 0.1073,
+            "actual": 0.0263
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 320,
+            "predicted": 0.3138,
+            "actual": 0.3187
+          },
+          {
+            "bin": "0.4-0.6",
+            "n": 21,
+            "predicted": 0.466,
+            "actual": 0.4762
+          }
+        ],
+        "top_features": {
+          "atr_pct": 38.0301,
+          "realized_vol_20": 38.0221,
+          "adx_14": 36.5215,
+          "ema_50_200_spread": 35.5192,
+          "ema_20_50_spread": 32.5209,
+          "overnight_gap_pct": 25.015,
+          "ret_10": 24.0248,
+          "macd_hist_norm": 21.5237,
+          "ret_20": 19.5168,
+          "ema_9_20_spread": 15.5171
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5755
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6146
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5729
+          }
+        }
+      }
+    },
+    {
+      "symbol": "RELIANCE",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 524,
+        "delivered": 4,
+        "delivery_rate_pct": 0.76,
+        "actions": {
+          "WAIT": 520,
+          "SELL": 4
+        },
+        "blocked_by_stage": {
+          "REGIME": 290,
+          "HTF_BIAS": 156,
+          "ML_VETO": 41,
+          "TRIGGER": 33
+        },
+        "lifecycle_states": {
+          "NEW": 364,
+          "ACTIVE": 5,
+          "STOP_HIT": 149,
+          "INVALIDATED": 6
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 520,
+          "PASS": 4
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2708,
+        "mean_probability": 0.2709,
+        "brier": 0.1974,
+        "brier_skill_vs_base_rate": 0.0004,
+        "log_loss": 0.5839,
+        "roc_auc": 0.5159,
+        "pr_auc": 0.2945,
+        "accuracy": 0.7292,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.2709,
+            "actual": 0.2708
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 50.0266,
+          "ema_20_50_spread": 41.0204,
+          "causal_ob_proximity": 35.5206,
+          "atr_pct": 33.03,
+          "adx_14": 21.0195,
+          "realized_vol_20": 18.5218,
+          "overnight_gap_pct": 16.5179,
+          "ret_5": 15.5196,
+          "ret_20": 15.023,
+          "dist_support_20_pct": 13.5207
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6068
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6068
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6979
+          }
+        }
+      }
+    },
+    {
+      "symbol": "TCS",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 521,
+        "delivered": 9,
+        "delivery_rate_pct": 1.73,
+        "actions": {
+          "WAIT": 512,
+          "SELL": 9
+        },
+        "blocked_by_stage": {
+          "REGIME": 279,
+          "HTF_BIAS": 103,
+          "TRIGGER": 81,
+          "ML_VETO": 49
+        },
+        "lifecycle_states": {
+          "NEW": 372,
+          "ACTIVE": 10,
+          "STOP_HIT": 60,
+          "INVALIDATED": 79
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 512,
+          "PASS": 9
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2578,
+        "mean_probability": 0.2579,
+        "brier": 0.1896,
+        "brier_skill_vs_base_rate": 0.0091,
+        "log_loss": 0.5663,
+        "roc_auc": 0.5601,
+        "pr_auc": 0.2996,
+        "accuracy": 0.7422,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 374,
+            "predicted": 0.2592,
+            "actual": 0.262
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 40.028,
+          "adx_14": 31.0234,
+          "atr_pct": 30.5225,
+          "causal_ob_proximity": 27.5191,
+          "realized_vol_20": 25.0275,
+          "macd_hist_norm": 24.0151,
+          "ema_20_50_spread": 18.5166,
+          "bb_pos": 16.0195,
+          "ret_5": 15.0229,
+          "ret_10": 14.5197
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.599
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5078
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5156
+          }
+        }
+      }
+    },
+    {
+      "symbol": "INFY",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 521,
+        "delivered": 4,
+        "delivery_rate_pct": 0.77,
+        "actions": {
+          "WAIT": 517,
+          "SELL": 1,
+          "BUY": 3
+        },
+        "blocked_by_stage": {
+          "REGIME": 278,
+          "HTF_BIAS": 146,
+          "TRIGGER": 51,
+          "ML_VETO": 42
+        },
+        "lifecycle_states": {
+          "NEW": 306,
+          "ACTIVE": 3,
+          "INVALIDATED": 212
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 517,
+          "PASS": 4
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2318,
+        "mean_probability": 0.232,
+        "brier": 0.1732,
+        "brier_skill_vs_base_rate": 0.0272,
+        "log_loss": 0.526,
+        "roc_auc": 0.5858,
+        "pr_auc": 0.2701,
+        "accuracy": 0.7682,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 73,
+            "predicted": 0.1605,
+            "actual": 0.0548
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 311,
+            "predicted": 0.2488,
+            "actual": 0.2733
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 58.0244,
+          "realized_vol_20": 52.0196,
+          "ema_20_50_spread": 31.0216,
+          "adx_14": 25.0187,
+          "atr_pct": 20.0251,
+          "dist_support_20_pct": 20.0207,
+          "rel_volume": 20.0145,
+          "macd_hist_norm": 19.5243,
+          "causal_ob_proximity": 18.5205,
+          "ret_20": 18.0161
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6979
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6719
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6615
+          }
+        }
+      }
+    },
+    {
+      "symbol": "HDFCBANK",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 508,
+        "delivered": 9,
+        "delivery_rate_pct": 1.77,
+        "actions": {
+          "WAIT": 499,
+          "BUY": 3,
+          "SELL": 6
+        },
+        "blocked_by_stage": {
+          "REGIME": 272,
+          "HTF_BIAS": 121,
+          "ML_VETO": 60,
+          "TRIGGER": 46
+        },
+        "lifecycle_states": {
+          "NEW": 338,
+          "INVALIDATED": 129,
+          "ACTIVE": 15,
+          "STOP_HIT": 26
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 499,
+          "PASS": 9
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2526,
+        "mean_probability": 0.2526,
+        "brier": 0.187,
+        "brier_skill_vs_base_rate": 0.0098,
+        "log_loss": 0.5602,
+        "roc_auc": 0.5719,
+        "pr_auc": 0.3208,
+        "accuracy": 0.7474,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.2526,
+            "actual": 0.2526
+          }
+        ],
+        "top_features": {
+          "causal_ob_proximity": 52.027,
+          "ema_50_200_spread": 38.5241,
+          "adx_14": 37.5253,
+          "ema_20_50_spread": 26.0232,
+          "macd_hist_norm": 23.5252,
+          "realized_vol_20": 22.0215,
+          "ret_1": 22.0102,
+          "atr_pct": 20.518,
+          "candle_body_pct": 14.5095,
+          "dist_resistance_20_pct": 13.0195
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5911
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5833
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6693
+          }
+        }
+      }
+    },
+    {
+      "symbol": "ICICIBANK",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 498,
+        "delivered": 10,
+        "delivery_rate_pct": 2.01,
+        "actions": {
+          "WAIT": 488,
+          "BUY": 10
+        },
+        "blocked_by_stage": {
+          "REGIME": 270,
+          "HTF_BIAS": 144,
+          "TRIGGER": 49,
+          "ML_VETO": 25
+        },
+        "lifecycle_states": {
+          "NEW": 196,
+          "ACTIVE": 29,
+          "STOP_HIT": 196,
+          "INVALIDATED": 77
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 488,
+          "PASS": 10
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2656,
+        "mean_probability": 0.2657,
+        "brier": 0.1899,
+        "brier_skill_vs_base_rate": 0.0266,
+        "log_loss": 0.5657,
+        "roc_auc": 0.6049,
+        "pr_auc": 0.3554,
+        "accuracy": 0.7344,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 11,
+            "predicted": 0.1578,
+            "actual": 0.0909
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 373,
+            "predicted": 0.2688,
+            "actual": 0.2708
+          }
+        ],
+        "top_features": {
+          "ema_20_50_spread": 51.526,
+          "adx_14": 41.5196,
+          "atr_pct": 41.5193,
+          "realized_vol_20": 39.5203,
+          "causal_ob_proximity": 30.5287,
+          "dist_support_20_pct": 21.517,
+          "macd_hist_norm": 21.0206,
+          "ret_1": 20.516,
+          "ema_9_20_spread": 18.0169,
+          "ema_50_200_spread": 17.5164
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4844
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4922
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4401
+          }
+        }
+      }
+    },
+    {
+      "symbol": "SBIN",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 528,
+        "delivered": 41,
+        "delivery_rate_pct": 7.77,
+        "actions": {
+          "WAIT": 487,
+          "BUY": 41
+        },
+        "blocked_by_stage": {
+          "REGIME": 287,
+          "HTF_BIAS": 107,
+          "TRIGGER": 75,
+          "ML_VETO": 16,
+          "RISK_GATE": 2
+        },
+        "lifecycle_states": {
+          "NEW": 313,
+          "INVALIDATED": 190,
+          "ACTIVE": 25
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 487,
+          "PASS": 41
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3229,
+        "mean_probability": 0.323,
+        "brier": 0.2087,
+        "brier_skill_vs_base_rate": 0.0454,
+        "log_loss": 0.6061,
+        "roc_auc": 0.6621,
+        "pr_auc": 0.4658,
+        "accuracy": 0.6771,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 379,
+            "predicted": 0.3219,
+            "actual": 0.3166
+          }
+        ],
+        "top_features": {
+          "dist_support_20_pct": 38.0221,
+          "atr_pct": 35.0298,
+          "adx_14": 32.5249,
+          "ema_50_200_spread": 32.5191,
+          "ret_5": 24.0208,
+          "causal_ob_proximity": 23.5205,
+          "ema_20_50_spread": 22.0212,
+          "ret_20": 19.5218,
+          "realized_vol_20": 17.5151,
+          "ret_3": 17.0184
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4531
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4427
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4401
+          }
+        }
+      }
+    },
+    {
+      "symbol": "LT",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 528,
+        "delivered": 22,
+        "delivery_rate_pct": 4.17,
+        "actions": {
+          "WAIT": 506,
+          "BUY": 22
+        },
+        "blocked_by_stage": {
+          "REGIME": 286,
+          "HTF_BIAS": 104,
+          "TRIGGER": 87,
+          "ML_VETO": 29
+        },
+        "lifecycle_states": {
+          "NEW": 296,
+          "ACTIVE": 18,
+          "INVALIDATED": 214
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 506,
+          "PASS": 22
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3307,
+        "mean_probability": 0.3308,
+        "brier": 0.221,
+        "brier_skill_vs_base_rate": 0.0014,
+        "log_loss": 0.634,
+        "roc_auc": 0.5281,
+        "pr_auc": 0.3608,
+        "accuracy": 0.6693,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.3308,
+            "actual": 0.3307
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 47.5236,
+          "atr_pct": 43.0275,
+          "causal_ob_proximity": 35.021,
+          "adx_14": 32.0309,
+          "realized_vol_20": 27.0221,
+          "ema_20_50_spread": 26.5257,
+          "ema_9_20_spread": 24.0249,
+          "ret_3": 18.0156,
+          "ret_5": 16.0171,
+          "dist_vwap_pct": 15.5233
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.612
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6094
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5807
+          }
+        }
+      }
+    },
+    {
+      "symbol": "ITC",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 524,
+        "delivered": 9,
+        "delivery_rate_pct": 1.72,
+        "actions": {
+          "WAIT": 515,
+          "SELL": 9
+        },
+        "blocked_by_stage": {
+          "REGIME": 291,
+          "HTF_BIAS": 99,
+          "ML_VETO": 83,
+          "TRIGGER": 42
+        },
+        "lifecycle_states": {
+          "NEW": 224,
+          "ACTIVE": 5,
+          "INVALIDATED": 295
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 515,
+          "PASS": 9
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.224,
+        "mean_probability": 0.224,
+        "brier": 0.1678,
+        "brier_skill_vs_base_rate": 0.0342,
+        "log_loss": 0.5152,
+        "roc_auc": 0.6749,
+        "pr_auc": 0.3831,
+        "accuracy": 0.776,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 71,
+            "predicted": 0.1791,
+            "actual": 0.0563
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 311,
+            "predicted": 0.2327,
+            "actual": 0.2572
+          }
+        ],
+        "top_features": {
+          "adx_14": 41.52,
+          "ema_50_200_spread": 33.0174,
+          "realized_vol_20": 32.0214,
+          "causal_ob_proximity": 31.5191,
+          "rsi_14": 22.5278,
+          "dist_resistance_20_pct": 22.5167,
+          "macd_hist_norm": 21.0188,
+          "ret_3": 18.0173,
+          "ema_20_50_spread": 15.5223,
+          "ret_1": 15.5186
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6484
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6068
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.625
+          }
+        }
+      }
+    },
+    {
+      "symbol": "BHARTIARTL",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 512,
+        "delivered": 18,
+        "delivery_rate_pct": 3.52,
+        "actions": {
+          "WAIT": 494,
+          "BUY": 17,
+          "SELL": 1
+        },
+        "blocked_by_stage": {
+          "REGIME": 278,
+          "HTF_BIAS": 107,
+          "TRIGGER": 59,
+          "ML_VETO": 50
+        },
+        "lifecycle_states": {
+          "NEW": 217,
+          "ACTIVE": 25,
+          "STOP_HIT": 88,
+          "INVALIDATED": 182
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 494,
+          "PASS": 18
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3021,
+        "mean_probability": 0.3024,
+        "brier": 0.2012,
+        "brier_skill_vs_base_rate": 0.0458,
+        "log_loss": 0.5875,
+        "roc_auc": 0.5982,
+        "pr_auc": 0.3873,
+        "accuracy": 0.7109,
+        "precision": 0.8571,
+        "recall": 0.0517,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 26,
+            "predicted": 0.125,
+            "actual": 0.0
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 339,
+            "predicted": 0.3068,
+            "actual": 0.3097
+          },
+          {
+            "bin": "0.4-0.6",
+            "n": 19,
+            "predicted": 0.4675,
+            "actual": 0.5789
+          }
+        ],
+        "top_features": {
+          "ema_50_200_spread": 61.0237,
+          "macd_hist_norm": 39.0295,
+          "adx_14": 32.5191,
+          "causal_ob_proximity": 27.0215,
+          "rel_volume": 23.5177,
+          "ema_20_50_spread": 23.0178,
+          "realized_vol_20": 17.52,
+          "ret_20": 16.5168,
+          "overnight_gap_pct": 16.016,
+          "vol_zscore_20": 15.5119
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4714
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4557
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.4896
+          }
+        }
+      }
+    },
+    {
+      "symbol": "AXISBANK",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 531,
+        "delivered": 22,
+        "delivery_rate_pct": 4.14,
+        "actions": {
+          "WAIT": 509,
+          "BUY": 22
+        },
+        "blocked_by_stage": {
+          "REGIME": 289,
+          "HTF_BIAS": 143,
+          "TRIGGER": 55,
+          "ML_VETO": 22
+        },
+        "lifecycle_states": {
+          "NEW": 285,
+          "ACTIVE": 22,
+          "STOP_HIT": 154,
+          "INVALIDATED": 70
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 509,
+          "PASS": 22
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2891,
+        "mean_probability": 0.2891,
+        "brier": 0.2044,
+        "brier_skill_vs_base_rate": 0.0052,
+        "log_loss": 0.5987,
+        "roc_auc": 0.5719,
+        "pr_auc": 0.3379,
+        "accuracy": 0.7109,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 384,
+            "predicted": 0.2891,
+            "actual": 0.2891
+          }
+        ],
+        "top_features": {
+          "adx_14": 40.5255,
+          "ema_50_200_spread": 38.0243,
+          "causal_ob_proximity": 31.5261,
+          "ema_9_20_spread": 26.0265,
+          "ema_20_50_spread": 23.5245,
+          "ret_20": 22.5225,
+          "atr_pct": 21.0254,
+          "dist_vwap_pct": 21.0216,
+          "realized_vol_20": 20.0208,
+          "macd_hist_norm": 19.0223
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6302
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.625
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6771
+          }
+        }
+      }
+    },
+    {
+      "symbol": "KOTAKBANK",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 520,
+        "delivered": 11,
+        "delivery_rate_pct": 2.12,
+        "actions": {
+          "WAIT": 509,
+          "BUY": 11
+        },
+        "blocked_by_stage": {
+          "REGIME": 290,
+          "HTF_BIAS": 135,
+          "TRIGGER": 44,
+          "ML_VETO": 40
+        },
+        "lifecycle_states": {
+          "NEW": 397,
+          "INVALIDATED": 6,
+          "ACTIVE": 15,
+          "STOP_HIT": 102
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 509,
+          "PASS": 11
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.2917,
+        "mean_probability": 0.2917,
+        "brier": 0.2037,
+        "brier_skill_vs_base_rate": 0.014,
+        "log_loss": 0.5965,
+        "roc_auc": 0.5954,
+        "pr_auc": 0.3467,
+        "accuracy": 0.7083,
+        "precision": 0.0,
+        "recall": 0.0,
+        "calibration": [
+          {
+            "bin": "0.2-0.4",
+            "n": 382,
+            "predicted": 0.2911,
+            "actual": 0.2932
+          }
+        ],
+        "top_features": {
+          "realized_vol_20": 51.5274,
+          "ema_50_200_spread": 38.0226,
+          "atr_pct": 31.0211,
+          "macd_hist_norm": 25.5227,
+          "dist_support_20_pct": 22.0255,
+          "adx_14": 21.0188,
+          "candle_body_pct": 19.5136,
+          "ret_10": 19.0212,
+          "ret_20": 19.021,
+          "bb_pos": 18.5209
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6719
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6406
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6745
+          }
+        }
+      }
+    },
+    {
+      "symbol": "MARUTI",
+      "horizon": "general",
+      "bars": 615,
+      "funnel": {
+        "candidates": 513,
+        "delivered": 34,
+        "delivery_rate_pct": 6.63,
+        "actions": {
+          "WAIT": 479,
+          "BUY": 15,
+          "SELL": 19
+        },
+        "blocked_by_stage": {
+          "REGIME": 275,
+          "HTF_BIAS": 111,
+          "TRIGGER": 57,
+          "ML_VETO": 36
+        },
+        "lifecycle_states": {
+          "NEW": 218,
+          "INVALIDATED": 253,
+          "ACTIVE": 42
+        },
+        "hysteresis_rules": {
+          "WAIT_DEESCALATION": 479,
+          "PASS": 34
+        }
+      },
+      "strategy_errors": {},
+      "ml": {
+        "n_oos": 384,
+        "base_rate": 0.3073,
+        "mean_probability": 0.3074,
+        "brier": 0.1973,
+        "brier_skill_vs_base_rate": 0.073,
+        "log_loss": 0.5768,
+        "roc_auc": 0.6262,
+        "pr_auc": 0.4194,
+        "accuracy": 0.7083,
+        "precision": 0.75,
+        "recall": 0.0763,
+        "calibration": [
+          {
+            "bin": "0.0-0.2",
+            "n": 38,
+            "predicted": 0.1073,
+            "actual": 0.0263
+          },
+          {
+            "bin": "0.2-0.4",
+            "n": 320,
+            "predicted": 0.3138,
+            "actual": 0.3187
+          },
+          {
+            "bin": "0.4-0.6",
+            "n": 21,
+            "predicted": 0.466,
+            "actual": 0.4762
+          }
+        ],
+        "top_features": {
+          "atr_pct": 38.0301,
+          "realized_vol_20": 38.0221,
+          "adx_14": 36.5215,
+          "ema_50_200_spread": 35.5192,
+          "ema_20_50_spread": 32.5209,
+          "overnight_gap_pct": 25.015,
+          "ret_10": 24.0248,
+          "macd_hist_norm": 21.5237,
+          "ret_20": 19.5168,
+          "ema_9_20_spread": 15.5171
+        },
+        "per_model": {
+          "xgboost": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5755
+          },
+          "lightgbm": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.6146
+          },
+          "logistic_regression": {
+            "is_calibrated": true,
+            "auc": null,
+            "accuracy": 0.5729
+          }
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Daily bars only: weekday is measurable, intraday session timing is not.",
+    "One candidate per bar when several strategies fire (first in registry order), because per-bar selection_score is computed only inside SignalService.",
+    "The trigger gate is the documented causal breakout/pullback mirror, not the full six-gate EntryQualityEvaluator.",
+    "Confidence is constant, so hysteresis only exercises cooldown/min-hold clocks.",
+    "Position sizing is per (symbol, horizon) sleeve with 1% risk and a 20% notional cap; portfolio-level correlation limits are not modelled.",
+    "Segments under 30 trades are reported but must not be used for conclusions.",
+    "Universe is 12 large caps that survived to today: mild survivorship bias remains."
+  ]
+}

@@ -366,6 +366,9 @@ def _run_symbol(
     names = list(series)
     candidate = pd.Series(0, index=index, dtype=int)
     approved = pd.Series(0, index=index, dtype=int)
+    # Exit level named by the production risk plan for each signal bar. The platform exits at
+    # ``target_1``, so the backtest must use the same level instead of a fixed percentage.
+    plan_targets = pd.Series(np.nan, index=index, dtype=float)
     records: List[Dict[str, Any]] = []
     multi_candidate_bars = 0
 
@@ -414,6 +417,7 @@ def _run_symbol(
         )
         plan: RiskPlanOut = gate["plan"]
         plan.entry_type = entry_type
+        plan_targets.iloc[i] = float(plan.target_1) if plan.target_1 else np.nan
 
         sig = _signal(
             symbol=symbol,
@@ -473,6 +477,7 @@ def _run_symbol(
             atr_stop_mult=ATR_STOP_MULT,
             max_holding_bars=HOLD_BARS[horizon],
             horizon=horizon,
+            target_prices=plan_targets,
         )
         trades: List[SimulatedTrade] = sim["trades"]
         return {
@@ -565,6 +570,7 @@ def main() -> int:
             "horizons": list(BASELINE_HORIZONS),
             "execution": "next bar open",
             "costs": "indian statutory + spread/slippage/impact (DELIVERY)",
+            "target": "risk plan target_1 per bar (fixed target_pct only as fallback)",
             "atr_stop_mult": ATR_STOP_MULT,
             "hold_bars": HOLD_BARS,
             "target_pct": TARGET_PCT,
@@ -596,7 +602,10 @@ def main() -> int:
             "six-gate EntryQualityEvaluator.",
             "Confidence is a constant, so hysteresis only exercises its cooldown/min-hold clocks.",
             "ML probabilities are out-of-fold from a purged + embargoed expanding-window CV; bars with "
-            "no OOF fold have no probability and the ML veto blocks them.",
+            "no OOF fold have no probability and the ML veto blocks them, which silently removes the "
+            "first part of the window from the delivered set.",
+            "Exits use the risk plan target_1 of each signal; the plan stop equals the 1.8xATR stop "
+            "used here because the harness setup carries no structural stop.",
             "Regime and HTF bias are refreshed every REFRESH_BARS bars, not every bar.",
         ],
     }

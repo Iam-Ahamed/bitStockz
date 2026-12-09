@@ -182,8 +182,15 @@ class BacktestingEngine:
         cost_config: Optional[ExecutionCostConfig] = None,
         horizon: str = "short_term",
         execute_next_open: bool = True,
+        target_prices: Optional[pd.Series] = None,
     ) -> Dict[str, Any]:
-        """Causal walk-forward simulation with Indian statutory taxes, spread, impact & gap-through-stop fills."""
+        """Causal walk-forward simulation with Indian statutory taxes, spread, impact & gap-through-stop fills.
+
+        ``target_prices`` (optional) aligns per-bar exit targets with ``signals``. When a
+        trade's own target is present and on the correct side of the fill, the exit uses it
+        instead of the fixed ``target_return_pct``. The production risk plan names its own
+        ``target_1``, so a fixed percentage measures a rule the platform does not trade.
+        """
         if not execute_next_open:
             raise ValueError("Strict zero-lookahead policy enforces execute_next_open=True; same-bar close entry is forbidden.")
         if enriched is None or len(enriched) < 40:
@@ -220,6 +227,11 @@ class BacktestingEngine:
         qty = 0
 
         sig_vals = signals.reindex(enriched.index).fillna(0).to_numpy()
+        tgt_vals = (
+            pd.to_numeric(target_prices.reindex(enriched.index), errors="coerce").to_numpy(dtype=float)
+            if target_prices is not None
+            else None
+        )
         avg_turnovers = (enriched["close"] * enriched["volume"]).rolling(20, min_periods=1).mean().to_numpy()
         causal_regimes = QuantitativeRegimeDetector.classify_causal_regime_series(enriched)
 
@@ -265,6 +277,15 @@ class BacktestingEngine:
                             if side == "BUY"
                             else raw_entry * (1.0 - target_return_pct)
                         )
+                        # A per-trade target from the risk plan overrides the fixed percentage,
+                        # but only when it is on the profitable side of the actual fill.
+                        if tgt_vals is not None:
+                            own_target = float(tgt_vals[sig_idx]) if np.isfinite(tgt_vals[sig_idx]) else 0.0
+                            if own_target > 0 and (
+                                (side == "BUY" and own_target > raw_entry)
+                                or (side == "SELL" and own_target < raw_entry)
+                            ):
+                                target_price = own_target
                         in_pos = True
                         opened_this_bar = True
                         entry_idx = i
