@@ -101,6 +101,18 @@ def build_candidate_series(
     if votes.empty:
         return pd.Series(0, index=df.index, dtype=int)
 
+    # Two strategies that emit the same series are one piece of evidence, not two.  Counting
+    # both would let a duplicated rule decide the majority vote on its own, so identical
+    # columns are collapsed to the first one before voting.
+    if votes.shape[1] > 1:
+        kept: List[str] = []
+        for col in votes.columns:
+            values = votes[col].to_numpy()
+            if any(np.array_equal(values, votes[other].to_numpy()) for other in kept):
+                continue
+            kept.append(str(col))
+        votes = votes[kept]
+
     bull_votes = (votes > 0).sum(axis=1)
     bear_votes = (votes < 0).sum(axis=1)
     direction = pd.Series(0, index=df.index, dtype=int)

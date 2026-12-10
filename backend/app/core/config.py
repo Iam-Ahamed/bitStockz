@@ -118,6 +118,12 @@ class Settings(BaseSettings):
 
     # Configurable Phase 3 Meta-Labeling gate (P(target before stop | strategy candidate))
     META_LABEL_ENABLED: bool = True
+    # What the chain does when the ML layer has no probability for a bar.  "veto" keeps the
+    # historical behaviour.  "strict_rr" records the signal as ML-unavailable (never as a
+    # bearish model verdict) and passes it only when the risk plan clears a higher R:R bar,
+    # which is a conservative control rather than an absence of one.
+    ML_MISSING_POLICY: str = "veto"
+    ML_MISSING_RR_BUFFER: float = 1.5
     MIN_META_CANDIDATES: int = 25
     MIN_META_LABEL_PROB: float = 0.50
 

@@ -200,8 +200,26 @@ class ArbitrationChain:
         base_rate = ctx.ml.get("positive_rate")
         base_p = float(base_rate) if base_rate is not None else None
         if bull is None:
-            ml_ok = False
-            ml_detail = "ML probability not computed — veto cannot be cleared."
+            # A missing probability is missing evidence, not a bearish prediction.  The default
+            # policy still blocks (no model corroboration), but says so explicitly so the trace
+            # never reads as "the model rejected this signal".  "strict_rr" lets the signal
+            # through only when the plan clears a higher R:R bar - a conservative control.
+            policy = str(getattr(settings, "ML_MISSING_POLICY", "veto") or "veto").strip().lower()
+            if policy == "strict_rr":
+                buffer_mult = float(getattr(settings, "ML_MISSING_RR_BUFFER", 1.5) or 1.5)
+                required_rr = float(settings.MIN_RISK_REWARD_RATIO) * buffer_mult
+                have_rr = float(rr) if rr is not None else 0.0
+                ml_ok = have_rr >= required_rr
+                ml_detail = (
+                    f"ML probability unavailable - non-ML evidence only; R:R {have_rr:.2f} "
+                    f"{'meets' if ml_ok else 'is below'} the {required_rr:.2f} conservative hurdle."
+                )
+            else:
+                ml_ok = False
+                ml_detail = (
+                    "ML probability unavailable - blocked by the conservative missing-prediction "
+                    "policy (not a model bearish verdict)."
+                )
         else:
             bull_p = float(bull)
             per_model = ctx.ml.get("per_model_metrics") or {}

@@ -1,0 +1,861 @@
+{
+  "generated_at": "2026-12-10T04:30:49.930748+00:00",
+  "protocol": "one changed variable per experiment; selection on DEV only; VALID/TEST untouched",
+  "experiments": [
+    {
+      "experiment_id": "P2-EXIT-01",
+      "name": "base",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "base",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 176,
+      "expectancy_pct": -0.048,
+      "expectancy_ci95_pct": [
+        -0.457,
+        0.331
+      ],
+      "delta_vs_baseline_pct": 0.0,
+      "profit_factor": 0.97,
+      "max_drawdown_pct": 9.02,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-02",
+      "name": "plan_levels",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "plan_levels",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 149,
+      "expectancy_pct": 0.403,
+      "expectancy_ci95_pct": [
+        -0.099,
+        0.94
+      ],
+      "delta_vs_baseline_pct": 0.451,
+      "profit_factor": 1.36,
+      "max_drawdown_pct": 6.99,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-03",
+      "name": "plan_levels_hold_15",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "plan_levels_hold_15",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 130,
+      "expectancy_pct": 0.702,
+      "expectancy_ci95_pct": [
+        -0.007,
+        1.423
+      ],
+      "delta_vs_baseline_pct": 0.75,
+      "profit_factor": 1.47,
+      "max_drawdown_pct": 5.5,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-04",
+      "name": "plan_stop_trail_2.5xATR",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "plan_stop_trail_2.5xATR",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 105,
+      "expectancy_pct": 1.356,
+      "expectancy_ci95_pct": [
+        0.267,
+        2.474
+      ],
+      "delta_vs_baseline_pct": 1.404,
+      "profit_factor": 1.85,
+      "max_drawdown_pct": 7.28,
+      "excludes_zero": true,
+      "conclusion": "improves",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-05",
+      "name": "target_1.0R",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "target_1.0R",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 169,
+      "expectancy_pct": 0.002,
+      "expectancy_ci95_pct": [
+        -0.407,
+        0.405
+      ],
+      "delta_vs_baseline_pct": 0.05,
+      "profit_factor": 1.0,
+      "max_drawdown_pct": 7.29,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-06",
+      "name": "target_1.5R",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "target_1.5R",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 150,
+      "expectancy_pct": 0.229,
+      "expectancy_ci95_pct": [
+        -0.271,
+        0.699
+      ],
+      "delta_vs_baseline_pct": 0.277,
+      "profit_factor": 1.19,
+      "max_drawdown_pct": 5.96,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-07",
+      "name": "target_2.0R",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "target_2.0R",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 144,
+      "expectancy_pct": 0.411,
+      "expectancy_ci95_pct": [
+        -0.147,
+        0.993
+      ],
+      "delta_vs_baseline_pct": 0.459,
+      "profit_factor": 1.34,
+      "max_drawdown_pct": 6.67,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-08",
+      "name": "target_2.5R",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "target_2.5R",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 138,
+      "expectancy_pct": 0.439,
+      "expectancy_ci95_pct": [
+        -0.139,
+        1.047
+      ],
+      "delta_vs_baseline_pct": 0.487,
+      "profit_factor": 1.36,
+      "max_drawdown_pct": 6.6,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-09",
+      "name": "target_3.0R",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "target_3.0R",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 138,
+      "expectancy_pct": 0.43,
+      "expectancy_ci95_pct": [
+        -0.143,
+        1.042
+      ],
+      "delta_vs_baseline_pct": 0.478,
+      "profit_factor": 1.35,
+      "max_drawdown_pct": 5.96,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-10",
+      "name": "stop_1.2xATR",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "stop_1.2xATR",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 183,
+      "expectancy_pct": 0.049,
+      "expectancy_ci95_pct": [
+        -0.284,
+        0.369
+      ],
+      "delta_vs_baseline_pct": 0.097,
+      "profit_factor": 1.05,
+      "max_drawdown_pct": 8.39,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-11",
+      "name": "stop_2.4xATR",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "stop_2.4xATR",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 171,
+      "expectancy_pct": 0.096,
+      "expectancy_ci95_pct": [
+        -0.284,
+        0.466
+      ],
+      "delta_vs_baseline_pct": 0.144,
+      "profit_factor": 1.06,
+      "max_drawdown_pct": 8.82,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-12",
+      "name": "stop_3.0xATR",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "stop_3.0xATR",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 169,
+      "expectancy_pct": 0.059,
+      "expectancy_ci95_pct": [
+        -0.376,
+        0.466
+      ],
+      "delta_vs_baseline_pct": 0.107,
+      "profit_factor": 1.04,
+      "max_drawdown_pct": 5.7,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-13",
+      "name": "hold_5",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "hold_5",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 190,
+      "expectancy_pct": -0.156,
+      "expectancy_ci95_pct": [
+        -0.513,
+        0.173
+      ],
+      "delta_vs_baseline_pct": -0.108,
+      "profit_factor": 0.87,
+      "max_drawdown_pct": 9.03,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-14",
+      "name": "hold_10",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "hold_10",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 174,
+      "expectancy_pct": -0.094,
+      "expectancy_ci95_pct": [
+        -0.507,
+        0.321
+      ],
+      "delta_vs_baseline_pct": -0.046,
+      "profit_factor": 0.93,
+      "max_drawdown_pct": 9.68,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-15",
+      "name": "hold_15",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "hold_15",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 167,
+      "expectancy_pct": -0.067,
+      "expectancy_ci95_pct": [
+        -0.501,
+        0.346
+      ],
+      "delta_vs_baseline_pct": -0.019,
+      "profit_factor": 0.95,
+      "max_drawdown_pct": 8.07,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-16",
+      "name": "trail_2.5xATR",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "trail_2.5xATR",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 105,
+      "expectancy_pct": 1.356,
+      "expectancy_ci95_pct": [
+        0.267,
+        2.474
+      ],
+      "delta_vs_baseline_pct": 1.404,
+      "profit_factor": 1.85,
+      "max_drawdown_pct": 7.28,
+      "excludes_zero": true,
+      "conclusion": "improves",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-17",
+      "name": "trail_1.5xATR",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "trail_1.5xATR",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 112,
+      "expectancy_pct": 1.0,
+      "expectancy_ci95_pct": [
+        0.142,
+        1.901
+      ],
+      "delta_vs_baseline_pct": 1.048,
+      "profit_factor": 1.78,
+      "max_drawdown_pct": 9.54,
+      "excludes_zero": true,
+      "conclusion": "improves",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-18",
+      "name": "be_at_1R_target_2R",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "be_at_1R_target_2R",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 144,
+      "expectancy_pct": 0.411,
+      "expectancy_ci95_pct": [
+        -0.147,
+        0.993
+      ],
+      "delta_vs_baseline_pct": 0.459,
+      "profit_factor": 1.34,
+      "max_drawdown_pct": 6.67,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    },
+    {
+      "experiment_id": "P2-EXIT-19",
+      "name": "trail_1.5xATR_target_3R",
+      "hypothesis": "Changing this exit assumption changes net expectancy after costs.",
+      "baseline_configuration": "base",
+      "changed_variable": "trail_1.5xATR_target_3R",
+      "population": "DELIVERED",
+      "dataset": {
+        "window": {
+          "start": "2024-01-01",
+          "end": "2026-06-30"
+        },
+        "splits": {
+          "DEV": [
+            "2025-02-17",
+            "2025-09-16"
+          ],
+          "VALID": [
+            "2025-09-17",
+            "2025-12-31"
+          ],
+          "TEST": [
+            "2026-01-01",
+            "2026-06-15"
+          ]
+        }
+      },
+      "trades": 112,
+      "expectancy_pct": 1.036,
+      "expectancy_ci95_pct": [
+        0.074,
+        2.038
+      ],
+      "delta_vs_baseline_pct": 1.084,
+      "profit_factor": 1.66,
+      "max_drawdown_pct": 5.83,
+      "excludes_zero": true,
+      "conclusion": "improves",
+      "reproducibility": {
+        "script": "backend/scripts/phase2_validation.py",
+        "cached_candidates": "/tmp/edge_cache_full.json",
+        "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
+        "seed": 11
+      }
+    }
+  ]
+}

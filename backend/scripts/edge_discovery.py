@@ -148,6 +148,7 @@ class DiagTrade:
     ml_prob: Optional[float]
     atr_pct: float
     weekday: str
+    signal_idx: int = -1
 
 
 @dataclass(frozen=True)
@@ -492,6 +493,7 @@ def simulate(
                 ml_prob=e.ml_prob,
                 atr_pct=round(e.atr_pct, 3),
                 weekday=e.weekday,
+                signal_idx=int(e.signal_idx),
             )
         )
     return out
