@@ -86,6 +86,10 @@ MIN_SEGMENT_TRADES = 30
 BOOTSTRAP_DRAWS = 2000
 BOOTSTRAP_SEED = 7
 FOLDS = 3
+# Out-of-fold folds.  More folds shrink the unscored warm-up block at the start of the sample,
+# which is what stopped fold 1 from ever receiving a delivered trade.  The default of 2 folds
+# (used by fast_mode) leaves the first third unscored.
+ML_SPLITS = 6
 
 
 # --------------------------------------------------------------------------------------
@@ -520,7 +524,9 @@ def simulate_all(
 # --------------------------------------------------------------------------------------
 # ML audit
 # --------------------------------------------------------------------------------------
-def _ml_fit(enriched: pd.DataFrame) -> Tuple[Dict[pd.Timestamp, float], Dict[pd.Timestamp, float], Dict[pd.Timestamp, int], Dict[str, Any]]:
+def _ml_fit(
+    enriched: pd.DataFrame, ml_splits: int = ML_SPLITS
+) -> Tuple[Dict[pd.Timestamp, float], Dict[pd.Timestamp, float], Dict[pd.Timestamp, int], Dict[str, Any]]:
     """Out-of-fold calibrated probabilities, causal base rate, labels and audit metrics."""
     fe = FeatureEngineer()
     suite = TabularModelSuite()
@@ -531,7 +537,7 @@ def _ml_fit(enriched: pd.DataFrame) -> Tuple[Dict[pd.Timestamp, float], Dict[pd.
     if len(X) < 120 or y_t1.nunique() < 2:
         return {}, {}, {}, {"skipped": f"n={len(X)} classes={int(y_t1.nunique())}"}
     try:
-        evals = suite.fit_and_evaluate(X, y_t1, X.iloc[[-1]], fast_mode=True)
+        evals = suite.fit_and_evaluate(X, y_t1, X.iloc[[-1]], fast_mode=True, n_splits=ml_splits)
     except Exception as exc:
         return {}, {}, {}, {"error": f"fit {type(exc).__name__}: {exc}"}
 
@@ -609,8 +615,13 @@ def _ml_fit(enriched: pd.DataFrame) -> Tuple[Dict[pd.Timestamp, float], Dict[pd.
         order = np.argsort(mean_imp)[::-1][:10]
         imp_top = {str(X.columns[i]): round(float(mean_imp[i]), 4) for i in order}
 
+    oof_dates = [idx[i] for i in range(len(idx)) if mask[i]]
     meta = {
         "n_oos": int(mask.sum()),
+        "oof_splits": int(ml_splits),
+        "oof_coverage_pct": round(float(mask.mean()) * 100.0, 2),
+        "oof_first_date": str(oof_dates[0].date()) if oof_dates else None,
+        "oof_last_date": str(oof_dates[-1].date()) if oof_dates else None,
         "base_rate": round(base, 4),
         "mean_probability": round(float(p_masked.mean()), 4),
         "brier": round(brier, 4),
@@ -877,6 +888,12 @@ def main() -> int:
     ap.add_argument("--baseline-json", default="docs/baseline_metrics.json")
     ap.add_argument("--cache", default="", help="write the collected entries and ML audit here")
     ap.add_argument("--reuse", default="", help="load a previous cache instead of refitting/replaying")
+    ap.add_argument(
+        "--ml-splits",
+        type=int,
+        default=ML_SPLITS,
+        help=f"out-of-fold splits per symbol/horizon (default {ML_SPLITS}; 2 leaves a third unscored)",
+    )
     args = ap.parse_args()
 
     universe = tuple(s.strip().upper() for s in args.symbols.split(",") if s.strip()) or BASELINE_UNIVERSE
@@ -911,7 +928,7 @@ def main() -> int:
             for sym, df in datasets.items():
                 enriched = TechnicalAnalysisEngine().compute_dataframe(df)
                 enriched_by_symbol[sym] = enriched
-                probs, base_rates, _labels, meta = _ml_fit(enriched)
+                probs, base_rates, _labels, meta = _ml_fit(enriched, ml_splits=args.ml_splits)
                 ml_audit[sym] = meta
                 if meta.get("top_features"):
                     drift[sym] = _drift(enriched, list(meta["top_features"].keys()))
@@ -1117,6 +1134,7 @@ def main() -> int:
                 "hold_bars": HOLD_BARS,
                 "initial_capital": INITIAL_CAPITAL,
             },
+            "ml_splits": int(args.ml_splits),
             "min_segment_trades": MIN_SEGMENT_TRADES,
             "bootstrap_draws": BOOTSTRAP_DRAWS,
             "folds": FOLDS,

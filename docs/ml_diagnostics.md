@@ -11,6 +11,13 @@ Sources: `docs/edge_discovery_metrics.json` `ml.pooled` (all 12 symbols, 4,608 o
 and `docs/phase2_metrics.json` `task4_ml` (3-symbol ablation and control, 1,152 out-of-fold
 rows). The probe subset is smaller on purpose — it exists to test *hypotheses*, not to re-rank.
 
+> **Update after C2 (out-of-fold coverage fix).** The pooled numbers below were measured with a
+> 2-fold walk-forward that left the first third of each symbol unscored. With 6 folds, coverage
+> rises to 80.68 % (5,712 out-of-fold rows) and the same metrics read: AUC **0.5546**, PR-AUC
+> 0.3382, Brier skill **+1.21 %**, precision 0.250, recall 0.003, base rate 0.2824. The model is
+> weaker, not stronger — see `docs/c2_out_of_fold_coverage.md`. Every qualitative conclusion in
+> this document still holds; only the scores moved.
+
 ---
 
 ## 1. The headline control

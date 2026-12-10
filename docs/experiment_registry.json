@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-10T04:30:49.930748+00:00",
+  "generated_at": "2026-12-10T05:02:45.352296+00:00",
   "protocol": "one changed variable per experiment; selection on DEV only; VALID/TEST untouched",
   "experiments": [
     {
@@ -16,28 +16,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 176,
-      "expectancy_pct": -0.048,
+      "trades": 224,
+      "expectancy_pct": 0.034,
       "expectancy_ci95_pct": [
-        -0.457,
-        0.331
+        -0.299,
+        0.381
       ],
       "delta_vs_baseline_pct": 0.0,
-      "profit_factor": 0.97,
-      "max_drawdown_pct": 9.02,
+      "profit_factor": 1.02,
+      "max_drawdown_pct": 10.57,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -61,28 +61,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 149,
-      "expectancy_pct": 0.403,
+      "trades": 197,
+      "expectancy_pct": 0.432,
       "expectancy_ci95_pct": [
-        -0.099,
-        0.94
+        -0.022,
+        0.922
       ],
-      "delta_vs_baseline_pct": 0.451,
-      "profit_factor": 1.36,
-      "max_drawdown_pct": 6.99,
+      "delta_vs_baseline_pct": 0.398,
+      "profit_factor": 1.33,
+      "max_drawdown_pct": 13.7,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -106,30 +106,30 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 130,
-      "expectancy_pct": 0.702,
+      "trades": 164,
+      "expectancy_pct": 0.715,
       "expectancy_ci95_pct": [
-        -0.007,
-        1.423
+        0.099,
+        1.332
       ],
-      "delta_vs_baseline_pct": 0.75,
-      "profit_factor": 1.47,
-      "max_drawdown_pct": 5.5,
-      "excludes_zero": false,
-      "conclusion": "inconclusive",
+      "delta_vs_baseline_pct": 0.681,
+      "profit_factor": 1.42,
+      "max_drawdown_pct": 15.8,
+      "excludes_zero": true,
+      "conclusion": "improves",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
         "cached_candidates": "/tmp/edge_cache_full.json",
@@ -151,28 +151,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 105,
-      "expectancy_pct": 1.356,
+      "trades": 132,
+      "expectancy_pct": 1.08,
       "expectancy_ci95_pct": [
-        0.267,
-        2.474
+        0.084,
+        2.131
       ],
-      "delta_vs_baseline_pct": 1.404,
-      "profit_factor": 1.85,
-      "max_drawdown_pct": 7.28,
+      "delta_vs_baseline_pct": 1.046,
+      "profit_factor": 1.6,
+      "max_drawdown_pct": 16.0,
       "excludes_zero": true,
       "conclusion": "improves",
       "reproducibility": {
@@ -196,28 +196,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 169,
-      "expectancy_pct": 0.002,
+      "trades": 213,
+      "expectancy_pct": 0.112,
       "expectancy_ci95_pct": [
-        -0.407,
-        0.405
+        -0.278,
+        0.488
       ],
-      "delta_vs_baseline_pct": 0.05,
-      "profit_factor": 1.0,
-      "max_drawdown_pct": 7.29,
+      "delta_vs_baseline_pct": 0.078,
+      "profit_factor": 1.08,
+      "max_drawdown_pct": 12.16,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -241,28 +241,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 150,
-      "expectancy_pct": 0.229,
+      "trades": 197,
+      "expectancy_pct": 0.308,
       "expectancy_ci95_pct": [
-        -0.271,
-        0.699
+        -0.142,
+        0.779
       ],
-      "delta_vs_baseline_pct": 0.277,
-      "profit_factor": 1.19,
-      "max_drawdown_pct": 5.96,
+      "delta_vs_baseline_pct": 0.274,
+      "profit_factor": 1.24,
+      "max_drawdown_pct": 10.88,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -286,28 +286,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 144,
-      "expectancy_pct": 0.411,
+      "trades": 194,
+      "expectancy_pct": 0.438,
       "expectancy_ci95_pct": [
-        -0.147,
-        0.993
+        -0.053,
+        0.979
       ],
-      "delta_vs_baseline_pct": 0.459,
+      "delta_vs_baseline_pct": 0.404,
       "profit_factor": 1.34,
-      "max_drawdown_pct": 6.67,
+      "max_drawdown_pct": 12.75,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -331,28 +331,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 138,
-      "expectancy_pct": 0.439,
+      "trades": 192,
+      "expectancy_pct": 0.434,
       "expectancy_ci95_pct": [
-        -0.139,
-        1.047
+        -0.119,
+        0.979
       ],
-      "delta_vs_baseline_pct": 0.487,
-      "profit_factor": 1.36,
-      "max_drawdown_pct": 6.6,
+      "delta_vs_baseline_pct": 0.4,
+      "profit_factor": 1.33,
+      "max_drawdown_pct": 12.93,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -376,28 +376,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 138,
-      "expectancy_pct": 0.43,
+      "trades": 192,
+      "expectancy_pct": 0.428,
       "expectancy_ci95_pct": [
-        -0.143,
-        1.042
+        -0.095,
+        0.987
       ],
-      "delta_vs_baseline_pct": 0.478,
-      "profit_factor": 1.35,
-      "max_drawdown_pct": 5.96,
+      "delta_vs_baseline_pct": 0.394,
+      "profit_factor": 1.33,
+      "max_drawdown_pct": 13.04,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -421,28 +421,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 183,
-      "expectancy_pct": 0.049,
+      "trades": 235,
+      "expectancy_pct": 0.09,
       "expectancy_ci95_pct": [
-        -0.284,
-        0.369
+        -0.201,
+        0.365
       ],
-      "delta_vs_baseline_pct": 0.097,
-      "profit_factor": 1.05,
-      "max_drawdown_pct": 8.39,
+      "delta_vs_baseline_pct": 0.056,
+      "profit_factor": 1.09,
+      "max_drawdown_pct": 11.14,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -466,28 +466,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 171,
-      "expectancy_pct": 0.096,
+      "trades": 215,
+      "expectancy_pct": 0.038,
       "expectancy_ci95_pct": [
-        -0.284,
-        0.466
+        -0.338,
+        0.397
       ],
-      "delta_vs_baseline_pct": 0.144,
-      "profit_factor": 1.06,
-      "max_drawdown_pct": 8.82,
+      "delta_vs_baseline_pct": 0.004,
+      "profit_factor": 1.01,
+      "max_drawdown_pct": 10.73,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -511,28 +511,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 169,
-      "expectancy_pct": 0.059,
+      "trades": 213,
+      "expectancy_pct": -0.038,
       "expectancy_ci95_pct": [
-        -0.376,
-        0.466
+        -0.442,
+        0.341
       ],
-      "delta_vs_baseline_pct": 0.107,
-      "profit_factor": 1.04,
-      "max_drawdown_pct": 5.7,
+      "delta_vs_baseline_pct": -0.072,
+      "profit_factor": 0.97,
+      "max_drawdown_pct": 9.71,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -556,28 +556,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 190,
-      "expectancy_pct": -0.156,
+      "trades": 244,
+      "expectancy_pct": -0.194,
       "expectancy_ci95_pct": [
-        -0.513,
-        0.173
+        -0.497,
+        0.135
       ],
-      "delta_vs_baseline_pct": -0.108,
-      "profit_factor": 0.87,
-      "max_drawdown_pct": 9.03,
+      "delta_vs_baseline_pct": -0.228,
+      "profit_factor": 0.83,
+      "max_drawdown_pct": 12.48,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -601,28 +601,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 174,
-      "expectancy_pct": -0.094,
+      "trades": 219,
+      "expectancy_pct": 0.061,
       "expectancy_ci95_pct": [
-        -0.507,
-        0.321
+        -0.297,
+        0.422
       ],
-      "delta_vs_baseline_pct": -0.046,
-      "profit_factor": 0.93,
-      "max_drawdown_pct": 9.68,
+      "delta_vs_baseline_pct": 0.027,
+      "profit_factor": 1.04,
+      "max_drawdown_pct": 12.2,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -646,28 +646,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 167,
-      "expectancy_pct": -0.067,
+      "trades": 206,
+      "expectancy_pct": 0.134,
       "expectancy_ci95_pct": [
-        -0.501,
-        0.346
+        -0.243,
+        0.506
       ],
-      "delta_vs_baseline_pct": -0.019,
-      "profit_factor": 0.95,
-      "max_drawdown_pct": 8.07,
+      "delta_vs_baseline_pct": 0.1,
+      "profit_factor": 1.1,
+      "max_drawdown_pct": 10.52,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -691,28 +691,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 105,
-      "expectancy_pct": 1.356,
+      "trades": 132,
+      "expectancy_pct": 1.08,
       "expectancy_ci95_pct": [
-        0.267,
-        2.474
+        0.084,
+        2.131
       ],
-      "delta_vs_baseline_pct": 1.404,
-      "profit_factor": 1.85,
-      "max_drawdown_pct": 7.28,
+      "delta_vs_baseline_pct": 1.046,
+      "profit_factor": 1.6,
+      "max_drawdown_pct": 16.0,
       "excludes_zero": true,
       "conclusion": "improves",
       "reproducibility": {
@@ -736,28 +736,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 112,
-      "expectancy_pct": 1.0,
+      "trades": 153,
+      "expectancy_pct": 1.141,
       "expectancy_ci95_pct": [
-        0.142,
-        1.901
+        0.303,
+        2.039
       ],
-      "delta_vs_baseline_pct": 1.048,
-      "profit_factor": 1.78,
-      "max_drawdown_pct": 9.54,
+      "delta_vs_baseline_pct": 1.107,
+      "profit_factor": 1.83,
+      "max_drawdown_pct": 14.57,
       "excludes_zero": true,
       "conclusion": "improves",
       "reproducibility": {
@@ -781,28 +781,28 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 144,
-      "expectancy_pct": 0.411,
+      "trades": 194,
+      "expectancy_pct": 0.438,
       "expectancy_ci95_pct": [
-        -0.147,
-        0.993
+        -0.041,
+        0.974
       ],
-      "delta_vs_baseline_pct": 0.459,
+      "delta_vs_baseline_pct": 0.404,
       "profit_factor": 1.34,
-      "max_drawdown_pct": 6.67,
+      "max_drawdown_pct": 12.81,
       "excludes_zero": false,
       "conclusion": "inconclusive",
       "reproducibility": {
@@ -826,30 +826,30 @@
         },
         "splits": {
           "DEV": [
-            "2025-02-17",
-            "2025-09-16"
+            "2024-06-13",
+            "2025-07-21"
           ],
           "VALID": [
-            "2025-09-17",
-            "2025-12-31"
+            "2025-07-22",
+            "2025-12-23"
           ],
           "TEST": [
-            "2026-01-01",
-            "2026-06-15"
+            "2025-12-29",
+            "2026-06-19"
           ]
         }
       },
-      "trades": 112,
-      "expectancy_pct": 1.036,
+      "trades": 143,
+      "expectancy_pct": 0.745,
       "expectancy_ci95_pct": [
-        0.074,
-        2.038
+        -0.096,
+        1.657
       ],
-      "delta_vs_baseline_pct": 1.084,
-      "profit_factor": 1.66,
-      "max_drawdown_pct": 5.83,
-      "excludes_zero": true,
-      "conclusion": "improves",
+      "delta_vs_baseline_pct": 0.711,
+      "profit_factor": 1.39,
+      "max_drawdown_pct": 14.97,
+      "excludes_zero": false,
+      "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
         "cached_candidates": "/tmp/edge_cache_full.json",

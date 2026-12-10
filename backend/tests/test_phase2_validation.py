@@ -23,6 +23,7 @@ from app.engines.arbitration import ArbitrationChain, ArbitrationContext
 from app.engines.arbitration import chain as chain_mod
 from app.engines.ml.features import FeatureEngineer
 from app.engines.ml.meta_labeling import build_candidate_series
+from app.engines.ml.models_tabular import TabularModelSuite, purged_embargoed_splits
 from app.engines.technical.indicators import TechnicalAnalysisEngine
 from app.schemas.signal import HorizonType, RiskPlanOut, SignalAction, SignalOut
 
@@ -212,6 +213,49 @@ def test_distinct_strategies_keep_their_votes() -> None:
     series = build_candidate_series([_Bull(), _Mixed(), _Bear()], ctx)
     assert series.iloc[0] == 0
     assert (series.iloc[10:] == 1).all()
+
+
+# ------------------------------------------------ out-of-fold coverage (roadmap item C2)
+
+
+def _scored_mask(n: int, splits: int) -> np.ndarray:
+    scored = np.zeros(n, dtype=bool)
+    for _train, val in purged_embargoed_splits(n, n_splits=splits, purge_gap=5, embargo_gap=5):
+        scored[val] = True
+    return scored
+
+
+def test_more_folds_score_an_earlier_part_of_the_sample() -> None:
+    """The warm-up block is why fold 1 never received an out-of-fold probability."""
+    n = 600
+    default_mask = _scored_mask(n, splits=2)
+    wider_mask = _scored_mask(n, splits=6)
+
+    # The default (fast-mode) split leaves the first third unscored: that is the defect.
+    assert default_mask[: n // 3].sum() == 0
+    # Six folds start scoring earlier and cover most of the window.
+    assert int(np.argmax(wider_mask)) < int(np.argmax(default_mask))
+    assert wider_mask.mean() > 0.8
+    assert wider_mask.sum() > default_mask.sum()
+
+
+def test_fit_and_evaluate_accepts_a_wider_out_of_fold_request() -> None:
+    rng = np.random.default_rng(3)
+    n = 260
+    X = pd.DataFrame(rng.normal(size=(n, 4)), columns=list("abcd"))
+    # A real relationship, so the folds have something to learn.
+    y = pd.Series((X["a"] + rng.normal(scale=0.5, size=n) > 0).astype(int))
+    suite = TabularModelSuite()
+
+    default = suite.fit_and_evaluate(X, y, X.iloc[[-1]], fast_mode=True)
+    wider = suite.fit_and_evaluate(X, y, X.iloc[[-1]], fast_mode=True, n_splits=6)
+
+    default_cov = float(np.mean([ev.oof_mask.mean() for ev in default.values()]))
+    wider_cov = float(np.mean([ev.oof_mask.mean() for ev in wider.values()]))
+    assert wider_cov > default_cov
+    for ev in wider.values():
+        assert ev.oof_mask.shape == (n,)
+        assert ev.oof_probs.shape == (n,)
 
 
 # --------------------------------------------------- fabricated feature characterization

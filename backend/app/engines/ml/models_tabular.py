@@ -270,12 +270,18 @@ class TabularModelSuite:
         purge_gap: int = 5,
         embargo_gap: int | None = None,
         fast_mode: bool = False,
+        n_splits: int | None = None,
     ) -> Dict[str, TabularModelEval]:
-        """Run expanding-window purged + embargoed chronological CV with Platt/Isotonic calibration."""
+        """Run expanding-window purged + embargoed chronological CV with Platt/Isotonic calibration.
+
+        ``n_splits`` overrides the fold count.  More folds mean a shorter unscored warm-up at
+        the start of the sample, because the first block has to be held back as initial
+        training data.  The default is unchanged, so the live path keeps its behaviour.
+        """
         n = len(X)
         eff_gap = max(1, int(purge_gap))
         eff_embargo = max(eff_gap, int(embargo_gap if embargo_gap is not None else get_settings().ML_EMBARGO_BARS))
-        n_splits = 2 if fast_mode else min(4, max(2, n // 35))
+        n_splits = int(n_splits) if n_splits else (2 if fast_mode else min(4, max(2, n // 35)))
         splits = list(purged_embargoed_splits(n, n_splits=n_splits, purge_gap=eff_gap, embargo_gap=eff_embargo))
         if not splits and n >= 40:
             splits = list(purged_embargoed_splits(n, n_splits=2, purge_gap=eff_gap, embargo_gap=eff_embargo))

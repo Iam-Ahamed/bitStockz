@@ -10,6 +10,14 @@ borderline, not proven. Nothing was deployed.
 
 Source: `docs/phase2_metrics.json` `task6_exits`, registry in `docs/experiment_registry.json`.
 
+> **Update after C2 (out-of-fold coverage fix).** The DEV period was mostly empty when this
+> report was written, because fold-1 candidates had no ML probability. With 6 folds the DEV
+> period is populated and **no configuration is positive in all three periods**: trail 2.5×ATR
+> reads DEV −0.678 %, VALID +1.062 %, TEST +3.305 %; the best DEV result is trail 1.5×ATR at
+> −0.025 % (VALID +0.520 %, TEST +3.004 %). Reality-check p moved from 0.05 to 0.0587 on 224
+> trades. The "positive in all three periods" claim in §3 and §6 is therefore **withdrawn**; the
+> rule is a weaker hypothesis than this report first stated. See `docs/c2_out_of_fold_coverage.md`.
+
 ---
 
 ## 1. Protocol (what makes this different from Phase 1)

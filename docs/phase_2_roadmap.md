@@ -24,18 +24,23 @@ it was not selected on.
 - **Risk:** `strict_rr` passed 0 of 270 affected candidates in 2.5 years, so the alternative
   policy is safe but also not a fix for fold 1. The real fix is C2.
 
-### C2 — Out-of-fold ML probabilities start only after the first training window
+### C2 — Out-of-fold ML probabilities started only after the first training window — **done**
 
-- **Why:** the first third of any evaluation has no ML evidence, so delivered statistics are
-  computed on two thirds of the window. That silently weakens every walk-forward claim.
-- **Evidence:** F1 delivered 0 trades; F2 and F3 delivered 160 and 201 entries.
-- **Proposal:** start the delivered record after the first walk-forward fold, or use a
-  warm-up-only model for the first window and mark those predictions `is_warmup`.
-- **Files:** `app/engines/ml/pipeline.py` (walk-forward), `scripts/edge_discovery.py`,
-  `scripts/phase2_validation.py`.
-- **Tests:** assert that every delivered trade has an out-of-fold probability, and that a
-  missing one is labelled, never silently dropped.
-- **Risk:** changes what "the delivered book" means. Must be a documented definition change.
+- **Why:** the first third of every evaluation had no ML evidence, so delivered statistics were
+  computed on two thirds of the window. Fold 1 delivered nothing for this reason.
+- **Evidence:** F1 delivered 0 trades while 85.9 % of its candidates had no probability.
+- **Change:** `fit_and_evaluate(..., n_splits=...)` override (default unchanged) and
+  `--ml-splits` in the harness, now 6 folds. Coverage 66.7 % → 80.68 %, first scored date
+  2024-10 → 2024-06-13, fold 1 delivered 0 → 24 trades.
+- **Result:** delivered book 176 → 224 trades, expectancy −0.048 % → +0.034 % (CI −0.299 …
+  +0.381). ML AUC fell 0.591 → 0.555, so the earlier skill was partly an artefact of easy folds.
+- **Files:** `app/engines/ml/models_tabular.py`, `scripts/edge_discovery.py`,
+  `tests/test_phase2_validation.py`, `docs/c2_out_of_fold_coverage.md`.
+- **Tests:** 2 added — more folds score an earlier block; `fit_and_evaluate` returns full-length
+  masks for a wider request. Both pass.
+- **Risk / limit:** the live predictor still uses its own 3-fold walk-forward, so production is
+  unchanged by design. The first ~80 bars per symbol stay unscorable out of fold (29 % of fold 1
+  candidates); this is structural, not a bug.
 
 ### C3 — Duplicate strategy voting — **done**
 
@@ -217,10 +222,10 @@ it was not selected on.
 
 | Priority | Item | Reason |
 |---|---|---|
-| 1 | C2 | Every walk-forward number is currently computed on two thirds of the window |
+| 1 | ~~C2~~ done | Coverage fixed and re-measured; see `docs/c2_out_of_fold_coverage.md` |
 | 2 | M3, M1 | The ML layer must beat the shuffled-label noise floor before it is trusted |
 | 3 | M2 | Align the label with the trade the platform actually places |
-| 4 | E1 | Only rule positive in all three periods; needs shadow evidence, not a switch |
+| 4 | E1 | Trailing stop now fails the DEV period; shadow evidence before any switch |
 | 5 | E2 | Structural R:R defect with an arithmetic proof |
 | 6 | D1, S1 | Cheap, measured, low risk |
 | 7 | A1, A2 | Gate tuning — re-baseline first |

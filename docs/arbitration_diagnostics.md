@@ -12,6 +12,13 @@ out-of-fold ML probability.
 Source: `docs/phase2_metrics.json` `task5_arbitration`. Each stage's rejects are simulated as
 their **own** book, so a blocked trade can never displace a delivered trade.
 
+> **Update after C2 (out-of-fold coverage fix).** Fold 1 now delivers: 46 entries, 24 trades.
+> Candidates without a probability fell from 85.9 % to 29.1 % in fold 1. With 6 folds the funnel
+> reads: REGIME 6,473 (−0.431 %), HTF_BIAS 2,688 (−0.531 %), TRIGGER 1,376 (−0.063 %), ML_VETO
+> 822 (−0.519 %), DELIVERED 479 (+0.034 %). Chain lift rose 0.364 → 0.446 pp and the ML veto now
+> removes measurably worse trades (−0.107 pp, previously −0.013 pp). The fold-1 diagnosis in §3
+> is the historical record of the defect; see `docs/c2_out_of_fold_coverage.md` for the fix.
+
 ---
 
 ## 1. The funnel
