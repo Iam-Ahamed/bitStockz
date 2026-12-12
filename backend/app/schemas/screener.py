@@ -109,6 +109,18 @@ class ScreenerItem(BaseModel):
     data_freshness_label: str = "LIVE"
 
 
+class ScreenerValidationOut(BaseModel):
+    """Post-scan self-consistency audit of every row the scan produced."""
+
+    status: str
+    items_checked: int
+    checks_run: int
+    checks_passed: int
+    checks_failed: int
+    issues: List[Dict[str, str]] = Field(default_factory=list)
+    checked_at: str
+
+
 class ScreenerResponse(BaseModel):
     """Ranked screener response with eligibility audit & category breakdown."""
 
@@ -123,3 +135,4 @@ class ScreenerResponse(BaseModel):
     category_counts: Dict[str, int] = Field(default_factory=dict)
     generated_at_iso: str
     items: List[ScreenerItem]
+    validation: Optional[ScreenerValidationOut] = None

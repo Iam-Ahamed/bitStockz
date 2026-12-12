@@ -1800,6 +1800,487 @@
           "significant": true
         }
       }
+    },
+    "symbol": {
+      "AXISBANK": {
+        "trades": 243,
+        "win_rate_pct": 53.5,
+        "win_rate_ci95_pct": [
+          47.22,
+          59.67
+        ],
+        "avg_win_pct": 1.996,
+        "avg_loss_pct": 3.376,
+        "expectancy_pct": -0.502,
+        "expectancy_ci95_pct": [
+          -0.858,
+          -0.146
+        ],
+        "payoff_ratio": 0.591,
+        "profit_factor": 0.67,
+        "max_drawdown_pct": 22.74,
+        "sharpe": -2.81,
+        "avg_mfe_pct": 2.27,
+        "avg_mae_pct": -2.484,
+        "total_costs_inr": 147716.39,
+        "avg_cost_bps": 32.87,
+        "avg_holding_bars": 3.59,
+        "significant": true
+      },
+      "INFY": {
+        "trades": 233,
+        "win_rate_pct": 54.51,
+        "win_rate_ci95_pct": [
+          48.09,
+          60.78
+        ],
+        "avg_win_pct": 2.083,
+        "avg_loss_pct": 3.498,
+        "expectancy_pct": -0.456,
+        "expectancy_ci95_pct": [
+          -0.83,
+          -0.05
+        ],
+        "payoff_ratio": 0.596,
+        "profit_factor": 0.7,
+        "max_drawdown_pct": 25.19,
+        "sharpe": -2.61,
+        "avg_mfe_pct": 2.468,
+        "avg_mae_pct": -2.612,
+        "total_costs_inr": 139972.41,
+        "avg_cost_bps": 32.68,
+        "avg_holding_bars": 3.8,
+        "significant": true
+      },
+      "SBIN": {
+        "trades": 232,
+        "win_rate_pct": 56.47,
+        "win_rate_ci95_pct": [
+          50.03,
+          62.69
+        ],
+        "avg_win_pct": 2.041,
+        "avg_loss_pct": 2.944,
+        "expectancy_pct": -0.129,
+        "expectancy_ci95_pct": [
+          -0.491,
+          0.219
+        ],
+        "payoff_ratio": 0.693,
+        "profit_factor": 0.9,
+        "max_drawdown_pct": 13.7,
+        "sharpe": -0.72,
+        "avg_mfe_pct": 2.506,
+        "avg_mae_pct": -2.304,
+        "total_costs_inr": 146783.45,
+        "avg_cost_bps": 32.78,
+        "avg_holding_bars": 3.83,
+        "significant": true
+      },
+      "TCS": {
+        "trades": 229,
+        "win_rate_pct": 55.9,
+        "win_rate_ci95_pct": [
+          49.42,
+          62.18
+        ],
+        "avg_win_pct": 1.983,
+        "avg_loss_pct": 3.181,
+        "expectancy_pct": -0.294,
+        "expectancy_ci95_pct": [
+          -0.667,
+          0.066
+        ],
+        "payoff_ratio": 0.623,
+        "profit_factor": 0.78,
+        "max_drawdown_pct": 16.61,
+        "sharpe": -1.73,
+        "avg_mfe_pct": 2.226,
+        "avg_mae_pct": -2.33,
+        "total_costs_inr": 140999.23,
+        "avg_cost_bps": 32.56,
+        "avg_holding_bars": 3.84,
+        "significant": true
+      },
+      "MARUTI": {
+        "trades": 228,
+        "win_rate_pct": 57.46,
+        "win_rate_ci95_pct": [
+          50.97,
+          63.7
+        ],
+        "avg_win_pct": 2.049,
+        "avg_loss_pct": 3.104,
+        "expectancy_pct": -0.143,
+        "expectancy_ci95_pct": [
+          -0.508,
+          0.204
+        ],
+        "payoff_ratio": 0.66,
+        "profit_factor": 0.89,
+        "max_drawdown_pct": 16.1,
+        "sharpe": -0.88,
+        "avg_mfe_pct": 2.452,
+        "avg_mae_pct": -2.379,
+        "total_costs_inr": 137387.61,
+        "avg_cost_bps": 32.79,
+        "avg_holding_bars": 3.9,
+        "significant": true
+      },
+      "BHARTIARTL": {
+        "trades": 225,
+        "win_rate_pct": 54.22,
+        "win_rate_ci95_pct": [
+          47.7,
+          60.61
+        ],
+        "avg_win_pct": 2.051,
+        "avg_loss_pct": 3.227,
+        "expectancy_pct": -0.365,
+        "expectancy_ci95_pct": [
+          -0.748,
+          -0.005
+        ],
+        "payoff_ratio": 0.636,
+        "profit_factor": 0.75,
+        "max_drawdown_pct": 21.65,
+        "sharpe": -2.08,
+        "avg_mfe_pct": 2.247,
+        "avg_mae_pct": -2.466,
+        "total_costs_inr": 141444.91,
+        "avg_cost_bps": 32.87,
+        "avg_holding_bars": 3.88,
+        "significant": true
+      },
+      "LT": {
+        "trades": 225,
+        "win_rate_pct": 45.78,
+        "win_rate_ci95_pct": [
+          39.39,
+          52.3
+        ],
+        "avg_win_pct": 2.028,
+        "avg_loss_pct": 3.447,
+        "expectancy_pct": -0.941,
+        "expectancy_ci95_pct": [
+          -1.356,
+          -0.524
+        ],
+        "payoff_ratio": 0.588,
+        "profit_factor": 0.49,
+        "max_drawdown_pct": 36.09,
+        "sharpe": -4.95,
+        "avg_mfe_pct": 2.231,
+        "avg_mae_pct": -2.847,
+        "total_costs_inr": 126503.11,
+        "avg_cost_bps": 32.87,
+        "avg_holding_bars": 3.93,
+        "significant": true
+      },
+      "RELIANCE": {
+        "trades": 220,
+        "win_rate_pct": 49.09,
+        "win_rate_ci95_pct": [
+          42.56,
+          55.66
+        ],
+        "avg_win_pct": 1.988,
+        "avg_loss_pct": 2.972,
+        "expectancy_pct": -0.537,
+        "expectancy_ci95_pct": [
+          -0.885,
+          -0.173
+        ],
+        "payoff_ratio": 0.669,
+        "profit_factor": 0.63,
+        "max_drawdown_pct": 27.86,
+        "sharpe": -3.19,
+        "avg_mfe_pct": 2.018,
+        "avg_mae_pct": -2.404,
+        "total_costs_inr": 130964.0,
+        "avg_cost_bps": 32.66,
+        "avg_holding_bars": 4.03,
+        "significant": true
+      },
+      "KOTAKBANK": {
+        "trades": 218,
+        "win_rate_pct": 47.71,
+        "win_rate_ci95_pct": [
+          41.17,
+          54.32
+        ],
+        "avg_win_pct": 1.997,
+        "avg_loss_pct": 3.102,
+        "expectancy_pct": -0.67,
+        "expectancy_ci95_pct": [
+          -1.04,
+          -0.302
+        ],
+        "payoff_ratio": 0.644,
+        "profit_factor": 0.58,
+        "max_drawdown_pct": 31.88,
+        "sharpe": -4.01,
+        "avg_mfe_pct": 2.238,
+        "avg_mae_pct": -2.457,
+        "total_costs_inr": 129635.38,
+        "avg_cost_bps": 32.87,
+        "avg_holding_bars": 4.04,
+        "significant": true
+      },
+      "ICICIBANK": {
+        "trades": 215,
+        "win_rate_pct": 47.91,
+        "win_rate_ci95_pct": [
+          41.32,
+          54.56
+        ],
+        "avg_win_pct": 1.997,
+        "avg_loss_pct": 2.656,
+        "expectancy_pct": -0.427,
+        "expectancy_ci95_pct": [
+          -0.769,
+          -0.081
+        ],
+        "payoff_ratio": 0.752,
+        "profit_factor": 0.69,
+        "max_drawdown_pct": 19.49,
+        "sharpe": -2.71,
+        "avg_mfe_pct": 1.989,
+        "avg_mae_pct": -2.182,
+        "total_costs_inr": 133433.86,
+        "avg_cost_bps": 32.81,
+        "avg_holding_bars": 4.14,
+        "significant": true
+      },
+      "ITC": {
+        "trades": 208,
+        "win_rate_pct": 51.92,
+        "win_rate_ci95_pct": [
+          45.16,
+          58.62
+        ],
+        "avg_win_pct": 1.88,
+        "avg_loss_pct": 2.586,
+        "expectancy_pct": -0.267,
+        "expectancy_ci95_pct": [
+          -0.625,
+          0.071
+        ],
+        "payoff_ratio": 0.727,
+        "profit_factor": 0.78,
+        "max_drawdown_pct": 12.23,
+        "sharpe": -1.71,
+        "avg_mfe_pct": 2.065,
+        "avg_mae_pct": -2.063,
+        "total_costs_inr": 133473.77,
+        "avg_cost_bps": 32.67,
+        "avg_holding_bars": 4.29,
+        "significant": true
+      },
+      "HDFCBANK": {
+        "trades": 200,
+        "win_rate_pct": 48.0,
+        "win_rate_ci95_pct": [
+          41.18,
+          54.9
+        ],
+        "avg_win_pct": 1.969,
+        "avg_loss_pct": 2.195,
+        "expectancy_pct": -0.196,
+        "expectancy_ci95_pct": [
+          -0.539,
+          0.126
+        ],
+        "payoff_ratio": 0.897,
+        "profit_factor": 0.83,
+        "max_drawdown_pct": 9.04,
+        "sharpe": -1.25,
+        "avg_mfe_pct": 2.132,
+        "avg_mae_pct": -2.103,
+        "total_costs_inr": 126970.34,
+        "avg_cost_bps": 32.77,
+        "avg_holding_bars": 4.47,
+        "significant": true
+      }
+    },
+    "ml_prob": {
+      "LOW": {
+        "trades": 758,
+        "win_rate_pct": 53.69,
+        "win_rate_ci95_pct": [
+          50.13,
+          57.22
+        ],
+        "avg_win_pct": 1.991,
+        "avg_loss_pct": 2.866,
+        "expectancy_pct": -0.258,
+        "expectancy_ci95_pct": [
+          -0.451,
+          -0.07
+        ],
+        "payoff_ratio": 0.694,
+        "profit_factor": 0.8,
+        "max_drawdown_pct": 44.26,
+        "sharpe": -1.81,
+        "avg_mfe_pct": 2.242,
+        "avg_mae_pct": -2.246,
+        "total_costs_inr": 468770.63,
+        "avg_cost_bps": 32.63,
+        "avg_holding_bars": 4.05,
+        "significant": true
+      },
+      "MID": {
+        "trades": 758,
+        "win_rate_pct": 51.32,
+        "win_rate_ci95_pct": [
+          47.76,
+          54.86
+        ],
+        "avg_win_pct": 1.984,
+        "avg_loss_pct": 3.043,
+        "expectancy_pct": -0.463,
+        "expectancy_ci95_pct": [
+          -0.658,
+          -0.264
+        ],
+        "payoff_ratio": 0.652,
+        "profit_factor": 0.69,
+        "max_drawdown_pct": 68.24,
+        "sharpe": -2.75,
+        "avg_mfe_pct": 2.177,
+        "avg_mae_pct": -2.323,
+        "total_costs_inr": 455142.09,
+        "avg_cost_bps": 32.84,
+        "avg_holding_bars": 4.06,
+        "significant": true
+      },
+      "HIGH": {
+        "trades": 757,
+        "win_rate_pct": 54.16,
+        "win_rate_ci95_pct": [
+          50.6,
+          57.68
+        ],
+        "avg_win_pct": 2.072,
+        "avg_loss_pct": 3.149,
+        "expectancy_pct": -0.321,
+        "expectancy_ci95_pct": [
+          -0.519,
+          -0.123
+        ],
+        "payoff_ratio": 0.658,
+        "profit_factor": 0.77,
+        "max_drawdown_pct": 52.77,
+        "sharpe": -2.1,
+        "avg_mfe_pct": 2.371,
+        "avg_mae_pct": -2.404,
+        "total_costs_inr": 459926.29,
+        "avg_cost_bps": 32.79,
+        "avg_holding_bars": 3.95,
+        "significant": true
+      },
+      "UNKNOWN": {
+        "trades": 403,
+        "win_rate_pct": 45.91,
+        "win_rate_ci95_pct": [
+          41.1,
+          50.79
+        ],
+        "avg_win_pct": 1.954,
+        "avg_loss_pct": 3.092,
+        "expectancy_pct": -0.776,
+        "expectancy_ci95_pct": [
+          -1.045,
+          -0.514
+        ],
+        "payoff_ratio": 0.632,
+        "profit_factor": 0.53,
+        "max_drawdown_pct": 60.84,
+        "sharpe": -5.96,
+        "avg_mfe_pct": 2.121,
+        "avg_mae_pct": -2.774,
+        "total_costs_inr": 251445.45,
+        "avg_cost_bps": 32.83,
+        "avg_holding_bars": 3.67,
+        "significant": true
+      }
+    },
+    "htf_confirmation": {
+      "ALIGNED": {
+        "trades": 1337,
+        "win_rate_pct": 52.58,
+        "win_rate_ci95_pct": [
+          49.9,
+          55.25
+        ],
+        "avg_win_pct": 2.014,
+        "avg_loss_pct": 2.993,
+        "expectancy_pct": -0.36,
+        "expectancy_ci95_pct": [
+          -0.505,
+          -0.214
+        ],
+        "payoff_ratio": 0.673,
+        "profit_factor": 0.74,
+        "max_drawdown_pct": 94.11,
+        "sharpe": -2.21,
+        "avg_mfe_pct": 2.257,
+        "avg_mae_pct": -2.401,
+        "total_costs_inr": 816299.96,
+        "avg_cost_bps": 32.82,
+        "avg_holding_bars": 3.95,
+        "significant": true
+      },
+      "CONFLICT": {
+        "trades": 949,
+        "win_rate_pct": 53.21,
+        "win_rate_ci95_pct": [
+          50.03,
+          56.37
+        ],
+        "avg_win_pct": 2.014,
+        "avg_loss_pct": 3.049,
+        "expectancy_pct": -0.354,
+        "expectancy_ci95_pct": [
+          -0.525,
+          -0.178
+        ],
+        "payoff_ratio": 0.661,
+        "profit_factor": 0.76,
+        "max_drawdown_pct": 65.78,
+        "sharpe": -2.11,
+        "avg_mfe_pct": 2.269,
+        "avg_mae_pct": -2.3,
+        "total_costs_inr": 575140.59,
+        "avg_cost_bps": 32.69,
+        "avg_holding_bars": 4.01,
+        "significant": true
+      },
+      "NEUTRAL": {
+        "trades": 390,
+        "win_rate_pct": 46.92,
+        "win_rate_ci95_pct": [
+          42.02,
+          51.88
+        ],
+        "avg_win_pct": 1.967,
+        "avg_loss_pct": 3.115,
+        "expectancy_pct": -0.73,
+        "expectancy_ci95_pct": [
+          -1.006,
+          -0.447
+        ],
+        "payoff_ratio": 0.632,
+        "profit_factor": 0.55,
+        "max_drawdown_pct": 55.62,
+        "sharpe": -5.33,
+        "avg_mfe_pct": 2.125,
+        "avg_mae_pct": -2.589,
+        "total_costs_inr": 243843.91,
+        "avg_cost_bps": 32.79,
+        "avg_holding_bars": 3.92,
+        "significant": true
+      }
     }
   },
   "task2_failure_patterns": {
@@ -1922,6 +2403,18 @@
       ],
       "rest_expectancy_pct": -0.46,
       "edge_vs_rest_pct": 0.277
+    },
+    "htf_conflict": {
+      "trades": 949,
+      "share_of_book_pct": 35.46,
+      "win_rate_pct": 53.21,
+      "expectancy_pct": -0.354,
+      "expectancy_ci95_pct": [
+        -0.525,
+        -0.178
+      ],
+      "rest_expectancy_pct": -0.36,
+      "edge_vs_rest_pct": 0.006
     }
   },
   "task3_strategy": {

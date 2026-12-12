@@ -7,6 +7,7 @@ engine, and the statistics helpers must not silently mis-report.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -352,3 +353,14 @@ def test_psi_is_zero_for_identical_distributions():
     a = rng.normal(0, 1, 500)
     assert psi(a, a) == pytest.approx(0.0, abs=1e-6)
     assert psi(a, rng.normal(5, 1, 500)) > 0.2
+
+
+def test_write_cache_creates_missing_parent_directories(tmp_path):
+    """The documented ``--cache docs/...`` path must work when run from ``backend/``."""
+    from edge_discovery import write_cache
+
+    target = tmp_path / "nested" / "docs" / ".cache_edge_discovery.json"
+    assert not target.parent.exists()
+    written = write_cache(str(target), {"entries": []})
+    assert written == target
+    assert json.loads(target.read_text(encoding="utf-8")) == {"entries": []}

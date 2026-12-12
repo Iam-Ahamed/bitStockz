@@ -394,9 +394,18 @@ def strategy_series(
 # --------------------------------------------------------------------------------------
 # Task 2 - failure patterns
 # --------------------------------------------------------------------------------------
-def failure_patterns(trades: Sequence[Any], ctx: Dict[Tuple[str, int], Context]) -> Dict[str, Any]:
+def failure_patterns(
+    trades: Sequence[Any],
+    ctx: Dict[Tuple[str, int], Context],
+    htf_bias: Optional[Dict[Tuple[str, int], str]] = None,
+) -> Dict[str, Any]:
     def c(t: Any) -> Optional[Context]:
         return ctx.get((t.symbol, t.signal_idx))
+
+    def h(t: Any) -> Optional[str]:
+        raw = (htf_bias or {}).get((t.symbol, getattr(t, "horizon", None), t.signal_idx))
+        label = str(raw or "").upper()
+        return label if label in ("BULLISH", "BEARISH") else None
 
     predicates: Dict[str, Callable[[Any], Optional[bool]]] = {
         "late_entry_gap_up_over_0.5pct": lambda t: (c(t).gap_pct > 0.5) if c(t) else None,
@@ -405,7 +414,9 @@ def failure_patterns(trades: Sequence[Any], ctx: Dict[Tuple[str, int], Context])
         "wide_stop_over_3.5pct": lambda t: t.stop_distance_pct > 3.5,
         "tight_stop_under_1.5pct": lambda t: t.stop_distance_pct < 1.5,
         "planned_rr_under_1.5": lambda t: t.planned_rr < 1.5,
-        "htf_conflict": lambda t: None,  # filled by caller via htf map
+        "htf_conflict": lambda t: (
+            (t.side == "BUY" and h(t) == "BEARISH") or (t.side == "SELL" and h(t) == "BULLISH")
+        ) if h(t) is not None else None,
         "choppy_regime": lambda t: t.regime in {"SIDEWAYS_MARKET", "LOW_VOLATILITY_MARKET"},
         "low_adx_under_20": lambda t: (c(t).adx < 20.0) if c(t) else None,
         "high_adx_over_30": lambda t: (c(t).adx > 30.0) if c(t) else None,
@@ -417,9 +428,6 @@ def failure_patterns(trades: Sequence[Any], ctx: Dict[Tuple[str, int], Context])
     }
     rows: Dict[str, Any] = {}
     for name, pred in predicates.items():
-        if name == "htf_conflict":
-            sel = [t for t in trades]
-            continue
         hit = [t for t in trades if pred(t) is True]
         miss = [t for t in trades if pred(t) is False]
         if not hit:
@@ -437,8 +445,13 @@ def failure_patterns(trades: Sequence[Any], ctx: Dict[Tuple[str, int], Context])
     return dict(sorted(rows.items(), key=lambda kv: kv[1]["expectancy_pct"]))
 
 
-def with_htf(entries: Sequence[Entry]) -> Dict[Tuple[str, int], str]:
-    return {(e.symbol, e.signal_idx): e.htf_bias for e in entries}
+def with_htf(entries: Sequence[Entry]) -> Dict[Tuple[str, str, int], str]:
+    """Map (symbol, horizon, signal_idx) to the MTF bias.
+
+    Bias is computed per horizon, so the horizon is part of the key: a short-term and a general
+    entry can share a ``signal_idx`` (same daily bar) but must not share a bias.
+    """
+    return {(e.symbol, e.horizon, e.signal_idx): e.htf_bias for e in entries}
 
 
 # --------------------------------------------------------------------------------------
@@ -1008,6 +1021,7 @@ def main() -> int:
     print(f"Built market context for {len(ctx)} candidates")
 
     delivered = [e for e in entries if e.action in ("BUY", "SELL")]
+    htf_map = with_htf(entries)
     date_fold = fold_labels([e.signal_date for e in entries], FOLDS)
     base_cfg = ExitConfig(name="base")
     base_trades = simulate_all(enriched, delivered, base_cfg)
@@ -1042,6 +1056,9 @@ def main() -> int:
             "ml_ensemble_deterministic": False,
         },
         "task2_segments": {
+            "symbol": _group(candidate_trades, lambda t: t.symbol),
+            "ml_prob": _group(candidate_trades, _ml_prob_bucket(candidate_trades)),
+            "htf_confirmation": _group(candidate_trades, lambda t: _htf_confirmation_bucket(htf_map, t)),
             "sector": _group(candidate_trades, lambda t: ctx[(t.symbol, t.signal_idx)].sector if (t.symbol, t.signal_idx) in ctx else "Unknown"),
             "liquidity": _group(candidate_trades, lambda t: _liquidity_bucket(ctx, t)),
             "relative_volume": _group(candidate_trades, lambda t: _relvol_bucket(ctx, t)),
@@ -1064,7 +1081,7 @@ def main() -> int:
                 "liquidity": _group(base_trades, lambda t: _liquidity_bucket(ctx, t)),
             },
         },
-        "task2_failure_patterns": failure_patterns(candidate_trades, ctx),
+        "task2_failure_patterns": failure_patterns(candidate_trades, ctx, htf_map),
         "task3_strategy": strategy_audit(candidate_trades, series_by_run, date_fold),
         "task3_strategy_errors": series_errors,
         "task4_ml": {
@@ -1157,6 +1174,32 @@ def _consensus_bucket(ctx: Dict[Tuple[str, int], Context], t: Any) -> str:
     if c is None:
         return "Unknown"
     return str(c.consensus) if c.consensus < 4 else "4+"
+
+
+def _htf_confirmation_bucket(htf_bias: Dict[Tuple[str, str, int], str], t: Any) -> str:
+    """Was the higher-timeframe bias aligned with, opposite to, or silent on the trade side?
+
+    ``NEUTRAL`` means the MTF engine had no directional bias (or no value at all); it is
+    deliberately not folded into either ALIGNED or CONFLICT, because absence of evidence is
+    not evidence of conflict.
+    """
+    label = str(
+        (htf_bias or {}).get((t.symbol, getattr(t, "horizon", None), t.signal_idx)) or ""
+    ).upper()
+    if label not in ("BULLISH", "BEARISH"):
+        return "NEUTRAL"
+    aligned = (t.side == "BUY" and label == "BULLISH") or (t.side == "SELL" and label == "BEARISH")
+    return "ALIGNED" if aligned else "CONFLICT"
+
+
+def _ml_prob_bucket(trades: Sequence[Any]) -> Callable[[Any], str]:
+    """Tercile the (out-of-fold only) ML probability; ``None`` stays a distinct bucket.
+
+    Candidates whose probability was never computed must not be silently dropped or mapped to
+    a low-confidence bucket -- that is the Phase-1 mistake the brief calls out.
+    """
+    cut = tercile([t.ml_prob for t in trades if getattr(t, "ml_prob", None) is not None])
+    return lambda t: "UNKNOWN" if getattr(t, "ml_prob", None) is None else cut(float(t.ml_prob))
 
 
 if __name__ == "__main__":

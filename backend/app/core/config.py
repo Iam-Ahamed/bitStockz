@@ -157,6 +157,59 @@ class Settings(BaseSettings):
     OPTUNA_STABILITY_TOP_FRACTION: float = 0.25
     OPTUNA_STABILITY_CV_MAX: float = 0.35
 
+    # ------------------------------------------------------------------
+    # Phase 3 Autonomous Quant Strategy Research Lab
+    # ------------------------------------------------------------------
+    # The lab is a research-only surface: it never mutates live trading config and never
+    # places orders.  Promotion to champion requires an explicit human approval call.
+    RESEARCH_ENABLED: bool = True
+    RESEARCH_CYCLE_ENABLED: bool = True
+    # Deterministic numerical metrics are always computed in Python.  The LLM is an analyst
+    # only and is disabled by default; when enabled it must be a local/free endpoint.
+    RESEARCH_LLM_ENABLED: bool = False
+    RESEARCH_LLM_PROVIDER: str = "ollama"  # ollama | openai_compatible | none
+    RESEARCH_LLM_BASE_URL: str = "http://localhost:11434"
+    RESEARCH_LLM_MODEL: str = "llama3.1"
+    RESEARCH_LLM_TIMEOUT_SECONDS: float = 20.0
+
+    # Bounded search / compute budget (no unlimited combinatorial mining).
+    RESEARCH_MAX_EXPERIMENTS_PER_CYCLE: int = 3
+    RESEARCH_MAX_PARAM_COMBOS: int = 4
+    RESEARCH_MAX_SYMBOLS_PER_EXPERIMENT: int = 32
+    RESEARCH_MAX_DATASET_BARS: int = 750
+    RESEARCH_MIN_BARS_PER_SYMBOL: int = 120
+    # Chronological splits: train -> out-of-sample validation -> paper replay holdout.
+    # The paper slice is never used for selection or OOS gating; it only simulates
+    # forward paper execution (predicted vs actual) and is labelled as a replay.
+    RESEARCH_TRAIN_RATIO: float = 0.60
+    RESEARCH_OOS_RATIO: float = 0.25
+    RESEARCH_PAPER_RATIO: float = 0.15
+    RESEARCH_MIN_TRAIN_TRADES: int = 8
+    RESEARCH_PURGE_BARS: int = 5
+    RESEARCH_EMBARGO_BARS: int = 7
+
+    # Predefined out-of-sample promotion criteria (never in-sample).
+    RESEARCH_OOS_MIN_TRADES: int = 20
+    RESEARCH_PROMOTION_MIN_EXPECTANCY_PCT: float = 0.05
+    RESEARCH_PROMOTION_MIN_PF: float = 1.10
+    RESEARCH_PROMOTION_MAX_DRAWDOWN_PCT: float = 18.0
+    RESEARCH_PROMOTION_MIN_REGIME_STABILITY: float = 0.40
+
+    # Paper-trading validation thresholds.
+    RESEARCH_PAPER_MIN_TRADES: int = 20
+    RESEARCH_PAPER_MAX_DRAWDOWN_PCT: float = 15.0
+    RESEARCH_PAPER_SLIPPAGE_ALERT_BPS: float = 35.0
+    RESEARCH_DETERIORATION_MIN_TRADES: int = 15
+    RESEARCH_DETERIORATION_PF_FLOOR: float = 0.95
+    RESEARCH_DETERIORATION_EXPECTANCY_FLOOR_PCT: float = -0.10
+
+    # Scheduled cycle scope.
+    RESEARCH_CYCLE_HORIZON: str = "short_term"
+    RESEARCH_CYCLE_UNIVERSE: str = "NIFTY50"
+    RESEARCH_CYCLE_SYMBOLS: str = "RELIANCE,TCS,HDFCBANK,ICICIBANK,INFY,SBIN,LT,ITC"
+    # Comma-separated research hypothesis ids to run each cycle (bounded).
+    RESEARCH_CYCLE_HYPOTHESES: str = "momentum_ema_rsi,breakout_donchian_volume"
+
     # Scheduled Celery Background Scan Scope
     CELERY_INTRADAY_SCAN_UNIVERSE: str = "NIFTY50"
     CELERY_EOD_SCAN_UNIVERSE: str = "NIFTY200"

@@ -152,7 +152,9 @@ class SignalGenerationEngine:
             market_breadth_pct=market_breadth_pct,
         )
         if proposed_action != SignalAction.WAIT and not eq_res["all_passed"]:
-            blocking_reasons.extend(eq_res["blocking_reasons"])
+            # entry_quality_gates already carries each failed gate with its reason. Add one
+            # summary line only, so the block list is not a copy of the gate detail.
+            blocking_reasons.append("Entry-quality gates failed; see the gate list.")
             proposed_action = SignalAction.WAIT
 
         # Cap nearest resistance/support barrier into risk gate when entry quality found a closer HTF zone
@@ -185,10 +187,9 @@ class SignalGenerationEngine:
         final_action = proposed_action
         rationale: List[str] = []
         if blocking_reasons:
+            # Block reasons have one home: blocking_reasons (and reasons_block after arbitration).
+            # Do not copy them into the risk plan, or a screen that shows both prints them twice.
             risk_plan.approved = False
-            combined_reasons = list(dict.fromkeys(blocking_reasons + list(risk_plan.risk_reasons)))
-            risk_plan.risk_reasons = combined_reasons
-            risk_plan.rejection_reason = "; ".join(combined_reasons)
             final_action = SignalAction.WAIT
         elif proposed_action != SignalAction.WAIT and not risk_gate["approved"]:
             final_action = SignalAction.WAIT

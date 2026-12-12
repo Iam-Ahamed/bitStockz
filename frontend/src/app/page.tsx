@@ -68,7 +68,7 @@ export default function QuantTerminalPage() {
   const [screenerCategories, setScreenerCategories] = useState<ScreenerCategoryInfo[]>([]);
   const [savedScreeners, setSavedScreeners] = useState<SavedScreenerItem[]>([]);
   const [screenerFilters, setScreenerFilters] = useState<ScreenerFilterParams>({
-    universe: "NIFTY50",
+    universe: "NIFTY200",
     category: "",
     action: "",
     sector: "",
@@ -146,7 +146,7 @@ export default function QuantTerminalPage() {
     // Phase 1: short-term scan only. This shows the dashboard sooner.
     setLoadingDashboard(true);
     try {
-      const quick = await quantApi.getDashboardSummary("NIFTY50", false);
+      const quick = await quantApi.getDashboardSummary("NIFTY200", false);
       if (requestId !== dashboardRequestId.current) return;
       applyDashboard(quick);
     } catch (err) {
@@ -159,7 +159,7 @@ export default function QuantTerminalPage() {
     // The short-term scan is already cached on the server, so it is not repeated.
     setLoadingHorizons(true);
     try {
-      const full = await quantApi.getDashboardSummary("NIFTY50", true);
+      const full = await quantApi.getDashboardSummary("NIFTY200", true);
       if (requestId !== dashboardRequestId.current) return;
       applyDashboard(full);
     } catch {
@@ -389,7 +389,7 @@ export default function QuantTerminalPage() {
 
   const handleResetScreenerFilters = useCallback(() => {
     setScreenerFilters({
-      universe: "NIFTY50",
+      universe: "NIFTY200",
       category: "",
       action: "",
       sector: "",
@@ -400,6 +400,10 @@ export default function QuantTerminalPage() {
 
   const handleRunCustomScan = useCallback(() => {
     loadScreener(horizon, { ...screenerFilters, universe: "CUSTOM" }, customSymbolsText);
+  }, [horizon, screenerFilters, customSymbolsText, loadScreener]);
+
+  const handleRefreshScreenerFeed = useCallback(() => {
+    loadScreener(horizon, screenerFilters, customSymbolsText);
   }, [horizon, screenerFilters, customSymbolsText, loadScreener]);
 
   const handleSaveToWatchlist = useCallback(
@@ -511,6 +515,7 @@ export default function QuantTerminalPage() {
             onFilterChange={handleScreenerFilterChange}
             onCustomSymbolsChange={setCustomSymbolsText}
             onRunCustomScan={handleRunCustomScan}
+            onRefreshFeed={handleRefreshScreenerFeed}
             onResetFilters={handleResetScreenerFilters}
             onSaveScreener={async (name) => {
               try {

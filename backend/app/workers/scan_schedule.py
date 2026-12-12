@@ -86,6 +86,11 @@ AUXILIARY_JOBS: Dict[str, Dict[str, Any]] = {
         "cron": {"minute": "30", "hour": "16", "day_of_week": "1-5"},
         "task": "mlops",
     },
+    # Bounded autonomous research cycle after the EOD refresh and MLOps cycle have run.
+    "research-lab-nightly": {
+        "cron": {"minute": "15", "hour": "17", "day_of_week": "1-5"},
+        "task": "research",
+    },
 }
 
 INTERVAL_SECONDS: Dict[str, int] = {k: int(v["seconds"]) for k, v in SCAN_INTERVALS.items()}
@@ -119,6 +124,11 @@ def build_beat_schedule() -> Dict[str, Dict[str, Any]]:
         elif cfg["task"] == "mlops":
             schedule[name] = {
                 "task": "app.workers.tasks.scheduled_model_evaluation",
+                "schedule": crontab(**cfg["cron"]),
+            }
+        elif cfg["task"] == "research":
+            schedule[name] = {
+                "task": "app.workers.tasks.scheduled_research_cycle",
                 "schedule": crontab(**cfg["cron"]),
             }
     return schedule

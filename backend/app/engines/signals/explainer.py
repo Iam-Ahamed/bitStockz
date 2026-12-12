@@ -30,9 +30,10 @@ class AIExplanationEngine:
         settings = get_settings()
         min_trades = int(settings.MIN_STRATEGY_TRADES)
 
-        # 0. Surface explicit blocking / veto reasons first when signal was downgraded to WAIT
-        for blk in blocking_reasons or []:
-            reasons.append(f"Blocked / Downgraded to WAIT: {blk}")
+        # 0. One short WAIT marker. The block reasons are listed once, in reasons_block and the
+        #    WAIT panel, so they are not copied into this list.
+        if action == SignalAction.WAIT and blocking_reasons:
+            reasons.append("Decision: WAIT — see the block reasons.")
 
         # 1. Market structure & EMA alignment
         struct = str(price_action.get("market_structure", "CONSOLIDATION"))
@@ -85,6 +86,8 @@ class AIExplanationEngine:
         per_model = ml.get("per_model_metrics") or {}
         bull_prob = ml.get("bullish_probability")
         prod_ready = bool(ml.get("production_ready"))
+        # When an ML veto is a block reason, that line already states the probability.
+        ml_vetoed = any(str(r).startswith("ML veto") for r in (blocking_reasons or []))
         if per_model and bull_prob is not None:
             bull_votes = sum(1 for m in per_model.values() if float(m.get("prob_calibrated", 0.5)) >= 0.5)
             total_m = len(per_model)
@@ -93,13 +96,15 @@ class AIExplanationEngine:
             auc_val = ml.get("validation_roc_auc")
             if float(bull_prob) >= float(settings.MIN_ML_BULLISH_PROB_FOR_BUY):
                 ml_status = "validated bullish" if prod_ready else "bullish (unvalidated / < min OOF readiness)"
+                prob_note = "" if ml_vetoed else f"P(up)={float(bull_prob):.1%}, "
                 reasons.append(
-                    f"ML Ensemble is {ml_status}: {bull_votes}/{total_m} bullish (P(up)={float(bull_prob):.1%}, XGB={xgb_p}, LGBM={lgb_p}, OOF AUC={auc_val})."
+                    f"ML Ensemble is {ml_status}: {bull_votes}/{total_m} bullish ({prob_note}XGB={xgb_p}, LGBM={lgb_p}, OOF AUC={auc_val})."
                 )
             elif (1.0 - float(bull_prob)) >= float(settings.MIN_ML_BEARISH_PROB_FOR_SELL):
                 ml_status = "validated bearish" if prod_ready else "bearish lean"
+                prob_note = "" if ml_vetoed else f"P(down)={1.0 - float(bull_prob):.1%}, "
                 reasons.append(
-                    f"ML Ensemble is {ml_status}: {total_m - bull_votes}/{total_m} bearish (P(down)={1.0 - float(bull_prob):.1%}, XGB={xgb_p}, LGBM={lgb_p}, OOF AUC={auc_val})."
+                    f"ML Ensemble is {ml_status}: {total_m - bull_votes}/{total_m} bearish ({prob_note}XGB={xgb_p}, LGBM={lgb_p}, OOF AUC={auc_val})."
                 )
             else:
                 reasons.append(

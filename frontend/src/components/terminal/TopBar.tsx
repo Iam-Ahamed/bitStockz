@@ -26,6 +26,7 @@ const NAV_TABS: { id: TerminalTab; label: string }[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "screener", label: "AI Screener" },
   { id: "research", label: "Stock Research" },
+  { id: "research_lab", label: "Research Lab" },
   { id: "portfolio", label: "Portfolio & Watchlist" },
   { id: "performance", label: "Performance" },
   { id: "monitoring", label: "Monitoring & MLOps" },

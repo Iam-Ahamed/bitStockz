@@ -35,6 +35,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    image: bitstockz-backend:local
     container_name: bitstockz-backend
     restart: unless-stopped
     env_file:
@@ -49,6 +50,10 @@ services:
       CELERY_RESULT_BACKEND: redis://redis:6379/2
     ports:
       - "8000:8000"
+    volumes:
+      # Bhavcopy dataset + research experiment/governance state. Excluded from the
+      # image by .dockerignore, so it must live on the host to survive recreation.
+      - ./backend/data:/app/data
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -56,9 +61,7 @@ services:
         condition: service_healthy
 
   celery_worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: bitstockz-backend:local
     container_name: bitstockz-celery-worker
     restart: unless-stopped
     command: celery -A app.workers.celery_app.celery_app worker --concurrency=2 --loglevel=info
@@ -72,6 +75,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
+    volumes:
+      - ./backend/data:/app/data
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -85,9 +90,7 @@ services:
       start_period: 15s
 
   celery_beat:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: bitstockz-backend:local
     container_name: bitstockz-celery-beat
     restart: unless-stopped
     command: celery -A app.workers.celery_app.celery_app beat --loglevel=info
@@ -101,6 +104,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
+    volumes:
+      - ./backend/data:/app/data
     depends_on:
       timescaledb:
         condition: service_healthy

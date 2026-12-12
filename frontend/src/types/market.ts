@@ -449,6 +449,8 @@ export interface ScreenerItem {
   prediction_reliability: number | null;
   regime: string;
   mtf_alignment_summary: string;
+  entry_type?: string | null;
+  entry_quality_gates?: Array<{ gate?: string; passed?: boolean; reason?: string }>;
   sector_strength_pct: number;
   relative_strength_pct: number;
   relative_volume: number;
@@ -469,6 +471,22 @@ export interface ScreenerItem {
   is_duplicate: boolean;
 }
 
+export interface ScreenerValidationIssue {
+  symbol: string;
+  check: string;
+  detail: string;
+}
+
+export interface ScreenerValidation {
+  status: string;
+  items_checked: number;
+  checks_run: number;
+  checks_passed: number;
+  checks_failed: number;
+  issues: ScreenerValidationIssue[];
+  checked_at: string;
+}
+
 export interface ScreenerResponse {
   horizon: HorizonType;
   timeframe: string;
@@ -481,15 +499,236 @@ export interface ScreenerResponse {
   category_counts: Record<string, number>;
   generated_at_iso: string;
   items: ScreenerItem[];
+  validation?: ScreenerValidation | null;
 }
 
 export type TerminalTab =
   | "dashboard"
   | "screener"
   | "research"
+  | "research_lab"
   | "portfolio"
   | "performance"
   | "monitoring";
+
+// ---------------------------------------------------------------------------
+// Phase 3 Research Lab (research-only; experimental/paper/production separated)
+// ---------------------------------------------------------------------------
+export interface ResearchMetrics {
+  trades?: number;
+  win_rate_pct?: number;
+  net_return_pct?: number;
+  expectancy_pct?: number;
+  profit_factor?: number;
+  max_drawdown_pct?: number;
+  sharpe_ratio?: number;
+  sortino_ratio?: number;
+  calmar_ratio?: number;
+  target_before_stop_pct?: number;
+  stop_before_target_pct?: number;
+  signal_frequency_per_100_bars?: number;
+  avg_holding_bars?: number;
+  avg_cost_bps?: number;
+  deflated_sharpe?: number;
+  gap_through_stop_count?: number;
+  bars_evaluated?: number;
+  expiry_pct?: number;
+  expectancy_divergence_pct?: number;
+  cost_drag_bps?: number;
+  backtest_oos_expectancy_pct?: number;
+  feasible?: boolean;
+  sufficient_observations?: boolean;
+  mode?: string;
+  [key: string]: unknown;
+}
+
+export interface ResearchHypothesisInfo {
+  hypothesis_id: string;
+  title: string;
+  category: string;
+  family: string;
+  description: string;
+  base_params: Record<string, unknown>;
+  param_grid: Record<string, unknown[]>;
+  feature_toggles: Record<string, boolean>;
+}
+
+export interface ResearchPromotionCheck {
+  eligible?: boolean;
+  passed_rules?: string[];
+  failed_rules?: string[];
+  regime_stability_ratio?: number;
+}
+
+export interface ResearchAcceptance {
+  accepted?: boolean;
+  validation_status?: string;
+  failed_rules?: string[];
+  passed_rules?: string[];
+  composite_validation_score?: number;
+  paper_alignment_status?: string;
+}
+
+export interface ResearchComboTrial {
+  combo_index: number;
+  params: Record<string, unknown>;
+  objective: number;
+  meets_trade_floor?: boolean;
+  train_metrics?: ResearchMetrics;
+}
+
+export interface ResearchAblation {
+  toggle: string;
+  baseline?: boolean;
+  flipped_to?: boolean;
+  objective_delta?: number;
+  trades?: number;
+  error?: string;
+}
+
+export interface ResearchAnalyst {
+  summary?: string;
+  provider?: string;
+  model?: string;
+  disclaimer?: string;
+}
+
+export interface ResearchExperiment {
+  experiment_id: string;
+  hypothesis_id: string;
+  title?: string;
+  category?: string;
+  family?: string;
+  description?: string;
+  status: string;
+  code_version?: string;
+  horizon?: string;
+  params?: Record<string, unknown>;
+  feature_toggles?: Record<string, boolean>;
+  param_grid_size?: number;
+  dataset?: Record<string, unknown>;
+  splits?: Record<string, unknown>;
+  cost_assumptions?: Record<string, unknown>;
+  combo_trials?: ResearchComboTrial[];
+  feature_ablation?: ResearchAblation[];
+  metrics_is?: ResearchMetrics;
+  metrics_oos?: ResearchMetrics;
+  metrics_paper_replay?: ResearchMetrics;
+  acceptance?: ResearchAcceptance;
+  promotion_check?: ResearchPromotionCheck;
+  decision_reasons?: string[];
+  analyst?: ResearchAnalyst;
+  created_at?: string;
+  promoted_at?: string;
+  promoted_by?: string;
+}
+
+export interface ResearchChampion {
+  experiment_id: string;
+  hypothesis_id?: string;
+  params?: Record<string, unknown>;
+  code_version?: string;
+  oos_metrics?: ResearchMetrics;
+  paper_replay?: ResearchMetrics;
+  promoted_at?: string;
+  promoted_by?: string;
+  restored_at?: string;
+  restored_by?: string;
+}
+
+export interface ResearchLeaderboardRow {
+  experiment_id: string;
+  hypothesis_id: string;
+  category?: string;
+  status: string;
+  oos_trades: number;
+  oos_expectancy_pct: number;
+  oos_profit_factor: number;
+  oos_max_drawdown_pct: number;
+  composite_score: number;
+  eligible: boolean;
+  created_at?: string;
+}
+
+export interface ResearchPaperRow {
+  experiment_id: string;
+  hypothesis_id?: string;
+  status?: string;
+  mode?: string;
+  trades?: number;
+  expectancy_pct?: number;
+  profit_factor?: number;
+  max_drawdown_pct?: number;
+  target_before_stop_pct?: number;
+  expectancy_divergence_pct?: number;
+  cost_drag_bps?: number;
+  feasible?: boolean;
+  sufficient_observations?: boolean;
+}
+
+export interface ResearchDeterioration {
+  experiment_id?: string | null;
+  status?: string;
+  degraded?: boolean;
+  reasons?: string[];
+  latest?: Record<string, unknown>;
+}
+
+export interface ResearchPaperMonitor {
+  champion?: ResearchChampion | null;
+  deterioration?: ResearchDeterioration;
+  rows?: ResearchPaperRow[];
+  mode_note?: string;
+}
+
+export interface ResearchModelHealth {
+  code_version?: string;
+  llm_enabled?: boolean;
+  llm_provider?: string;
+  llm_model?: string | null;
+  dataset?: Record<string, unknown>;
+  cycle_enabled?: boolean;
+  research_enabled?: boolean;
+}
+
+export interface ResearchLatestCycle {
+  cycle_id?: string;
+  started_at?: string;
+  completed_at?: string;
+  horizon?: string;
+  symbols?: string[];
+  hypotheses?: string[];
+  results?: Array<Record<string, unknown>>;
+  errors?: Array<Record<string, unknown>>;
+  champion_experiment_id?: string | null;
+  approval_required?: boolean;
+  champion_deterioration?: ResearchDeterioration;
+}
+
+export interface ResearchOverview {
+  research_enabled?: boolean;
+  cycle_enabled?: boolean;
+  champion?: ResearchChampion | null;
+  counts?: Record<string, number>;
+  total_experiments?: number;
+  eligible_waiting_approval?: number;
+  recent_experiments?: ResearchExperiment[];
+  leaderboard?: ResearchLeaderboardRow[];
+  latest_cycle?: ResearchLatestCycle | null;
+  hypotheses?: ResearchHypothesisInfo[];
+  paper_monitor?: ResearchPaperMonitor;
+  model_health?: ResearchModelHealth;
+}
+
+export interface ResearchExperimentListResponse {
+  experiments: ResearchExperiment[];
+  count: number;
+}
+
+export interface ResearchReportsResponse {
+  markdown: string;
+  cycles: ResearchLatestCycle[];
+}
 
 export interface WatchlistStockItem {
   symbol: string;

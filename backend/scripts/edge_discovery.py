@@ -283,6 +283,20 @@ def segment_metrics(trades: Sequence[DiagTrade]) -> Dict[str, Any]:
     }
 
 
+def write_cache(path: str | Path, payload: Any) -> Path:
+    """Write the candidate cache, creating parent directories first.
+
+    The docs advertise ``--cache docs/.cache_edge_discovery.json`` but the harness is run from
+    ``backend/``; the bare ``Path(...).write_text`` raised ``FileNotFoundError`` when that
+    directory did not exist under the CWD. Creating the parents makes the saved-cache
+    workflow (needed for every Phase-2 replay) work from any directory.
+    """
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(payload, default=str), encoding="utf-8")
+    return p
+
+
 def _group(
     trades: Sequence[DiagTrade], key: Callable[[DiagTrade], str], limit: int = 60
 ) -> Dict[str, Any]:
@@ -943,12 +957,9 @@ def main() -> int:
                     f"delivered={sum(1 for e in entries if e.action in ('BUY', 'SELL')):4d}"
                 )
         if args.cache:
-            Path(args.cache).write_text(
-                json.dumps(
-                    {"entries": [asdict(e) for e in all_entries], "runs": run_meta, "ml": ml_audit, "drift": drift},
-                    default=str,
-                ),
-                encoding="utf-8",
+            write_cache(
+                args.cache,
+                {"entries": [asdict(e) for e in all_entries], "runs": run_meta, "ml": ml_audit, "drift": drift},
             )
 
     if not all_entries:

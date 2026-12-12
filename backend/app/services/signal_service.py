@@ -33,6 +33,7 @@ from app.engines.screener.eligibility import StockEligibilityFilter
 from app.engines.screener.portfolio_constraints import apply_portfolio_constraints
 from app.engines.screener.ranking import RiskAdjustedRankingEngine
 from app.engines.screener.screener import StockScreeningEngine
+from app.engines.screener.validation import validate_scan_rows
 from app.engines.signals.deduplicator import SignalDuplicateController
 from app.engines.signals.explainer import AIExplanationEngine
 from app.engines.signals.generator import SignalGenerationEngine
@@ -960,6 +961,7 @@ class SignalService:
                     category_counts=bundle["category_counts"],
                     generated_at_iso=now_utc.isoformat(),
                     items=ranked[:limit],
+                    validation=bundle.get("validation"),
                 )
 
         batch_items = [(inst.symbol, inst.exchange) for inst in candidates]
@@ -1344,6 +1346,16 @@ class SignalService:
         }
 
         eligible_total = len(stage1_eligible)
+        # Validate the rows this scan produced before anyone acts on them.
+        validation = validate_scan_rows(items, scanned_count=len(candidates), eligible_count=eligible_total)
+        logger.info(
+            "screener_data_validation",
+            horizon=horizon.value,
+            status=validation["status"],
+            rows=validation["items_checked"],
+            checks_passed=validation["checks_passed"],
+            checks_failed=validation["checks_failed"],
+        )
         if unmocked_batch:
             if len(self._screener_scan_cache) >= 24:
                 oldest = next(iter(self._screener_scan_cache))
@@ -1357,6 +1369,7 @@ class SignalService:
                     "scanned_count": len(candidates),
                     "eligible_count": eligible_total,
                     "closes": closes_by_symbol,
+                    "validation": validation,
                 },
             )
 
@@ -1395,6 +1408,7 @@ class SignalService:
             category_counts=category_counts,
             generated_at_iso=datetime.now(timezone.utc).isoformat(),
             items=ranked[:limit],
+            validation=validation,
         )
 
     async def run_screener(

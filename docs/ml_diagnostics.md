@@ -67,6 +67,11 @@ Pooled probabilities never leave 0.20–0.40. The single bin is well calibrated 
 0.2618), which is exactly the problem: the model predicts the base rate for every row. A
 calibrated constant is not a signal.
 
+The candidate-book outcome agrees. Segmenting the 2,676-trade book by out-of-fold ML tercile gives
+LOW −0.258 %, MID −0.463 %, HIGH −0.321 % — non-monotone, so the score does not rank winners. The
+worst bucket is candidates with **no** out-of-fold probability (UNKNOWN, −0.776 %); that is the
+fold-1 coverage defect, not model skill. See `docs/strategy_diagnostics.md` §2.
+
 Consequences:
 
 - At a 0.5 threshold, precision is 0 and recall is 0 — no row is ever classified positive.

@@ -273,14 +273,14 @@ export function MainDashboardView({
           title="9. Intraday Opportunities"
           subtitle="5m / 15m / 30m VWAP, ORB & ICT setups"
           items={dashboard.intraday_opportunities}
-          emptyLabel={horizonsLoading ? "Scanning NIFTY50 in the background..." : "No intraday setups confirmed right now."}
+          emptyLabel={horizonsLoading ? "Scanning NIFTY 200 in the background..." : "No intraday setups confirmed right now."}
           onSelect={onSelectStock}
         />
         <OpportunityList
           title="10. Swing Opportunities"
           subtitle="1–8 week Daily/Weekly trend & breakout engine"
           items={dashboard.swing_opportunities}
-          emptyLabel={horizonsLoading ? "Scanning NIFTY50 in the background..." : "No swing setups confirmed right now."}
+          emptyLabel={horizonsLoading ? "Scanning NIFTY 200 in the background..." : "No swing setups confirmed right now."}
           onSelect={onSelectStock}
         />
       </div>

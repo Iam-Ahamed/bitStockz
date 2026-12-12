@@ -1,0 +1,1909 @@
+{
+  "generated_by": "scripts/run_research_experiment.py",
+  "code_version": "phase3-research-lab/1.0.0",
+  "hypotheses": [
+    "momentum_ema_rsi",
+    "breakout_donchian_volume"
+  ],
+  "symbols": [
+    "HDFCBANK",
+    "RELIANCE",
+    "ICICIBANK",
+    "BSE",
+    "BHARTIARTL",
+    "INFY",
+    "SBIN",
+    "TCS",
+    "ETERNAL",
+    "AXISBANK",
+    "BAJFINANCE",
+    "KALYANKJIL",
+    "MCX",
+    "M&M",
+    "GROWW",
+    "LT",
+    "NETWEB",
+    "KOTAKBANK",
+    "IDEA",
+    "CUPID",
+    "MARUTI",
+    "DIXON",
+    "PAYTM",
+    "COFORGE",
+    "ATHERENERG",
+    "APOLLO",
+    "SHRIRAMFIN",
+    "TATASTEEL",
+    "HINDALCO",
+    "ADANIPOWER"
+  ],
+  "experiment_ids": [
+    "exp_7232af00795b4b14",
+    "exp_5ad54c72e0774df0"
+  ],
+  "champion": null,
+  "counts": {
+    "REJECTED": 2
+  },
+  "leaderboard": [
+    {
+      "experiment_id": "exp_5ad54c72e0774df0",
+      "hypothesis_id": "breakout_donchian_volume",
+      "category": "BREAKOUT",
+      "status": "REJECTED",
+      "oos_trades": 4,
+      "oos_expectancy_pct": -1.83,
+      "oos_profit_factor": 0.21,
+      "oos_max_drawdown_pct": 1.97,
+      "composite_score": 0.0,
+      "eligible": false,
+      "created_at": "2026-12-10T06:28:52.904419+00:00"
+    },
+    {
+      "experiment_id": "exp_7232af00795b4b14",
+      "hypothesis_id": "momentum_ema_rsi",
+      "category": "MOMENTUM",
+      "status": "REJECTED",
+      "oos_trades": 7,
+      "oos_expectancy_pct": -2.11,
+      "oos_profit_factor": 0.19,
+      "oos_max_drawdown_pct": 3.39,
+      "composite_score": 0.0,
+      "eligible": false,
+      "created_at": "2026-12-10T06:28:44.901749+00:00"
+    }
+  ],
+  "paper_monitor": {
+    "champion": null,
+    "deterioration": {
+      "experiment_id": null,
+      "status": "NO_PAPER_DATA",
+      "degraded": false,
+      "reasons": [
+        "No paper observations recorded yet"
+      ]
+    },
+    "rows": [
+      {
+        "experiment_id": "exp_5ad54c72e0774df0",
+        "hypothesis_id": "breakout_donchian_volume",
+        "status": "REJECTED",
+        "mode": "PAPER_REPLAY",
+        "trades": 17,
+        "expectancy_pct": -2.39,
+        "profit_factor": 0.23,
+        "max_drawdown_pct": 7.27,
+        "target_before_stop_pct": 41.18,
+        "expectancy_divergence_pct": -0.56,
+        "cost_drag_bps": -0.12,
+        "feasible": true,
+        "sufficient_observations": false
+      },
+      {
+        "experiment_id": "exp_7232af00795b4b14",
+        "hypothesis_id": "momentum_ema_rsi",
+        "status": "REJECTED",
+        "mode": "PAPER_REPLAY",
+        "trades": 42,
+        "expectancy_pct": -0.01,
+        "profit_factor": 0.96,
+        "max_drawdown_pct": 3.4,
+        "target_before_stop_pct": 76.19,
+        "expectancy_divergence_pct": 2.1,
+        "cost_drag_bps": 0.34,
+        "feasible": true,
+        "sufficient_observations": true
+      }
+    ],
+    "mode_note": "PAPER_REPLAY = held-out forward-slice simulation through the causal engine. It is not live trading and is kept separate from production results."
+  },
+  "model_health": {
+    "code_version": "phase3-research-lab/1.0.0",
+    "llm_enabled": false,
+    "llm_provider": "deterministic",
+    "llm_model": null,
+    "dataset": {
+      "trading_days_synced": 144,
+      "latest_trade_date": "2026-12-07",
+      "earliest_trade_date": "2026-05-12",
+      "total_bars": 174052,
+      "db_path": "D:\\bitStockz\\backend\\data\\nse_bhavcopy.sqlite"
+    },
+    "cycle_enabled": true,
+    "research_enabled": true
+  },
+  "experiments": [
+    {
+      "hypothesis_id": "momentum_ema_rsi",
+      "title": "EMA momentum with RSI band and MACD confirmation",
+      "category": "MOMENTUM",
+      "family": "momentum_ema_rsi",
+      "description": "Long when the fast EMA leads the slow EMA, price holds above the trend EMA, RSI sits in a healthy non-overbought band and MACD momentum is positive.",
+      "status": "REJECTED",
+      "code_version": "phase3-research-lab/1.0.0",
+      "horizon": "short_term",
+      "params": {
+        "rsi_low": 45.0,
+        "rsi_high": 65.0,
+        "require_macd": true
+      },
+      "feature_toggles": {
+        "use_macd": true,
+        "use_volume": false
+      },
+      "param_grid_size": 4,
+      "combo_trials": [
+        {
+          "combo_index": 0,
+          "params": {
+            "rsi_low": 45.0,
+            "rsi_high": 65.0,
+            "require_macd": true
+          },
+          "train_metrics": {
+            "trades": 94,
+            "bars_evaluated": 1920,
+            "win_rate_pct": 74.47,
+            "net_return_pct": 8.46,
+            "expectancy_pct": 0.43,
+            "profit_factor": 1.72,
+            "max_drawdown_pct": 3.37,
+            "sharpe_ratio": 3.61,
+            "sortino_ratio": 3.68,
+            "calmar_ratio": 2.51,
+            "avg_win_pct": 1.61,
+            "avg_loss_pct": 3.03,
+            "target_before_stop_pct": 71.28,
+            "stop_before_target_pct": 7.45,
+            "signal_frequency_per_100_bars": 4.9,
+            "avg_holding_bars": 2.5,
+            "avg_cost_bps": 33.36,
+            "deflated_sharpe": 2.994,
+            "gap_through_stop_count": 1,
+            "regime_performance": [
+              {
+                "regime": "HIGH_VOLATILITY_MARKET",
+                "trades": 52,
+                "win_rate_pct": 78.85,
+                "profit_factor": 1.63,
+                "expectancy_pct": 0.37,
+                "avg_return_pct": 0.37,
+                "pnl": 45191.4
+              },
+              {
+                "regime": "WEAK_BULLISH_TREND",
+                "trades": 18,
+                "win_rate_pct": 66.67,
+                "profit_factor": 2.74,
+                "expectancy_pct": 0.67,
+                "avg_return_pct": 0.67,
+                "pnl": 23596.53
+              },
+              {
+                "regime": "UNUSUAL_MARKET_CONDITIONS",
+                "trades": 13,
+                "win_rate_pct": 76.92,
+                "profit_factor": 1.27,
+                "expectancy_pct": 0.28,
+                "avg_return_pct": 0.28,
+                "pnl": 5280.66
+              },
+              {
+                "regime": "STRONG_BULLISH_TREND",
+                "trades": 11,
+                "win_rate_pct": 63.64,
+                "profit_factor": 1.83,
+                "expectancy_pct": 0.48,
+                "avg_return_pct": 0.48,
+                "pnl": 10566.85
+              }
+            ],
+            "expiry_pct": 21.28,
+            "bootstrap_ci": {
+              "low_pct": -0.124,
+              "high_pct": 0.919,
+              "mean_pct": 0.426
+            }
+          },
+          "objective": 6.552,
+          "meets_trade_floor": true
+        },
+        {
+          "combo_index": 1,
+          "params": {
+            "rsi_low": 45.0,
+            "rsi_high": 65.0,
+            "require_macd": false
+          },
+          "train_metrics": {
+            "trades": 151,
+            "bars_evaluated": 1920,
+            "win_rate_pct": 73.51,
+            "net_return_pct": 9.68,
+            "expectancy_pct": 0.29,
+            "profit_factor": 1.45,
+            "max_drawdown_pct": 5.5,
+            "sharpe_ratio": 2.48,
+            "sortino_ratio": 2.79,
+            "calmar_ratio": 1.76,
+            "avg_win_pct": 1.63,
+            "avg_loss_pct": 3.41,
+            "target_before_stop_pct": 71.52,
+            "stop_before_target_pct": 8.61,
+            "signal_frequency_per_100_bars": 7.86,
+            "avg_holding_bars": 2.35,
+            "avg_cost_bps": 33.37,
+            "deflated_sharpe": 1.864,
+            "gap_through_stop_count": 1,
+            "regime_performance": [
+              {
+                "regime": "HIGH_VOLATILITY_MARKET",
+                "trades": 94,
+                "win_rate_pct": 78.72,
+                "profit_factor": 1.47,
+                "expectancy_pct": 0.28,
+                "avg_return_pct": 0.28,
+                "pnl": 63694.35
+              },
+              {
+                "regime": "WEAK_BULLISH_TREND",
+                "trades": 24,
+                "win_rate_pct": 66.67,
+                "profit_factor": 2.44,
+                "expectancy_pct": 0.62,
+                "avg_return_pct": 0.62,
+                "pnl": 29749.61
+              },
+              {
+                "regime": "STRONG_BULLISH_TREND",
+                "trades": 18,
+                "win_rate_pct": 55.56,
+                "profit_factor": 0.88,
+                "expectancy_pct": -0.13,
+                "avg_return_pct": -0.13,
+                "pnl": -4679.09
+              },
+              {
+                "regime": "UNUSUAL_MARKET_CONDITIONS",
+                "trades": 15,
+                "win_rate_pct": 73.33,
+                "profit_factor": 1.42,
+                "expectancy_pct": 0.35,
+                "avg_return_pct": 0.35,
+                "pnl": 8068.88
+              }
+            ],
+            "expiry_pct": 19.87,
+            "bootstrap_ci": {
+              "low_pct": -0.156,
+              "high_pct": 0.699,
+              "mean_pct": 0.295
+            }
+          },
+          "objective": 2.95,
+          "meets_trade_floor": true
+        },
+        {
+          "combo_index": 2,
+          "params": {
+            "rsi_low": 45.0,
+            "rsi_high": 70.0,
+            "require_macd": true
+          },
+          "train_metrics": {
+            "trades": 121,
+            "bars_evaluated": 1920,
+            "win_rate_pct": 73.55,
+            "net_return_pct": 7.09,
+            "expectancy_pct": 0.3,
+            "profit_factor": 1.39,
+            "max_drawdown_pct": 5.13,
+            "sharpe_ratio": 2.22,
+            "sortino_ratio": 2.52,
+            "calmar_ratio": 1.38,
+            "avg_win_pct": 1.6,
+            "avg_loss_pct": 3.34,
+            "target_before_stop_pct": 69.42,
+            "stop_before_target_pct": 11.57,
+            "signal_frequency_per_100_bars": 6.3,
+            "avg_holding_bars": 2.4,
+            "avg_cost_bps": 33.34,
+            "deflated_sharpe": 1.604,
+            "gap_through_stop_count": 1,
+            "regime_performance": [
+              {
+                "regime": "HIGH_VOLATILITY_MARKET",
+                "trades": 71,
+                "win_rate_pct": 78.87,
+                "profit_factor": 1.67,
+                "expectancy_pct": 0.42,
+                "avg_return_pct": 0.42,
+                "pnl": 63556.24
+              },
+              {
+                "regime": "WEAK_BULLISH_TREND",
+                "trades": 20,
+                "win_rate_pct": 70.0,
+                "profit_factor": 1.81,
+                "expectancy_pct": 0.48,
+                "avg_return_pct": 0.48,
+                "pnl": 18985.25
+              },
+              {
+                "regime": "UNUSUAL_MARKET_CONDITIONS",
+                "trades": 19,
+                "win_rate_pct": 73.68,
+                "profit_factor": 1.16,
+                "expectancy_pct": 0.24,
+                "avg_return_pct": 0.24,
+                "pnl": 4627.52
+              },
+              {
+                "regime": "STRONG_BULLISH_TREND",
+                "trades": 11,
+                "win_rate_pct": 45.45,
+                "profit_factor": 0.51,
+                "expectancy_pct": -0.73,
+                "avg_return_pct": -0.73,
+                "pnl": -16254.0
+              }
+            ],
+            "expiry_pct": 19.01,
+            "bootstrap_ci": {
+              "low_pct": -0.168,
+              "high_pct": 0.736,
+              "mean_pct": 0.296
+            }
+          },
+          "objective": 2.898,
+          "meets_trade_floor": true
+        },
+        {
+          "combo_index": 3,
+          "params": {
+            "rsi_low": 45.0,
+            "rsi_high": 70.0,
+            "require_macd": false
+          },
+          "train_metrics": {
+            "trades": 189,
+            "bars_evaluated": 1920,
+            "win_rate_pct": 73.54,
+            "net_return_pct": 9.19,
+            "expectancy_pct": 0.24,
+            "profit_factor": 1.31,
+            "max_drawdown_pct": 8.1,
+            "sharpe_ratio": 1.8,
+            "sortino_ratio": 2.13,
+            "calmar_ratio": 1.13,
+            "avg_win_pct": 1.62,
+            "avg_loss_pct": 3.6,
+            "target_before_stop_pct": 70.9,
+            "stop_before_target_pct": 12.17,
+            "signal_frequency_per_100_bars": 9.84,
+            "avg_holding_bars": 2.26,
+            "avg_cost_bps": 33.36,
+            "deflated_sharpe": 1.184,
+            "gap_through_stop_count": 1,
+            "regime_performance": [
+              {
+                "regime": "HIGH_VOLATILITY_MARKET",
+                "trades": 118,
+                "win_rate_pct": 78.81,
+                "profit_factor": 1.49,
+                "expectancy_pct": 0.32,
+                "avg_return_pct": 0.32,
+                "pnl": 81634.42
+              },
+              {
+                "regime": "WEAK_BULLISH_TREND",
+                "trades": 29,
+                "win_rate_pct": 68.97,
+                "profit_factor": 1.63,
+                "expectancy_pct": 0.42,
+                "avg_return_pct": 0.42,
+                "pnl": 24134.25
+              },
+              {
+                "regime": "UNUSUAL_MARKET_CONDITIONS",
+                "trades": 22,
+                "win_rate_pct": 72.73,
+                "profit_factor": 1.36,
+                "expectancy_pct": 0.36,
+                "avg_return_pct": 0.36,
+                "pnl": 10747.31
+              },
+              {
+                "regime": "STRONG_BULLISH_TREND",
+                "trades": 20,
+                "win_rate_pct": 50.0,
+                "profit_factor": 0.58,
+                "expectancy_pct": -0.61,
+                "avg_return_pct": -0.61,
+                "pnl": -24660.86
+              }
+            ],
+            "expiry_pct": 16.93,
+            "bootstrap_ci": {
+              "low_pct": -0.133,
+              "high_pct": 0.634,
+              "mean_pct": 0.242
+            }
+          },
+          "objective": 0.71,
+          "meets_trade_floor": true
+        }
+      ],
+      "feature_ablation": [
+        {
+          "toggle": "use_macd",
+          "baseline": true,
+          "flipped_to": false,
+          "objective_delta": 0.0,
+          "trades": 94
+        },
+        {
+          "toggle": "use_volume",
+          "baseline": false,
+          "flipped_to": true,
+          "objective_delta": 7.206,
+          "trades": 49
+        }
+      ],
+      "dataset": {
+        "symbols": [
+          "HDFCBANK",
+          "RELIANCE",
+          "ICICIBANK",
+          "BSE",
+          "BHARTIARTL",
+          "INFY",
+          "SBIN",
+          "TCS",
+          "ETERNAL",
+          "AXISBANK",
+          "BAJFINANCE",
+          "KALYANKJIL",
+          "MCX",
+          "M&M",
+          "GROWW",
+          "LT",
+          "NETWEB",
+          "KOTAKBANK",
+          "IDEA",
+          "CUPID",
+          "MARUTI",
+          "DIXON",
+          "PAYTM",
+          "COFORGE",
+          "ATHERENERG",
+          "APOLLO",
+          "SHRIRAMFIN",
+          "TATASTEEL",
+          "HINDALCO",
+          "ADANIPOWER"
+        ],
+        "requested_symbols": [
+          "HDFCBANK",
+          "RELIANCE",
+          "ICICIBANK",
+          "BSE",
+          "BHARTIARTL",
+          "INFY",
+          "SBIN",
+          "TCS",
+          "ETERNAL",
+          "AXISBANK",
+          "BAJFINANCE",
+          "KALYANKJIL",
+          "MCX",
+          "M&M",
+          "GROWW",
+          "LT",
+          "NETWEB",
+          "KOTAKBANK",
+          "IDEA",
+          "CUPID",
+          "MARUTI",
+          "DIXON",
+          "PAYTM",
+          "COFORGE",
+          "ATHERENERG",
+          "APOLLO",
+          "SHRIRAMFIN",
+          "TATASTEEL",
+          "HINDALCO",
+          "ADANIPOWER"
+        ],
+        "source": "nse_bhavcopy_sqlite",
+        "start_date": "2026-05-12",
+        "end_date": "2026-12-07",
+        "bars_per_symbol": {
+          "HDFCBANK": 144,
+          "RELIANCE": 144,
+          "ICICIBANK": 144,
+          "BSE": 144,
+          "BHARTIARTL": 144,
+          "INFY": 144,
+          "SBIN": 144,
+          "TCS": 144,
+          "ETERNAL": 144,
+          "AXISBANK": 144,
+          "BAJFINANCE": 144,
+          "KALYANKJIL": 144,
+          "MCX": 144,
+          "M&M": 144,
+          "GROWW": 144,
+          "LT": 144,
+          "NETWEB": 144,
+          "KOTAKBANK": 144,
+          "IDEA": 144,
+          "CUPID": 144,
+          "MARUTI": 144,
+          "DIXON": 144,
+          "PAYTM": 144,
+          "COFORGE": 144,
+          "ATHERENERG": 144,
+          "APOLLO": 144,
+          "SHRIRAMFIN": 144,
+          "TATASTEEL": 144,
+          "HINDALCO": 144,
+          "ADANIPOWER": 144
+        },
+        "dropped_symbols": {},
+        "fingerprint_sha256": "6d0bc37d0cfdd1047ec87fe756a410d309b9794fd7fc432f49a859b8ca62fb9c"
+      },
+      "splits": {
+        "train_ratio": 0.6,
+        "oos_ratio": 0.25,
+        "paper_ratio": 0.15,
+        "per_symbol": {
+          "HDFCBANK": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "RELIANCE": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "ICICIBANK": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "BSE": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "BHARTIARTL": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "INFY": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "SBIN": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "TCS": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "ETERNAL": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "AXISBANK": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "BAJFINANCE": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "KALYANKJIL": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "MCX": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "M&M": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "GROWW": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "LT": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "NETWEB": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "KOTAKBANK": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "IDEA": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "CUPID": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "MARUTI": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "DIXON": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "PAYTM": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "COFORGE": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "ATHERENERG": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "APOLLO": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "SHRIRAMFIN": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "TATASTEEL": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "HINDALCO": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "ADANIPOWER": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          }
+        }
+      },
+      "cost_assumptions": {
+        "mode": "DELIVERY",
+        "initial_capital": 1000000.0,
+        "target_return_pct": 0.02,
+        "atr_stop_mult": 1.8,
+        "max_holding_bars": 5,
+        "note": "Indian statutory taxes, brokerage, spread, impact & gap-through-stop fills"
+      },
+      "metrics_is": {
+        "trades": 94,
+        "bars_evaluated": 1920,
+        "win_rate_pct": 74.47,
+        "net_return_pct": 8.46,
+        "expectancy_pct": 0.43,
+        "profit_factor": 1.72,
+        "max_drawdown_pct": 3.37,
+        "sharpe_ratio": 3.61,
+        "sortino_ratio": 3.68,
+        "calmar_ratio": 2.51,
+        "avg_win_pct": 1.61,
+        "avg_loss_pct": 3.03,
+        "target_before_stop_pct": 71.28,
+        "stop_before_target_pct": 7.45,
+        "signal_frequency_per_100_bars": 4.9,
+        "avg_holding_bars": 2.5,
+        "avg_cost_bps": 33.36,
+        "deflated_sharpe": 2.994,
+        "gap_through_stop_count": 1,
+        "regime_performance": [
+          {
+            "regime": "HIGH_VOLATILITY_MARKET",
+            "trades": 52,
+            "win_rate_pct": 78.85,
+            "profit_factor": 1.63,
+            "expectancy_pct": 0.37,
+            "avg_return_pct": 0.37,
+            "pnl": 45191.4
+          },
+          {
+            "regime": "WEAK_BULLISH_TREND",
+            "trades": 18,
+            "win_rate_pct": 66.67,
+            "profit_factor": 2.74,
+            "expectancy_pct": 0.67,
+            "avg_return_pct": 0.67,
+            "pnl": 23596.53
+          },
+          {
+            "regime": "UNUSUAL_MARKET_CONDITIONS",
+            "trades": 13,
+            "win_rate_pct": 76.92,
+            "profit_factor": 1.27,
+            "expectancy_pct": 0.28,
+            "avg_return_pct": 0.28,
+            "pnl": 5280.66
+          },
+          {
+            "regime": "STRONG_BULLISH_TREND",
+            "trades": 11,
+            "win_rate_pct": 63.64,
+            "profit_factor": 1.83,
+            "expectancy_pct": 0.48,
+            "avg_return_pct": 0.48,
+            "pnl": 10566.85
+          }
+        ],
+        "expiry_pct": 21.28,
+        "bootstrap_ci": {
+          "low_pct": -0.124,
+          "high_pct": 0.919,
+          "mean_pct": 0.426
+        }
+      },
+      "metrics_oos": {
+        "trades": 7,
+        "bars_evaluated": 1200,
+        "win_rate_pct": 42.86,
+        "net_return_pct": -2.91,
+        "expectancy_pct": -2.11,
+        "profit_factor": 0.19,
+        "max_drawdown_pct": 3.39,
+        "sharpe_ratio": -10.75,
+        "sortino_ratio": -54.95,
+        "calmar_ratio": -0.86,
+        "avg_win_pct": 1.66,
+        "avg_loss_pct": 4.94,
+        "target_before_stop_pct": 42.86,
+        "stop_before_target_pct": 57.14,
+        "signal_frequency_per_100_bars": 0.58,
+        "avg_holding_bars": 3.43,
+        "avg_cost_bps": 32.96,
+        "deflated_sharpe": -11.53,
+        "gap_through_stop_count": 1,
+        "regime_performance": [
+          {
+            "regime": "HIGH_VOLATILITY_MARKET",
+            "trades": 3,
+            "win_rate_pct": 66.67,
+            "profit_factor": 0.43,
+            "expectancy_pct": -1.18,
+            "avg_return_pct": -1.18,
+            "pnl": -5939.01
+          },
+          {
+            "regime": "WEAK_BULLISH_TREND",
+            "trades": 2,
+            "win_rate_pct": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_pct": -4.19,
+            "avg_return_pct": -4.19,
+            "pnl": -16725.74
+          },
+          {
+            "regime": "STRONG_BULLISH_TREND",
+            "trades": 1,
+            "win_rate_pct": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_pct": -4.51,
+            "avg_return_pct": -4.51,
+            "pnl": -9012.07
+          },
+          {
+            "regime": "UNUSUAL_MARKET_CONDITIONS",
+            "trades": 1,
+            "win_rate_pct": 100.0,
+            "profit_factor": 99.99,
+            "expectancy_pct": 1.66,
+            "avg_return_pct": 1.66,
+            "pnl": 2537.6
+          }
+        ],
+        "expiry_pct": 0.0,
+        "bootstrap_ci": {
+          "low_pct": -4.647,
+          "high_pct": 0.759,
+          "mean_pct": -2.109
+        }
+      },
+      "metrics_paper_replay": {
+        "trades": 42,
+        "bars_evaluated": 1200,
+        "win_rate_pct": 76.19,
+        "net_return_pct": -0.36,
+        "expectancy_pct": -0.01,
+        "profit_factor": 0.96,
+        "max_drawdown_pct": 3.4,
+        "sharpe_ratio": -0.21,
+        "sortino_ratio": -0.4,
+        "calmar_ratio": -0.11,
+        "avg_win_pct": 1.66,
+        "avg_loss_pct": 5.38,
+        "target_before_stop_pct": 76.19,
+        "stop_before_target_pct": 16.67,
+        "signal_frequency_per_100_bars": 3.5,
+        "avg_holding_bars": 2.45,
+        "avg_cost_bps": 33.3,
+        "deflated_sharpe": -0.99,
+        "gap_through_stop_count": 2,
+        "mode": "PAPER_REPLAY",
+        "backtest_oos_expectancy_pct": -2.11,
+        "expectancy_divergence_pct": 2.1,
+        "cost_drag_bps": 0.34,
+        "feasible": true,
+        "sufficient_observations": true
+      },
+      "acceptance": {
+        "strategy_name": "momentum_ema_rsi",
+        "accepted": false,
+        "validation_status": "REJECTED_UNVALIDATED",
+        "failed_rules": [
+          "Net expectancy -2.11% < 0.05% minimum",
+          "Out-of-sample return (-2.91%) did not clear +0.00%",
+          "Regime stability 25% < 40% required",
+          "Insufficient independent trades (7 < 20)",
+          "Net profit <= \u20b90 after costs; outlier check failed"
+        ],
+        "passed_rules": [
+          "Max drawdown 3.39% <= 18.00% cap"
+        ],
+        "paper_alignment_status": "NO_PAPER_TRADES_YET",
+        "composite_validation_score": 0.0
+      },
+      "promotion_check": {
+        "eligible": false,
+        "passed_rules": [
+          "OOS max drawdown 3.39% <= 18.00%"
+        ],
+        "failed_rules": [
+          "OOS trades 7 < 20",
+          "OOS expectancy -2.11% < 0.05%",
+          "OOS profit factor 0.19 < 1.10",
+          "OOS regime stability 25% < 40%"
+        ],
+        "regime_stability_ratio": 0.25
+      },
+      "decision": "REJECTED",
+      "decision_reasons": [
+        "OOS trades 7 < 20",
+        "OOS expectancy -2.11% < 0.05%",
+        "OOS profit factor 0.19 < 1.10",
+        "OOS regime stability 25% < 40%"
+      ],
+      "analyst": {
+        "summary": "momentum_ema_rsi (MOMENTUM) was rejected at OOS gate. In-sample: 94 trades, expectancy +0.43%, PF 1.72. Out-of-sample: 7 trades, expectancy -2.11%, PF 0.19, max DD 3.39%. Failing OOS rules: OOS trades 7 < 20; OOS expectancy -2.11% < 0.05%; OOS profit factor 0.19 < 1.10; OOS regime stability 25% < 40%.",
+        "provider": "deterministic",
+        "disclaimer": "Analyst narrative only. Every number is computed deterministically from causal backtests; this is research, not investment advice or an execution instruction."
+      },
+      "experiment_id": "exp_7232af00795b4b14",
+      "created_at": "2026-12-10T06:28:44.901749+00:00"
+    },
+    {
+      "hypothesis_id": "breakout_donchian_volume",
+      "title": "Donchian breakout confirmed by relative volume",
+      "category": "BREAKOUT",
+      "family": "breakout_donchian_volume",
+      "description": "Long when price closes above the prior N-bar high with above-normal relative volume, a classic breakout continuation hypothesis.",
+      "status": "REJECTED",
+      "code_version": "phase3-research-lab/1.0.0",
+      "horizon": "short_term",
+      "params": {
+        "lookback": 30,
+        "rel_vol_min": 1.2
+      },
+      "feature_toggles": {
+        "use_volume": true
+      },
+      "param_grid_size": 4,
+      "combo_trials": [
+        {
+          "combo_index": 0,
+          "params": {
+            "lookback": 20,
+            "rel_vol_min": 1.2
+          },
+          "train_metrics": {
+            "trades": 57,
+            "bars_evaluated": 1920,
+            "win_rate_pct": 73.68,
+            "net_return_pct": -1.76,
+            "expectancy_pct": -0.09,
+            "profit_factor": 0.86,
+            "max_drawdown_pct": 5.37,
+            "sharpe_ratio": -0.93,
+            "sortino_ratio": -1.8,
+            "calmar_ratio": -0.33,
+            "avg_win_pct": 1.66,
+            "avg_loss_pct": 4.98,
+            "target_before_stop_pct": 73.68,
+            "stop_before_target_pct": 22.81,
+            "signal_frequency_per_100_bars": 2.97,
+            "avg_holding_bars": 1.91,
+            "avg_cost_bps": 33.35,
+            "deflated_sharpe": -1.546,
+            "gap_through_stop_count": 1,
+            "regime_performance": [
+              {
+                "regime": "HIGH_VOLATILITY_MARKET",
+                "trades": 33,
+                "win_rate_pct": 78.79,
+                "profit_factor": 1.21,
+                "expectancy_pct": 0.16,
+                "avg_return_pct": 0.16,
+                "pnl": 12097.54
+              },
+              {
+                "regime": "UNUSUAL_MARKET_CONDITIONS",
+                "trades": 14,
+                "win_rate_pct": 78.57,
+                "profit_factor": 0.88,
+                "expectancy_pct": 0.06,
+                "avg_return_pct": 0.06,
+                "pnl": -3839.83
+              },
+              {
+                "regime": "STRONG_BULLISH_TREND",
+                "trades": 6,
+                "win_rate_pct": 50.0,
+                "profit_factor": 0.25,
+                "expectancy_pct": -1.14,
+                "avg_return_pct": -1.14,
+                "pnl": -17634.82
+              },
+              {
+                "regime": "WEAK_BULLISH_TREND",
+                "trades": 4,
+                "win_rate_pct": 50.0,
+                "profit_factor": 0.45,
+                "expectancy_pct": -1.03,
+                "avg_return_pct": -1.03,
+                "pnl": -8225.32
+              }
+            ],
+            "expiry_pct": 3.51,
+            "bootstrap_ci": {
+              "low_pct": -0.909,
+              "high_pct": 0.714,
+              "mean_pct": -0.086
+            }
+          },
+          "objective": -3.748,
+          "meets_trade_floor": true
+        },
+        {
+          "combo_index": 1,
+          "params": {
+            "lookback": 20,
+            "rel_vol_min": 1.5
+          },
+          "train_metrics": {
+            "trades": 40,
+            "bars_evaluated": 1920,
+            "win_rate_pct": 70.0,
+            "net_return_pct": -3.38,
+            "expectancy_pct": -0.41,
+            "profit_factor": 0.68,
+            "max_drawdown_pct": 5.01,
+            "sharpe_ratio": -2.41,
+            "sortino_ratio": -4.75,
+            "calmar_ratio": -0.67,
+            "avg_win_pct": 1.66,
+            "avg_loss_pct": 5.24,
+            "target_before_stop_pct": 70.0,
+            "stop_before_target_pct": 27.5,
+            "signal_frequency_per_100_bars": 2.08,
+            "avg_holding_bars": 1.9,
+            "avg_cost_bps": 33.31,
+            "deflated_sharpe": -3.026,
+            "gap_through_stop_count": 1,
+            "regime_performance": [
+              {
+                "regime": "HIGH_VOLATILITY_MARKET",
+                "trades": 21,
+                "win_rate_pct": 71.43,
+                "profit_factor": 0.75,
+                "expectancy_pct": -0.45,
+                "avg_return_pct": -0.45,
+                "pnl": -13088.97
+              },
+              {
+                "regime": "UNUSUAL_MARKET_CONDITIONS",
+                "trades": 14,
+                "win_rate_pct": 78.57,
+                "profit_factor": 0.87,
+                "expectancy_pct": 0.06,
+                "avg_return_pct": 0.06,
+                "pnl": -3896.65
+              },
+              {
+                "regime": "STRONG_BULLISH_TREND",
+                "trades": 3,
+                "win_rate_pct": 33.33,
+                "profit_factor": 0.13,
+                "expectancy_pct": -1.88,
+                "avg_return_pct": -1.88,
+                "pnl": -12651.93
+              },
+              {
+                "regime": "WEAK_BULLISH_TREND",
+                "trades": 2,
+                "win_rate_pct": 50.0,
+                "profit_factor": 0.44,
+                "expectancy_pct": -1.05,
+                "avg_return_pct": -1.05,
+                "pnl": -4203.62
+              }
+            ],
+            "expiry_pct": 2.5,
+            "bootstrap_ci": {
+              "low_pct": -1.422,
+              "high_pct": 0.557,
+              "mean_pct": -0.408
+            }
+          },
+          "objective": -7.704,
+          "meets_trade_floor": true
+        },
+        {
+          "combo_index": 2,
+          "params": {
+            "lookback": 30,
+            "rel_vol_min": 1.2
+          },
+          "train_metrics": {
+            "trades": 51,
+            "bars_evaluated": 1920,
+            "win_rate_pct": 76.47,
+            "net_return_pct": -0.83,
+            "expectancy_pct": 0.02,
+            "profit_factor": 0.92,
+            "max_drawdown_pct": 4.8,
+            "sharpe_ratio": -0.47,
+            "sortino_ratio": -1.61,
+            "calmar_ratio": -0.17,
+            "avg_win_pct": 1.66,
+            "avg_loss_pct": 5.33,
+            "target_before_stop_pct": 76.47,
+            "stop_before_target_pct": 23.53,
+            "signal_frequency_per_100_bars": 2.66,
+            "avg_holding_bars": 1.75,
+            "avg_cost_bps": 33.36,
+            "deflated_sharpe": -1.086,
+            "gap_through_stop_count": 1,
+            "regime_performance": [
+              {
+                "regime": "HIGH_VOLATILITY_MARKET",
+                "trades": 28,
+                "win_rate_pct": 85.71,
+                "profit_factor": 1.58,
+                "expectancy_pct": 0.45,
+                "avg_return_pct": 0.45,
+                "pnl": 23544.92
+              },
+              {
+                "regime": "UNUSUAL_MARKET_CONDITIONS",
+                "trades": 13,
+                "win_rate_pct": 76.92,
+                "profit_factor": 0.81,
+                "expectancy_pct": -0.06,
+                "avg_return_pct": -0.06,
+                "pnl": -5944.8
+              },
+              {
+                "regime": "STRONG_BULLISH_TREND",
+                "trades": 6,
+                "win_rate_pct": 50.0,
+                "profit_factor": 0.25,
+                "expectancy_pct": -1.14,
+                "avg_return_pct": -1.14,
+                "pnl": -17634.82
+              },
+              {
+                "regime": "WEAK_BULLISH_TREND",
+                "trades": 4,
+                "win_rate_pct": 50.0,
+                "profit_factor": 0.45,
+                "expectancy_pct": -1.03,
+                "avg_return_pct": -1.03,
+                "pnl": -8225.32
+              }
+            ],
+            "expiry_pct": 0.0,
+            "bootstrap_ci": {
+              "low_pct": -0.868,
+              "high_pct": 0.845,
+              "mean_pct": 0.017
+            }
+          },
+          "objective": -2.12,
+          "meets_trade_floor": true
+        },
+        {
+          "combo_index": 3,
+          "params": {
+            "lookback": 30,
+            "rel_vol_min": 1.5
+          },
+          "train_metrics": {
+            "trades": 36,
+            "bars_evaluated": 1920,
+            "win_rate_pct": 72.22,
+            "net_return_pct": -2.68,
+            "expectancy_pct": -0.35,
+            "profit_factor": 0.71,
+            "max_drawdown_pct": 4.77,
+            "sharpe_ratio": -2.11,
+            "sortino_ratio": -7.65,
+            "calmar_ratio": -0.56,
+            "avg_win_pct": 1.66,
+            "avg_loss_pct": 5.57,
+            "target_before_stop_pct": 72.22,
+            "stop_before_target_pct": 27.78,
+            "signal_frequency_per_100_bars": 1.88,
+            "avg_holding_bars": 1.83,
+            "avg_cost_bps": 33.32,
+            "deflated_sharpe": -2.726,
+            "gap_through_stop_count": 1,
+            "regime_performance": [
+              {
+                "regime": "HIGH_VOLATILITY_MARKET",
+                "trades": 18,
+                "win_rate_pct": 77.78,
+                "profit_factor": 0.91,
+                "expectancy_pct": -0.22,
+                "avg_return_pct": -0.22,
+                "pnl": -3839.25
+              },
+              {
+                "regime": "UNUSUAL_MARKET_CONDITIONS",
+                "trades": 13,
+                "win_rate_pct": 76.92,
+                "profit_factor": 0.8,
+                "expectancy_pct": -0.06,
+                "avg_return_pct": -0.06,
+                "pnl": -6058.86
+              },
+              {
+                "regime": "STRONG_BULLISH_TREND",
+                "trades": 3,
+                "win_rate_pct": 33.33,
+                "profit_factor": 0.13,
+                "expectancy_pct": -1.88,
+                "avg_return_pct": -1.88,
+                "pnl": -12651.93
+              },
+              {
+                "regime": "WEAK_BULLISH_TREND",
+                "trades": 2,
+                "win_rate_pct": 50.0,
+                "profit_factor": 0.44,
+                "expectancy_pct": -1.05,
+                "avg_return_pct": -1.05,
+                "pnl": -4203.62
+              }
+            ],
+            "expiry_pct": 0.0,
+            "bootstrap_ci": {
+              "low_pct": -1.545,
+              "high_pct": 0.728,
+              "mean_pct": -0.348
+            }
+          },
+          "objective": -6.858,
+          "meets_trade_floor": true
+        }
+      ],
+      "feature_ablation": [
+        {
+          "toggle": "use_volume",
+          "baseline": true,
+          "flipped_to": false,
+          "objective_delta": 0.0,
+          "trades": 51
+        }
+      ],
+      "dataset": {
+        "symbols": [
+          "HDFCBANK",
+          "RELIANCE",
+          "ICICIBANK",
+          "BSE",
+          "BHARTIARTL",
+          "INFY",
+          "SBIN",
+          "TCS",
+          "ETERNAL",
+          "AXISBANK",
+          "BAJFINANCE",
+          "KALYANKJIL",
+          "MCX",
+          "M&M",
+          "GROWW",
+          "LT",
+          "NETWEB",
+          "KOTAKBANK",
+          "IDEA",
+          "CUPID",
+          "MARUTI",
+          "DIXON",
+          "PAYTM",
+          "COFORGE",
+          "ATHERENERG",
+          "APOLLO",
+          "SHRIRAMFIN",
+          "TATASTEEL",
+          "HINDALCO",
+          "ADANIPOWER"
+        ],
+        "requested_symbols": [
+          "HDFCBANK",
+          "RELIANCE",
+          "ICICIBANK",
+          "BSE",
+          "BHARTIARTL",
+          "INFY",
+          "SBIN",
+          "TCS",
+          "ETERNAL",
+          "AXISBANK",
+          "BAJFINANCE",
+          "KALYANKJIL",
+          "MCX",
+          "M&M",
+          "GROWW",
+          "LT",
+          "NETWEB",
+          "KOTAKBANK",
+          "IDEA",
+          "CUPID",
+          "MARUTI",
+          "DIXON",
+          "PAYTM",
+          "COFORGE",
+          "ATHERENERG",
+          "APOLLO",
+          "SHRIRAMFIN",
+          "TATASTEEL",
+          "HINDALCO",
+          "ADANIPOWER"
+        ],
+        "source": "nse_bhavcopy_sqlite",
+        "start_date": "2026-05-12",
+        "end_date": "2026-12-07",
+        "bars_per_symbol": {
+          "HDFCBANK": 144,
+          "RELIANCE": 144,
+          "ICICIBANK": 144,
+          "BSE": 144,
+          "BHARTIARTL": 144,
+          "INFY": 144,
+          "SBIN": 144,
+          "TCS": 144,
+          "ETERNAL": 144,
+          "AXISBANK": 144,
+          "BAJFINANCE": 144,
+          "KALYANKJIL": 144,
+          "MCX": 144,
+          "M&M": 144,
+          "GROWW": 144,
+          "LT": 144,
+          "NETWEB": 144,
+          "KOTAKBANK": 144,
+          "IDEA": 144,
+          "CUPID": 144,
+          "MARUTI": 144,
+          "DIXON": 144,
+          "PAYTM": 144,
+          "COFORGE": 144,
+          "ATHERENERG": 144,
+          "APOLLO": 144,
+          "SHRIRAMFIN": 144,
+          "TATASTEEL": 144,
+          "HINDALCO": 144,
+          "ADANIPOWER": 144
+        },
+        "dropped_symbols": {},
+        "fingerprint_sha256": "6d0bc37d0cfdd1047ec87fe756a410d309b9794fd7fc432f49a859b8ca62fb9c"
+      },
+      "splits": {
+        "train_ratio": 0.6,
+        "oos_ratio": 0.25,
+        "paper_ratio": 0.15,
+        "per_symbol": {
+          "HDFCBANK": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "RELIANCE": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "ICICIBANK": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "BSE": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "BHARTIARTL": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "INFY": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "SBIN": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "TCS": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "ETERNAL": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "AXISBANK": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "BAJFINANCE": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "KALYANKJIL": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "MCX": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "M&M": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "GROWW": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "LT": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "NETWEB": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "KOTAKBANK": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "IDEA": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "CUPID": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "MARUTI": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "DIXON": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "PAYTM": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "COFORGE": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "ATHERENERG": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "APOLLO": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "SHRIRAMFIN": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "TATASTEEL": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "HINDALCO": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          },
+          "ADANIPOWER": {
+            "total": 144,
+            "train_end": 64,
+            "oos_end": 104,
+            "train_bars": 64,
+            "oos_bars": 40,
+            "paper_bars": 40
+          }
+        }
+      },
+      "cost_assumptions": {
+        "mode": "DELIVERY",
+        "initial_capital": 1000000.0,
+        "target_return_pct": 0.02,
+        "atr_stop_mult": 1.8,
+        "max_holding_bars": 5,
+        "note": "Indian statutory taxes, brokerage, spread, impact & gap-through-stop fills"
+      },
+      "metrics_is": {
+        "trades": 51,
+        "bars_evaluated": 1920,
+        "win_rate_pct": 76.47,
+        "net_return_pct": -0.83,
+        "expectancy_pct": 0.02,
+        "profit_factor": 0.92,
+        "max_drawdown_pct": 4.8,
+        "sharpe_ratio": -0.47,
+        "sortino_ratio": -1.61,
+        "calmar_ratio": -0.17,
+        "avg_win_pct": 1.66,
+        "avg_loss_pct": 5.33,
+        "target_before_stop_pct": 76.47,
+        "stop_before_target_pct": 23.53,
+        "signal_frequency_per_100_bars": 2.66,
+        "avg_holding_bars": 1.75,
+        "avg_cost_bps": 33.36,
+        "deflated_sharpe": -1.086,
+        "gap_through_stop_count": 1,
+        "regime_performance": [
+          {
+            "regime": "HIGH_VOLATILITY_MARKET",
+            "trades": 28,
+            "win_rate_pct": 85.71,
+            "profit_factor": 1.58,
+            "expectancy_pct": 0.45,
+            "avg_return_pct": 0.45,
+            "pnl": 23544.92
+          },
+          {
+            "regime": "UNUSUAL_MARKET_CONDITIONS",
+            "trades": 13,
+            "win_rate_pct": 76.92,
+            "profit_factor": 0.81,
+            "expectancy_pct": -0.06,
+            "avg_return_pct": -0.06,
+            "pnl": -5944.8
+          },
+          {
+            "regime": "STRONG_BULLISH_TREND",
+            "trades": 6,
+            "win_rate_pct": 50.0,
+            "profit_factor": 0.25,
+            "expectancy_pct": -1.14,
+            "avg_return_pct": -1.14,
+            "pnl": -17634.82
+          },
+          {
+            "regime": "WEAK_BULLISH_TREND",
+            "trades": 4,
+            "win_rate_pct": 50.0,
+            "profit_factor": 0.45,
+            "expectancy_pct": -1.03,
+            "avg_return_pct": -1.03,
+            "pnl": -8225.32
+          }
+        ],
+        "expiry_pct": 0.0,
+        "bootstrap_ci": {
+          "low_pct": -0.868,
+          "high_pct": 0.845,
+          "mean_pct": 0.017
+        }
+      },
+      "metrics_oos": {
+        "trades": 4,
+        "bars_evaluated": 1200,
+        "win_rate_pct": 50.0,
+        "net_return_pct": -1.56,
+        "expectancy_pct": -1.83,
+        "profit_factor": 0.21,
+        "max_drawdown_pct": 1.97,
+        "sharpe_ratio": -9.0,
+        "sortino_ratio": 0.0,
+        "calmar_ratio": -0.79,
+        "avg_win_pct": 1.66,
+        "avg_loss_pct": 5.32,
+        "target_before_stop_pct": 50.0,
+        "stop_before_target_pct": 50.0,
+        "signal_frequency_per_100_bars": 0.33,
+        "avg_holding_bars": 2.25,
+        "avg_cost_bps": 33.04,
+        "deflated_sharpe": -9.78,
+        "gap_through_stop_count": 0,
+        "regime_performance": [
+          {
+            "regime": "HIGH_VOLATILITY_MARKET",
+            "trades": 2,
+            "win_rate_pct": 50.0,
+            "profit_factor": 0.21,
+            "expectancy_pct": -2.17,
+            "avg_return_pct": -2.17,
+            "pnl": -8234.6
+          },
+          {
+            "regime": "UNUSUAL_MARKET_CONDITIONS",
+            "trades": 1,
+            "win_rate_pct": 100.0,
+            "profit_factor": 99.99,
+            "expectancy_pct": 1.66,
+            "avg_return_pct": 1.66,
+            "pnl": 1888.7
+          },
+          {
+            "regime": "WEAK_BULLISH_TREND",
+            "trades": 1,
+            "win_rate_pct": 0.0,
+            "profit_factor": 0.0,
+            "expectancy_pct": -4.65,
+            "avg_return_pct": -4.65,
+            "pnl": -9285.51
+          }
+        ],
+        "expiry_pct": 0.0,
+        "bootstrap_ci": {
+          "low_pct": 0.0,
+          "high_pct": 0.0,
+          "mean_pct": 0.0
+        }
+      },
+      "metrics_paper_replay": {
+        "trades": 17,
+        "bars_evaluated": 1200,
+        "win_rate_pct": 47.06,
+        "net_return_pct": -6.99,
+        "expectancy_pct": -2.39,
+        "profit_factor": 0.23,
+        "max_drawdown_pct": 7.27,
+        "sharpe_ratio": -9.79,
+        "sortino_ratio": -41.38,
+        "calmar_ratio": -0.96,
+        "avg_win_pct": 1.48,
+        "avg_loss_pct": 5.84,
+        "target_before_stop_pct": 41.18,
+        "stop_before_target_pct": 52.94,
+        "signal_frequency_per_100_bars": 1.42,
+        "avg_holding_bars": 2.35,
+        "avg_cost_bps": 32.92,
+        "deflated_sharpe": -10.57,
+        "gap_through_stop_count": 1,
+        "mode": "PAPER_REPLAY",
+        "backtest_oos_expectancy_pct": -1.83,
+        "expectancy_divergence_pct": -0.56,
+        "cost_drag_bps": -0.12,
+        "feasible": true,
+        "sufficient_observations": false
+      },
+      "acceptance": {
+        "strategy_name": "breakout_donchian_volume",
+        "accepted": false,
+        "validation_status": "REJECTED_UNVALIDATED",
+        "failed_rules": [
+          "Net expectancy -1.83% < 0.05% minimum",
+          "Out-of-sample return (-1.56%) did not clear +0.00%",
+          "Regime stability 33% < 40% required",
+          "Insufficient independent trades (4 < 20)",
+          "Net profit <= \u20b90 after costs; outlier check failed"
+        ],
+        "passed_rules": [
+          "Max drawdown 1.97% <= 18.00% cap"
+        ],
+        "paper_alignment_status": "NO_PAPER_TRADES_YET",
+        "composite_validation_score": 0.0
+      },
+      "promotion_check": {
+        "eligible": false,
+        "passed_rules": [
+          "OOS max drawdown 1.97% <= 18.00%"
+        ],
+        "failed_rules": [
+          "OOS trades 4 < 20",
+          "OOS expectancy -1.83% < 0.05%",
+          "OOS profit factor 0.21 < 1.10",
+          "OOS regime stability 33% < 40%"
+        ],
+        "regime_stability_ratio": 0.3333
+      },
+      "decision": "REJECTED",
+      "decision_reasons": [
+        "OOS trades 4 < 20",
+        "OOS expectancy -1.83% < 0.05%",
+        "OOS profit factor 0.21 < 1.10",
+        "OOS regime stability 33% < 40%"
+      ],
+      "analyst": {
+        "summary": "breakout_donchian_volume (BREAKOUT) was rejected at OOS gate. In-sample: 51 trades, expectancy +0.02%, PF 0.92. Out-of-sample: 4 trades, expectancy -1.83%, PF 0.21, max DD 1.97%. Failing OOS rules: OOS trades 4 < 20; OOS expectancy -1.83% < 0.05%; OOS profit factor 0.21 < 1.10; OOS regime stability 33% < 40%.",
+        "provider": "deterministic",
+        "disclaimer": "Analyst narrative only. Every number is computed deterministically from causal backtests; this is research, not investment advice or an execution instruction."
+      },
+      "experiment_id": "exp_5ad54c72e0774df0",
+      "created_at": "2026-12-10T06:28:52.904419+00:00"
+    }
+  ]
+}

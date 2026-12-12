@@ -136,14 +136,21 @@ it was not selected on.
 - **Tests:** label unit tests for target-first, stop-first, and time-barrier exits net of costs.
 - **Risk:** a smaller positive class; needs the uniqueness weights already in `meta_labeling.py`.
 
-### M3 — Add the purged/embargoed split that the labels already require
+### M3 — Report the shuffled-label noise floor next to every score — **partially done**
 
 - **Why:** labels overlap by 5 bars, so adjacent rows are near-duplicates. Shuffled labels score
-  AUC 0.53–0.58 out of fold — that is the noise floor, and the real model is inside it.
-- **Proposal:** purge 5 bars between train and test and report the noise floor next to every
-  score.
-- **Files:** `app/engines/ml/pipeline.py`.
-- **Tests:** a synthetic dataset where the model must score ~0.5.
+  AUC 0.53–0.58 out of fold — that is the noise floor, and the real model (0.555 post-C2) is
+  inside it.
+- **Status:** the purged/embargoed split already exists —
+  `models_tabular.purged_embargoed_splits(purge_gap=5, embargo_gap=ML_EMBARGO_BARS)` and
+  `fit_and_evaluate` uses it (pinned by `test_more_folds_score_an_earlier_part_of_the_sample`).
+  The shuffled-label control is implemented in the Phase-2 probe, but only on the three
+  `--ml-symbols`.
+- **Proposal:** compute the shuffled control on the full pooled universe and print it beside every
+  reported AUC/PR-AUC.
+- **Files:** `scripts/phase2_validation.py::ml_probe`, `app/engines/ml/models_tabular.py`.
+- **Tests:** a synthetic dataset where the model must score ~0.5 (exists); a test asserting the
+  noise-floor field is present in the pooled report.
 
 ## 5. Arbitration improvements
 
@@ -169,18 +176,21 @@ it was not selected on.
 
 ## 6. Exit and risk management improvements
 
-### E1 — Forward-shadow the 2.5×ATR trailing stop
+### E1 — Forward-shadow a trailing stop (weaker hypothesis after C2)
 
-- **Why:** it is the only rule positive in all three periods (+0.55 / +0.35 / +3.91) and the only
-  one whose CI excludes zero.
-- **Evidence:** `docs/exit_experiment_report.md`; reality-check p = 0.05 over 19 configurations.
-- **Proposal:** run it in shadow (log what it would have done) for one full quarter, then compare
-  with the live plan exits. No order routing.
+- **Why:** before the C2 coverage fix the 2.5×ATR trailing stop looked positive in all three
+  periods (+0.55 / +0.35 / +3.91) with a CI excluding zero. **That claim is withdrawn:** with
+  the populated DEV period it reads DEV −0.678 %, VALID +1.062 %, TEST +3.305 %.
+- **Evidence:** `docs/exit_experiment_report.md`; post-C2 reality-check p = 0.0587 on 224 trades
+  over 19 configurations. The best DEV result is trail 1.5×ATR at −0.025 %.
+- **Proposal:** still worth a forward-shadow trial (log what it would have done) for one quarter,
+  but only as data collection. No expectation of edge until it is positive out of sample on its
+  own DEV period.
 - **Files:** `app/engines/backtesting/engine.py` (trailing support already prototyped in the
   simulator), `app/services/signal_service.py` (shadow record only).
 - **Tests:** deterministic trailing-stop unit tests; a shadow-log test asserting no order is sent.
-- **Risk:** candidate-pool evidence is negative (−0.279 %). The rule inherits the entries' edge,
-  which is near zero.
+- **Risk:** candidate-pool evidence is negative (−0.279 %) and the rule now fails the DEV period.
+  It inherits the entries' edge, which is near zero, so it is not deployable on current evidence.
 
 ### E2 — Stop capping winners inside the noise band
 

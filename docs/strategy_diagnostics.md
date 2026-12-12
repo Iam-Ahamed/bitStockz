@@ -3,13 +3,15 @@
 **Question:** why do the raw signals lose money, and which strategies deserve to survive?
 
 **Answer:** the raw pool loses because the entry rule finds no directional edge at all — every
-sector, every regime, every entry type, every stop width is negative. Two specific structural
-problems are measurable: a second pair of duplicate strategies was found, and the risk plan's
-minimum R:R of 1.5 combined with a 3.6 % average stop means the target sits at 0.74 R, which
+stock, every sector, every regime, every entry type, every stop width is negative. Two specific
+structural problems are measurable: a second pair of duplicate strategies was found, and the risk
+plan's minimum R:R of 1.5 combined with a 3.6 % average stop means the target sits at 0.74 R, which
 needs a 58 % win rate. The pool delivers 52 %.
 
 Source: `docs/phase2_metrics.json` (`task2_segments`, `task2_failure_patterns`,
-`task3_strategy`). Candidate book = 2,676 trades, all costs included.
+`task3_strategy`). Candidate book = 2,676 trades, all costs included. The per-stock,
+ML-probability-bucket and higher-timeframe-confirmation cuts were added to the harness on
+2026-12-10 and replay the same 2,676-trade book.
 
 ---
 
@@ -44,6 +46,28 @@ Costs deepen the loss but do not cause it. The entry layer is negative before an
 No sector is positive. Industrials is the worst by a wide margin; Auto and FMCG are least bad.
 A sector filter would only choose between losses.
 
+### By stock
+
+| Symbol | Trades | Expectancy | Win rate | CI 95 % |
+|---|---|---|---|---|
+| SBIN | 232 | −0.129 % | 56.5 % | −0.491 … +0.219 |
+| MARUTI | 228 | −0.143 % | 57.5 % | −0.508 … +0.204 |
+| HDFCBANK | 200 | −0.196 % | 48.0 % | −0.539 … +0.126 |
+| ITC | 208 | −0.267 % | 51.9 % | −0.625 … +0.071 |
+| TCS | 229 | −0.294 % | 55.9 % | −0.667 … +0.066 |
+| BHARTIARTL | 225 | −0.365 % | 54.2 % | −0.748 … −0.005 |
+| ICICIBANK | 215 | −0.427 % | 47.9 % | −0.769 … −0.081 |
+| INFY | 233 | −0.456 % | 54.5 % | −0.830 … −0.050 |
+| AXISBANK | 243 | −0.502 % | 53.5 % | −0.858 … −0.146 |
+| RELIANCE | 220 | −0.537 % | 49.1 % | −0.885 … −0.173 |
+| KOTAKBANK | 218 | −0.670 % | 47.7 % | −1.040 … −0.302 |
+| LT | 225 | −0.941 % | 45.8 % | −1.356 … −0.524 |
+
+All twelve names are negative. Seven of twelve have a CI that excludes zero; the other five have a
+negative point estimate but a CI that spans zero — none is reliably positive. The loss is a property
+of the entry rule across the whole universe, not one broken symbol; a per-symbol filter would again
+just rank losses. This is exactly the Industrial-sector effect (LT) seen in the sector cut.
+
 ### By volatility, trend and volume
 
 | Dimension | Bucket | Trades | Expectancy | Win rate |
@@ -68,6 +92,35 @@ sample artefact and must not be traded.
 
 Liquidity could not be segmented: all 12 names trade above ₹200 crore per day, so the whole
 book sits in one bucket. Liquidity is not a discriminator in this universe.
+
+### By ML probability bucket (out-of-fold only)
+
+| ML tercile | Trades | Expectancy | Win rate | PF |
+|---|---|---|---|---|
+| LOW | 758 | −0.258 % | 53.7 % | 0.80 |
+| MID | 758 | −0.463 % | 51.3 % | 0.69 |
+| HIGH | 757 | −0.321 % | 54.2 % | 0.77 |
+| UNKNOWN (no OOF prob) | 403 | **−0.776 %** | 45.9 % | 0.53 |
+
+The ML score does **not** rank outcomes: HIGH is not better than LOW, and MID is the worst scored
+tercile. The only strong separation is the **UNKNOWN** bucket — candidates for which no out-of-fold
+probability existed are the worst of all. That is the fold-1 missing-prediction defect described in
+`docs/arbitration_diagnostics.md`, not evidence that the model works. A model filter is not
+supported by this cut.
+
+### By higher-timeframe confirmation (MTF engine)
+
+| HTF bias vs side | Trades | Expectancy | Win rate | PF | CI 95 % |
+|---|---|---|---|---|---|
+| ALIGNED | 1,337 | −0.360 % | 52.6 % | 0.74 | −0.505 … −0.214 |
+| CONFLICT | 949 | −0.354 % | 53.2 % | 0.76 | −0.525 … −0.178 |
+| NEUTRAL (no bias) | 390 | **−0.730 %** | 46.9 % | 0.55 | −1.006 … −0.447 |
+
+Higher-timeframe conflict does **not** explain losses: conflicted trades lose the same 0.35 % as
+aligned ones (0.006 pp difference, well inside the CI). The brief's hypothesis that trading against
+the higher timeframe is a failure mode is **rejected**. The only telling split is NEUTRAL — when the
+MTF engine had no directional view at all, the trade is twice as bad. That points at *absence of
+conviction*, not disagreement, and is a hypothesis for the roadmap, not a validated filter.
 
 ### By entry, stop and R:R
 
@@ -111,13 +164,17 @@ Each pattern was tested as a predicate on the candidate book and compared with t
 | High ADX (> 30) | 623 | 23.3 % | −0.313 % | −0.442 % | The pattern helps |
 | Extended > 2 % from EMA20 | 1,508 | 56.4 % | −0.367 % | −0.470 % | The pattern helps |
 | Late entry, gap > 0.5 % | 465 | 17.4 % | −0.183 % | −0.460 % | **Hypothesis rejected** |
+| Higher-timeframe conflict | 949 | 35.5 % | −0.354 % | −0.360 % | **Hypothesis rejected** |
 
-Three hypotheses from the brief are **not** supported by the data:
+Four hypotheses from the brief are **not** supported by the data:
 
 1. **Late entries are not the problem.** Gap-up entries are 0.28 pp *better* than the rest.
 2. **Wide stops are not the problem.** They are 0.07 pp worse — inside the noise.
 3. **False breakouts are not separable from breakouts.** BREAKOUT, PULLBACK and WATCH are all
    negative and within 0.1 pp of each other.
+4. **HTF conflict is not the problem.** Trades taken against the MTF bias lose 0.006 pp *less* than
+   aligned trades; neither bucket is distinguishable. (See the NEUTRAL finding above: missing bias,
+   not opposing bias, is the weak signal.)
 
 The supported failure patterns are chop (low ADX), no consensus, and never getting into profit.
 The first two are entry filters; the third is an exit problem.
@@ -180,10 +237,15 @@ treated as a hypothesis, not a filter.
 
 ## 5. What this means
 
-1. The problem is the entry layer, not the cost model and not one bad strategy.
+1. The problem is the entry layer, not the cost model and not one bad strategy. It is uniform
+   across all twelve stocks (all negative; seven of twelve CIs exclude zero) and across every
+   sector.
 2. The R:R geometry is structurally unprofitable: 0.74 R needs a 58.4 % win rate.
 3. Fast resolution is where the money is; slow trades destroy the book.
 4. Two duplicate pairs inflate any consensus measure. One is newly discovered.
-5. Three strategies are "least bad" but none is proven, and all fail in fold 1.
+5. Higher-timeframe conflict is a **non-factor**; the weak signal is *no* HTF bias (NEUTRAL,
+   −0.730 %). The ML probability buckets are non-monotone and do not rank outcomes; the worst
+   bucket is the missing-prediction (UNKNOWN) one.
+6. Three strategies are "least bad" but none is proven, and all fail in fold 1.
 
 No strategy was removed, disabled or reweighted. That is a product decision for the roadmap.

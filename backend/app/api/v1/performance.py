@@ -1,6 +1,7 @@
 """Performance, Walk-Forward Validation, Acceptance Rules & Optuna Optimization Endpoints."""
 
 import asyncio
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
@@ -39,6 +40,11 @@ _portfolio_service = get_shared_portfolio_service()
 _validator = StrategyValidationEngine(_signal_service.backtester)
 _optimizer = OptunaStrategyOptimizer(_signal_service.backtester, _validator)
 _wf_comparator = WalkForwardComparisonRunner()
+
+# Historical backtests only change when new bars arrive, so a short-lived cache
+# keeps tab switches instant without ever serving live/paper results as cached.
+_SUMMARY_CACHE: Dict[tuple, tuple[float, PerformanceSummaryResponse]] = {}
+_SUMMARY_CACHE_TTL_SECONDS = 300.0
 
 
 def _fetch_enriched_ctx(symbol: str, exchange: str, timeframe: str, horizon: HorizonType):
@@ -82,6 +88,10 @@ async def get_performance_summary(
 ) -> PerformanceSummaryResponse:
     """Return walk-forward historical backtest analytics separate from live paper-trading results."""
     clean_sym = validate_symbol_input(symbol)
+    cache_key = (clean_sym, horizon.value, timeframe, exchange)
+    cached = _SUMMARY_CACHE.get(cache_key)
+    if cached is not None and (time.monotonic() - cached[0]) < _SUMMARY_CACHE_TTL_SECONDS:
+        return cached[1]
 
     def _summary_sync() -> PerformanceSummaryResponse:
         period = "2y" if timeframe in ("1d", "1wk") else ("60d" if timeframe in ("15m", "30m", "1h") else "7d")
@@ -145,9 +155,13 @@ async def get_performance_summary(
         )
 
     try:
-        return await asyncio.to_thread(_summary_sync)
+        result = await asyncio.to_thread(_summary_sync)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if len(_SUMMARY_CACHE) > 64:
+        _SUMMARY_CACHE.clear()
+    _SUMMARY_CACHE[cache_key] = (time.monotonic(), result)
+    return result
 
 
 @router.post("/validate", dependencies=[Depends(require_auth)])

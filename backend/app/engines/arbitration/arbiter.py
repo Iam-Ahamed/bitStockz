@@ -294,11 +294,9 @@ class SignalArbiter:
                 )
 
             if final_action == SignalAction.WAIT and plan is not None:
+                # The risk plan keeps only its own risk-gate reasons. Block reasons stay in
+                # reasons_block, so no screen prints the same sentence from two fields.
                 plan.approved = False
-                merged = list(dict.fromkeys(list(reasons_block) + list(getattr(plan, "risk_reasons", []) or [])))
-                plan.risk_reasons = merged
-                if merged:
-                    plan.rejection_reason = "; ".join(merged)
 
             # --- Commit exactly one direction for this key ---
             self._dirty = True

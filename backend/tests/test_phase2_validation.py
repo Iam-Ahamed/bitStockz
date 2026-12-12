@@ -12,12 +12,19 @@ fixed here (it would change model inputs).  It is pinned by a characterization t
 roadmap item cannot silently change shape.
 """
 
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
+
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+for _p in (BACKEND_ROOT, BACKEND_ROOT / "scripts"):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 from app.engines.arbitration import ArbitrationChain, ArbitrationContext
 from app.engines.arbitration import chain as chain_mod
@@ -277,3 +284,98 @@ def test_unavailable_context_features_are_constant_placeholders() -> None:
         (feats["ret_10"].fillna(0.0) * 100.0).to_numpy(),
         atol=1e-9,
     )
+
+
+# ------------------------------------------ Task 2: HTF conflict and probability segments
+
+
+def _diag_trade(ret: float, **kw):
+    from edge_discovery import DiagTrade
+
+    base = dict(
+        symbol="TEST",
+        horizon="short_term",
+        strategy="S",
+        side="BUY",
+        signal_date="2024-01-01",
+        entry_time="2024-01-02",
+        exit_time="2024-01-05",
+        entry_price=100.0,
+        exit_price=100.0,
+        quantity=10,
+        pnl=ret * 1000.0,
+        return_pct=ret,
+        exit_reason="TARGET_HIT",
+        regime="TRENDING_BULLISH",
+        trend_state="UPTREND",
+        entry_type="BREAKOUT",
+        holding_bars=3,
+        mfe_pct=2.0,
+        mae_pct=-1.0,
+        stop_distance_pct=2.0,
+        planned_rr=1.0,
+        r_multiple=ret / 2.0,
+        execution_cost_inr=100.0,
+        cost_bps=30.0,
+        ml_prob=0.4,
+        atr_pct=1.5,
+        weekday="Tuesday",
+        signal_idx=kw.pop("signal_idx", 1),
+    )
+    base.update(kw)
+    return DiagTrade(**base)
+
+
+def test_htf_conflict_is_measured_not_skipped() -> None:
+    """Task 2 asks whether higher-timeframe conflict explains losses.
+
+    The previous harness defined the predicate as a constant ``None`` and skipped it, so the
+    question was never answered.  Conflict is BUY against a BEARISH HTF bias (and vice versa);
+    a NEUTRAL bias is neither aligned nor conflicting.
+    """
+    from phase2_validation import failure_patterns
+
+    trades = [
+        _diag_trade(-2.0, symbol="AAA", signal_idx=1, side="BUY"),
+        _diag_trade(2.0, symbol="AAA", signal_idx=2, side="BUY"),
+        _diag_trade(-1.0, symbol="BBB", signal_idx=3, side="SELL"),
+        _diag_trade(1.0, symbol="BBB", signal_idx=4, side="BUY"),
+    ]
+    htf = {
+        ("AAA", "short_term", 1): "BEARISH",  # BUY into bearish HTF -> conflicted
+        ("AAA", "short_term", 2): "BULLISH",  # BUY with bullish HTF -> aligned
+        ("BBB", "short_term", 3): "BULLISH",  # SELL into bullish HTF -> conflicted
+        ("BBB", "short_term", 4): "NEUTRAL",  # no evidence -> not counted as conflict
+    }
+    rows = failure_patterns(trades, {}, htf)
+    assert "htf_conflict" in rows
+    assert rows["htf_conflict"]["trades"] == 2
+    assert rows["htf_conflict"]["expectancy_pct"] == pytest.approx(-1.5)
+    # Without a bias map the pattern must be absent, not silently counted as zero.
+    assert "htf_conflict" not in failure_patterns(trades, {})
+
+
+def test_htf_confirmation_bucket_labels_alignment() -> None:
+    from phase2_validation import _htf_confirmation_bucket
+
+    htf = {("X", "short_term", 1): "BULLISH", ("X", "short_term", 2): "BEARISH", ("X", "short_term", 3): "NEUTRAL"}
+    assert _htf_confirmation_bucket(htf, SimpleNamespace(symbol="X", horizon="short_term", signal_idx=1, side="BUY")) == "ALIGNED"
+    assert _htf_confirmation_bucket(htf, SimpleNamespace(symbol="X", horizon="short_term", signal_idx=1, side="SELL")) == "CONFLICT"
+    assert _htf_confirmation_bucket(htf, SimpleNamespace(symbol="X", horizon="short_term", signal_idx=2, side="SELL")) == "ALIGNED"
+    assert _htf_confirmation_bucket(htf, SimpleNamespace(symbol="X", horizon="short_term", signal_idx=3, side="BUY")) == "NEUTRAL"
+    # Missing evidence is neutral, never conflict.
+    assert _htf_confirmation_bucket(htf, SimpleNamespace(symbol="X", horizon="short_term", signal_idx=99, side="BUY")) == "NEUTRAL"
+    # A bias recorded for a *different* horizon must not leak across.
+    assert _htf_confirmation_bucket(htf, SimpleNamespace(symbol="X", horizon="general", signal_idx=1, side="BUY")) == "NEUTRAL"
+
+
+def test_ml_prob_bucket_keeps_missing_predictions_distinct() -> None:
+    """A candidate with no out-of-fold probability is 'UNKNOWN', not a low-confidence bucket."""
+    from phase2_validation import _ml_prob_bucket
+
+    values = [0.20, 0.22, 0.24, 0.26, 0.28, 0.30, 0.32, 0.34, 0.36]
+    trades = [_diag_trade(0.0, signal_idx=i, ml_prob=v) for i, v in enumerate(values)]
+    trades.append(_diag_trade(0.0, signal_idx=99, ml_prob=None))
+    bucket = _ml_prob_bucket(trades)
+    assert bucket(trades[-1]) == "UNKNOWN"
+    assert {bucket(t) for t in trades[:-1]} == {"LOW", "MID", "HIGH"}

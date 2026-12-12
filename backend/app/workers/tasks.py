@@ -89,3 +89,32 @@ def scheduled_model_evaluation() -> dict:
         results.append(mlops.run_controlled_learning_cycle(symbol=sym, horizon=HorizonType.SHORT_TERM, force_retrain=False))
     logger.info("scheduled_model_evaluation_completed", count=len(results))
     return {"evaluated": results}
+
+
+@celery_app.task(name="app.workers.tasks.scheduled_research_cycle")
+def scheduled_research_cycle() -> dict:
+    """Bounded autonomous research cycle: collect data, run experiments, update reports.
+
+    Research never mutates live trading config and never promotes a champion.  Eligible
+    challengers are surfaced for explicit human approval via the API.  A single
+    hypothesis failure is recovered per-experiment inside ``run_cycle`` so the cycle
+    still completes and reports honestly.
+    """
+    settings = get_settings()
+    if not (settings.RESEARCH_ENABLED and settings.RESEARCH_CYCLE_ENABLED):
+        return {"skipped": True, "reason": "research cycle disabled"}
+    from app.services.research_service import get_shared_research_service
+
+    try:
+        service = get_shared_research_service()
+        report = service.run_cycle()
+        logger.info(
+            "scheduled_research_cycle_completed",
+            experiments=len(report.get("results", [])),
+            errors=len(report.get("errors", [])),
+            approval_required=report.get("approval_required"),
+        )
+        return report
+    except Exception as exc:  # never crash the beat worker
+        logger.error("scheduled_research_cycle_failed", error=str(exc))
+        return {"status": "FAILED", "error": str(exc)}

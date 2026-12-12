@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import analysis, auth, dashboard, health, market, ml, monitoring, performance, portfolio, screener, signals
+from app.api.v1 import analysis, auth, dashboard, health, market, ml, monitoring, performance, portfolio, research, screener, signals
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -16,3 +16,4 @@ api_router.include_router(portfolio.router)
 api_router.include_router(performance.router)
 api_router.include_router(monitoring.router)
 api_router.include_router(ml.router)
+api_router.include_router(research.router)

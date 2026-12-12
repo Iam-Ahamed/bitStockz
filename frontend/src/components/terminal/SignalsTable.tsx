@@ -23,6 +23,7 @@ interface SignalsTableProps {
   onFilterChange: (patch: Partial<ScreenerFilterParams>) => void;
   onCustomSymbolsChange: (value: string) => void;
   onRunCustomScan: () => void;
+  onRefreshFeed?: () => void;
   onResetFilters: () => void;
   onSaveScreener: (name: string) => void;
   onApplySavedScreener: (saved: SavedScreenerItem) => void;
@@ -121,6 +122,7 @@ export function SignalsTable({
   onFilterChange,
   onCustomSymbolsChange,
   onRunCustomScan,
+  onRefreshFeed,
   onResetFilters,
   onSaveScreener,
   onApplySavedScreener,
@@ -238,6 +240,67 @@ export function SignalsTable({
           </button>
         </div>
       </div>
+
+      {/* Scan completeness: how many stocks were analysed, and whether the result was validated */}
+      {screener && !loading && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/[0.07] px-4 py-2">
+          <div className="text-[11px] text-slate-200">
+            <span className="font-semibold text-emerald-300">Scan complete:</span> analysed{" "}
+            <span className="font-mono text-slate-100">
+              {screener.scanned_count.toLocaleString("en-IN")}
+            </span>{" "}
+            stocks ·{" "}
+            <span className="font-mono text-slate-100">
+              {screener.eligible_count.toLocaleString("en-IN")}
+            </span>{" "}
+            eligible
+            {screener.validation && (
+              <span
+                className={
+                  screener.validation.checks_failed === 0 ? "text-emerald-300" : "text-amber-300"
+                }
+              >
+                {" "}
+                · Data validated: {screener.validation.checks_passed}/
+                {screener.validation.checks_run} checks passed
+                {screener.validation.checks_failed > 0
+                  ? ` (${screener.validation.checks_failed} failed)`
+                  : ""}
+              </span>
+            )}
+            {screener.validation && screener.validation.issues.length > 0 && (
+              <div className="mt-1 text-[10px] text-amber-300">
+                {screener.validation.issues.slice(0, 3).map((issue) => (
+                  <div key={`${issue.symbol}-${issue.check}`}>
+                    {issue.symbol} {issue.check}: {issue.detail}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onRefreshFeed?.()}
+              disabled={!onRefreshFeed}
+              className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40"
+            >
+              Refresh feed
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onFilterChange({ universe: "ALL" });
+                setPage(1);
+              }}
+              disabled={filters.universe === "ALL"}
+              className="rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/25 disabled:opacity-40"
+            >
+              Open 1,300 NIFTY feed
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Saved Screeners Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0b1019]/50 px-4 py-2">
@@ -712,6 +775,9 @@ function ScreenerRow({
   onSaveStock,
   onToggleExpand,
 }: ScreenerRowProps) {
+  const blockReasons = item.reasons_block ?? [];
+  const failedGates = (item.entry_quality_gates ?? []).filter((gate) => gate.passed === false);
+
   return (
     <>
       <tr
@@ -893,6 +959,50 @@ function ScreenerRow({
                 </div>
               </div>
             </div>
+
+            {item.action === "WAIT" && (
+              <div className="mt-3 rounded border border-amber-500/30 bg-amber-500/[0.06] p-3">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                    Why WAIT — what blocked this signal
+                  </div>
+                  <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-300">
+                    {item.lifecycle_state ?? "WAIT"}
+                  </span>
+                </div>
+                {blockReasons.length > 0 ? (
+                  <ul className="space-y-1 text-[11px] text-slate-300">
+                    {blockReasons.map((reason, idx) => (
+                      <li key={idx} className="flex gap-1.5">
+                        <span className="text-amber-400">•</span>
+                        <span>{reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="text-[11px] text-slate-500">
+                    No block reason was recorded for this row.
+                  </div>
+                )}
+                {failedGates.length > 0 && (
+                  <div className="mt-2 border-t border-amber-500/20 pt-2">
+                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-amber-300/90">
+                      Failed entry-quality gates
+                    </div>
+                    <ul className="space-y-1 text-[11px] text-slate-300">
+                      {failedGates.map((gate, idx) => (
+                        <li key={idx}>
+                          <span className="font-mono text-[10px] text-amber-200">
+                            {gate.gate ?? "GATE"}
+                          </span>{" "}
+                          — {gate.reason ?? "No detail recorded."}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
           </td>
         </tr>
       )}

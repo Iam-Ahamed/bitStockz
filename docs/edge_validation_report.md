@@ -119,3 +119,65 @@ does exactly that.
 No production code was changed to make this pass. The only code change in this phase is
 unrelated to the measurement: an explicit missing-ML-prediction policy and a duplicate-vote
 fix in the meta-labeler (see `docs/arbitration_diagnostics.md`).
+
+---
+
+## 8. Independent live re-run (2026-12-10)
+
+The cached replay above was re-executed end-to-end on the machine that produced the Phase-1
+cache, refetching the 615 daily bars per symbol from the live provider. This is the strongest
+form of the reproducibility check: same cache, freshly downloaded bars, full recompute.
+
+| Check | Committed | Live re-run |
+|---|---|---|
+| Candidates loaded | 11,841 | 11,841 |
+| Delivered entries | 479 | 479 |
+| Engine / simulator trades | 224 / 224 | 224 / 224 |
+| Trades matched on entry time | 224 | 224 |
+| Max entry-price diff | 0.00 | 0.00 |
+| Max exit-price diff | 0.00 | 0.01 |
+| Max quantity / P&L diff | 0 / ₹0.00 | 0 / ₹0.01 |
+| Expectancy gap (engine − sim) | −0.001 pp | −0.001 pp |
+| `reproduced_within_rounding` | true | true |
+| Effective independent observations | 130.5 | 130.5 |
+| Cost legs checked / mismatches | 255 / 1 | 255 / 1 |
+| Gross / costs / net (₹) | 198,618.62 / 164,485.80 / 34,132.82 | identical |
+| Chain lift | +0.446 pp | +0.446 pp |
+| Delivered expectancy | +0.034 % | +0.034 % |
+| Reality-check p (19 exits) | 0.0587 | 0.0587 |
+
+The only movement is the ML_VETO reject-book expectancy (−0.519 % → −0.506 %, 0.013 pp),
+which is the documented consequence of live bar refresh plus the non-bit-reproducible threaded
+ML ensemble. It does not change any conclusion.
+
+**Test evidence:** the backend suite was executed after this verification — `199 passed`
+(including the four new Task-2/segment and cache-write regression tests). Reproduce with:
+
+```
+cd backend
+./.venv/Scripts/python.exe scripts/phase2_validation.py \
+    --reuse <edge_cache_c2.json> \
+    --json ../docs/phase2_metrics.json --registry ../docs/experiment_registry.json
+```
+
+---
+
+## 9. Preflight audit (2026-12-10)
+
+Before treating the results above as causally valid, the five risk areas named in the Phase-2
+brief were audited against the harnesses, engines and committed artifacts. Full detail:
+[`docs/preflight_audit.md`](preflight_audit.md).
+
+| Risk area | Verdict |
+|---|---|
+| Cross-process arbiter state contamination | WARNING — one-time hydration + whole-map writes across API/Celery; harnesses use `_NullStore`, so no Phase-2 impact |
+| Shared mutable state / thread safety | WARNING — `last_fetch_meta` diagnostic race; arbiter `RLock`, SQLite store and per-call ML objects are safe |
+| Backtesting lookahead / data leakage | WARNING — harness base-rate hurdle includes the current label (`≤1/n`, biased against an edge); execution and features are next-open and backward-only |
+| Screener vs detail adjudication | WARNING — fast-mode ML and event flags differ; harness bypasses `SignalService`, so no Phase-2 impact |
+| Research data contamination / reproducibility | WARNING — cache has no OHLCV/version fingerprint and the registry cites the wrong cache path; committed headline/task5/task6 reproduce |
+
+**0 BLOCKER, 7 WARNING, 6 NON-BLOCKING.** Phase 2 remains a causal, next-open,
+cost-inclusive replay with isolated arbiter state and purged/embargoed ML. The measured
+`+0.034 %` expectancy is weak (95 % CI spans zero) and is reported as such; it is not an
+artifact of leakage. Live screener/detail parity, cross-process state and exact cache pinning
+are Phase-1/live-parity follow-ups, not preconditions for the Phase-2 experiments.
