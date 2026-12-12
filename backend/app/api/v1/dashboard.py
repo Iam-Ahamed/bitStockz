@@ -20,6 +20,13 @@ _signal_service = get_shared_signal_service()
 @router.get("/summary", response_model=DashboardSummaryResponse)
 async def get_dashboard_summary(
     universe: str = Query("NIFTY50"),
+    include_multi_horizon: bool = Query(
+        True,
+        description=(
+            "When false, run only the short-term scan and return empty intraday and swing lists. "
+            "The client uses this to paint the dashboard first and load the slower horizons after."
+        ),
+    ),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardSummaryResponse:
     """Aggregate real market overview, multi-horizon opportunities, volume leaders & AI alerts."""
@@ -30,12 +37,17 @@ async def get_dashboard_summary(
     short_scan = await _signal_service.run_screener(
         horizon=HorizonType.SHORT_TERM, universe=universe, limit=6
     )
-    intraday_scan = await _signal_service.run_screener(
-        horizon=HorizonType.INTRADAY, universe=universe, limit=4
-    )
-    swing_scan = await _signal_service.run_screener(
-        horizon=HorizonType.SWING, universe=universe, limit=4
-    )
+    intraday_items = []
+    swing_items = []
+    if include_multi_horizon:
+        intraday_scan = await _signal_service.run_screener(
+            horizon=HorizonType.INTRADAY, universe=universe, limit=4
+        )
+        swing_scan = await _signal_service.run_screener(
+            horizon=HorizonType.SWING, universe=universe, limit=4
+        )
+        intraday_items = intraday_scan.items[:5]
+        swing_items = swing_scan.items[:5]
 
     all_short = short_scan.items
     top_bullish = [
@@ -73,8 +85,8 @@ async def get_dashboard_summary(
         top_bullish=top_bullish,
         top_bearish=top_bearish,
         short_term_signals=all_short[:6],
-        intraday_opportunities=intraday_scan.items[:5],
-        swing_opportunities=swing_scan.items[:5],
+        intraday_opportunities=intraday_items,
+        swing_opportunities=swing_items,
         unusual_volume_stocks=unusual_volume,
         recent_alerts=recent_alerts,
         generated_at_iso=datetime.now(timezone.utc).isoformat(),

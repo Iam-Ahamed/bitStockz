@@ -199,10 +199,11 @@ class IndianStockDataEngine:
             cap = provider.get_capabilities()
             if timeframe not in cap.supported_timeframes:
                 continue
-            # Only use bulk download shortcut if the primary active provider supports fetch_batch_candles
+            # Skip providers that can only fetch one symbol per call, and keep looking for a
+            # provider that can fetch the whole universe in bulk. Returning None here used to
+            # force the slow per-symbol path even when a bulk provider was configured.
             if hasattr(provider, "fetch_batch_candles"):
                 return provider
-            return None
         return None
 
     def fetch_batch_ohlcv(

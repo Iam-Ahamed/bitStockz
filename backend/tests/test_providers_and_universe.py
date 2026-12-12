@@ -167,6 +167,31 @@ def test_fetch_batch_ohlcv_validates_bulk_candles() -> None:
     assert reports[("GROWW", "NSE")].passed is True
 
 
+def test_batch_provider_selection_skips_providers_without_bulk_support() -> None:
+    from app.engines.data_ingestion.indian_stock_data import IndianStockDataEngine
+    from app.engines.data_ingestion.providers.yfinance_fallback import YFinanceFallbackProvider
+
+    class PerSymbolOnlyProvider(MarketDataProvider):
+        def get_capabilities(self) -> ProviderCapabilities:
+            return ProviderCapabilities(
+                "broker_only", "Broker (no bulk)", ("1d",), (), {"1d": 100}, "", 10.0, 600, 0, False, False, False, FreshnessStatus.DELAYED, ""
+            )
+
+        def is_configured(self) -> bool:
+            return True
+
+        def fetch_historical_candles(self, symbol, timeframe, start_dt, end_dt, exchange="NSE", instrument_token=None):
+            return ProviderFetchResult(False, "broker_only", FreshnessStatus.UNAVAILABLE, error="not batched")
+
+    yf_prov = YFinanceFallbackProvider()
+    engine = IndianStockDataEngine(
+        router=MarketDataProviderRouter(providers=[PerSymbolOnlyProvider(), yf_prov])
+    )
+
+    # A configured broker without fetch_batch_candles must not disable bulk fetch.
+    assert engine._active_batch_provider("1d") is yf_prov
+
+
 def test_bhavcopy_sqlite_store_roundtrip_and_quotes(tmp_path) -> None:
     from app.engines.data_ingestion.bhavcopy_sync import NSEBhavcopyStore
 

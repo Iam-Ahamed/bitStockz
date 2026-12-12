@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MainDashboardView } from "@/components/terminal/MainDashboardView";
 import { MarketIntelligenceStrip } from "@/components/terminal/MarketIntelligenceStrip";
 import { MonitoringOpsView } from "@/components/terminal/MonitoringOpsView";
@@ -8,6 +8,7 @@ import { PerformanceDashboardView } from "@/components/terminal/PerformanceDashb
 import { PortfolioWatchlistView } from "@/components/terminal/PortfolioWatchlistView";
 import { SignalsTable } from "@/components/terminal/SignalsTable";
 import { StockResearchView } from "@/components/terminal/StockResearchView";
+import { ResearchLabView } from "@/components/terminal/ResearchLabView";
 import { TopBar } from "@/components/terminal/TopBar";
 import { quantApi } from "@/lib/api";
 import { connectMarketStream } from "@/lib/ws";
@@ -88,6 +89,7 @@ export default function QuantTerminalPage() {
   const [loadingSymbol, setLoadingSymbol] = useState(true);
   const [loadingScreener, setLoadingScreener] = useState(true);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
+  const [loadingHorizons, setLoadingHorizons] = useState(false);
   const [loadingPortfolio, setLoadingPortfolio] = useState(false);
   const [loadingPerformance, setLoadingPerformance] = useState(false);
   const [loadingMonitoring, setLoadingMonitoring] = useState(false);
@@ -125,22 +127,47 @@ export default function QuantTerminalPage() {
     if (saved.status === "fulfilled") setSavedScreeners(saved.value);
   }, []);
 
+  const dashboardRequestId = useRef(0);
+
+  const applyDashboard = useCallback((res: DashboardSummaryResponse) => {
+    setDashboardData(res);
+    setOverview(res.overview);
+    setProviders(res.providers);
+    if (res.overview.last_successful_update) {
+      setLastUpdated(res.overview.last_successful_update);
+    }
+  }, []);
+
   const loadDashboard = useCallback(async () => {
+    // One request id per load, so a slow older response cannot overwrite a newer one.
+    const requestId = dashboardRequestId.current + 1;
+    dashboardRequestId.current = requestId;
+
+    // Phase 1: short-term scan only. This shows the dashboard sooner.
     setLoadingDashboard(true);
     try {
-      const res = await quantApi.getDashboardSummary("NIFTY50");
-      setDashboardData(res);
-      setOverview(res.overview);
-      setProviders(res.providers);
-      if (res.overview.last_successful_update) {
-        setLastUpdated(res.overview.last_successful_update);
-      }
+      const quick = await quantApi.getDashboardSummary("NIFTY50", false);
+      if (requestId !== dashboardRequestId.current) return;
+      applyDashboard(quick);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to load dashboard summary");
     } finally {
-      setLoadingDashboard(false);
+      if (requestId === dashboardRequestId.current) setLoadingDashboard(false);
     }
-  }, []);
+
+    // Phase 2: intraday and swing scans run now and fill the last two lists when done.
+    // The short-term scan is already cached on the server, so it is not repeated.
+    setLoadingHorizons(true);
+    try {
+      const full = await quantApi.getDashboardSummary("NIFTY50", true);
+      if (requestId !== dashboardRequestId.current) return;
+      applyDashboard(full);
+    } catch {
+      // Keep the short-term view; the lists stay empty until the next load.
+    } finally {
+      if (requestId === dashboardRequestId.current) setLoadingHorizons(false);
+    }
+  }, [applyDashboard]);
 
   const loadSymbolWorkspace = useCallback(
     async (sym: string, exch: string, hor: HorizonType, tf: string) => {
@@ -464,6 +491,7 @@ export default function QuantTerminalPage() {
           <MainDashboardView
             dashboard={dashboardData}
             loading={loadingDashboard}
+            horizonsLoading={loadingHorizons}
             onSelectStock={handleSelectSymbolAndResearch}
             onNavigateTab={setActiveTab}
           />
@@ -554,6 +582,8 @@ export default function QuantTerminalPage() {
             onExecutePaperTrade={handleExecutePaperTrade}
           />
         )}
+
+        {activeTab === "research_lab" && <ResearchLabView onToast={flashToast} />}
 
         {activeTab === "portfolio" && (
           <PortfolioWatchlistView

@@ -1,6 +1,7 @@
 """Signal & Analysis Orchestration Service uniting all engines, screener, ranking & deduplication."""
 
 import asyncio
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
@@ -210,6 +211,8 @@ class SignalService:
         self._nifty_cache: Optional[tuple[Optional[pd.DataFrame], datetime]] = None
         self._breadth_cache: Optional[tuple[float, datetime]] = None
         self._screener_scan_cache: Dict[tuple, tuple[datetime, dict]] = {}
+        # One lock per identical scan request so concurrent callers share the work.
+        self._scan_locks: Dict[tuple, asyncio.Lock] = {}
         self._recent_signals: List[SignalOut] = []
         # Recent signals are shared state: API and workers must see the same feed.
         self._recent_store = get_state_store(
@@ -223,6 +226,8 @@ class SignalService:
         self._sector_mom_cache.clear()
         self._nifty_cache = None
         self._breadth_cache = None
+        # New bars means new inputs, so frozen predictions must not survive the refresh.
+        self.ml_engine.clear_prediction_cache()
         return n
 
     def _get_cached_breadth_pct(self) -> float:
@@ -293,10 +298,15 @@ class SignalService:
             return 0.0
         now = datetime.now(timezone.utc)
         cached = self._sector_mom_cache.get(idx_sym)
-        if cached and (now - cached[1]).total_seconds() < 120:
+        # Sector momentum uses 1-month daily bars, so a 15-minute TTL is still fresh. The old
+        # 120 s TTL expired during a single long scan and re-fetched every sector index again.
+        if cached and (now - cached[1]).total_seconds() < 900:
             return cached[0]
         rep = self.data_engine.fetch_ohlcv(idx_sym, timeframe="1d", period="1mo", min_bars=6)
         if not rep.passed or len(rep.cleaned_df) < 6:
+            # Remember the neutral fallback too, or every later call retries the failing
+            # provider again (one scan used to log ~100 failed attempts).
+            self._sector_mom_cache[idx_sym] = (0.0, now)
             return 0.0
         c_now = float(rep.cleaned_df["close"].iloc[-1])
         c_prev = float(rep.cleaned_df["close"].iloc[-6])
@@ -872,8 +882,10 @@ class SignalService:
         min_rel_volume: Optional[float] = None,
         limit: int = 12,
         preset: Optional[str] = None,
+        max_deep_candidates: Optional[int] = None,
     ) -> ScreenerResponse:
         """Scan eligible Indian equities via parallel batch fetch, cached benchmarks & fast ML inference."""
+        t_scan_start = time.perf_counter()
         resolved = resolve_scanner_preset(
             preset,
             horizon=horizon,
@@ -950,26 +962,42 @@ class SignalService:
                     items=ranked[:limit],
                 )
 
-        nifty_df = self._get_cached_nifty_df()
+        batch_items = [(inst.symbol, inst.exchange) for inst in candidates]
+        profile = get_horizon_profile(horizon.value)
+
+        # Warm the benchmark regime + sector momentum benchmarks concurrently with the
+        # (much longer) universe fetch instead of paying for them one-by-one afterwards.
+        sector_names = sorted({inst.sector for inst in candidates if inst.sector})
+        prewarm_pool = ThreadPoolExecutor(max_workers=max(1, min(6, len(sector_names) + 1)))
+        sector_futs = [prewarm_pool.submit(self._get_sector_momentum_pct, sec) for sec in sector_names]
+        nifty_fut = prewarm_pool.submit(self._get_cached_nifty_df)
+        try:
+            batch_reports = self.data_engine.fetch_batch_ohlcv(
+                items=batch_items,
+                timeframe=profile["timeframe"],
+                period=profile["period"],
+                min_bars=profile["min_bars"],
+                enforce_freshness=True,
+                max_workers=6,
+            )
+            nifty_df = nifty_fut.result()
+            for fut in sector_futs:
+                fut.result()
+        finally:
+            prewarm_pool.shutdown(wait=True)
+
+        logger.info(
+            "screener_fetch_complete",
+            horizon=horizon.value,
+            timeframe=profile["timeframe"],
+            candidates=len(batch_items),
+            seconds=round(time.perf_counter() - t_scan_start, 1),
+        )
+
         regime_info = self.intel_engine.classify_regime(
             self.tech_engine.compute_dataframe(nifty_df) if nifty_df is not None else pd.DataFrame()
         )
         regime = regime_info["regime"]
-
-        batch_items = [(inst.symbol, inst.exchange) for inst in candidates]
-        profile = get_horizon_profile(horizon.value)
-        batch_reports = self.data_engine.fetch_batch_ohlcv(
-            items=batch_items,
-            timeframe=profile["timeframe"],
-            period=profile["period"],
-            min_bars=profile["min_bars"],
-            enforce_freshness=True,
-            max_workers=6,
-        )
-
-        # Pre-warm sector benchmark momentum & breadth once before parallel scoring threads start
-        for sec in {inst.sector for inst in candidates if inst.sector}:
-            self._get_sector_momentum_pct(sec)
         breadth_pct = self._get_cached_breadth_pct()
 
         excluded: List[ExcludedStockOut] = []
@@ -1347,6 +1375,13 @@ class SignalService:
             min_rel_volume=min_rel_volume,
         )
         ranked = apply_portfolio_constraints(ranked, closes_by_symbol=closes_by_symbol)
+        logger.info(
+            "screener_scan_complete",
+            horizon=horizon.value,
+            candidates=len(candidates),
+            eligible=eligible_total,
+            seconds=round(time.perf_counter() - t_scan_start, 1),
+        )
 
         return ScreenerResponse(
             horizon=horizon,
@@ -1380,17 +1415,21 @@ class SignalService:
         min_rel_volume: Optional[float] = None,
         limit: int = 12,
         preset: Optional[str] = None,
+        max_deep_candidates: Optional[int] = None,
     ) -> ScreenerResponse:
         """Scan eligible Indian equities off the async event loop."""
-        return await asyncio.to_thread(
-            self._run_screener_sync,
-            horizon,
-            universe,
-            custom_symbols,
+        # Single-flight: on the first page load the dashboard summary and the screener tab
+        # request the same NIFTY50 short-term scan at the same time. Without this lock both
+        # miss the scan cache and the whole universe is scanned twice. The second caller now
+        # waits and then reads the timed scan cache, so the work happens once.
+        scan_key = (
+            horizon.value,
+            universe.upper(),
+            tuple(sorted(custom_symbols or [])),
             category_filter,
-            action_filter,
-            sector_filter,
-            market_cap_filter,
+            action_filter.value if action_filter is not None else "",
+            (sector_filter or "").strip().lower(),
+            (market_cap_filter or "").strip().lower(),
             strategy_filter,
             holding_period_filter,
             regime_filter,
@@ -1398,9 +1437,34 @@ class SignalService:
             min_rr,
             min_reliability,
             min_rel_volume,
-            limit,
             preset,
         )
+        lock = self._scan_locks.get(scan_key)
+        if lock is None:
+            if len(self._scan_locks) >= 32:
+                self._scan_locks.pop(next(iter(self._scan_locks)), None)
+            lock = self._scan_locks[scan_key] = asyncio.Lock()
+        async with lock:
+            return await asyncio.to_thread(
+                self._run_screener_sync,
+                horizon,
+                universe,
+                custom_symbols,
+                category_filter,
+                action_filter,
+                sector_filter,
+                market_cap_filter,
+                strategy_filter,
+                holding_period_filter,
+                regime_filter,
+                min_expected_return,
+                min_rr,
+                min_reliability,
+                min_rel_volume,
+                limit,
+                preset,
+                max_deep_candidates,
+            )
 
 
 _SHARED_SIGNAL_SERVICE: Optional[SignalService] = None

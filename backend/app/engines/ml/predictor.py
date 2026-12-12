@@ -1,5 +1,7 @@
 """Ensemble Intelligence Engine: Regime-Weighted, Calibrated Multi-Model ML Predictor."""
 
+import copy
+import time
 from typing import Any, Dict, Optional
 
 import numpy as np
@@ -46,6 +48,19 @@ class MLPredictionEngine:
         self.sequence_runner = SequenceModelRunner()
         self.regime_detector = QuantitativeRegimeDetector()
         self.model_manager = model_manager or ModelManager()
+        # Predictions for identical bars (same symbol, horizon, last bar) are deterministic
+        # because every estimator uses a fixed random_state. Reuse them for a short window so
+        # one screener pass does not retrain 50-500 ensembles per refresh.
+        self._predict_cache: Dict[tuple, tuple[float, Dict[str, Any]]] = {}
+
+    PREDICTION_CACHE_TTL_SECONDS = 300.0
+    PREDICTION_CACHE_MAX_ENTRIES = 512
+
+    def clear_prediction_cache(self) -> int:
+        """Drop cached predictions (called when a data refresh changes the input bars)."""
+        n = len(self._predict_cache)
+        self._predict_cache.clear()
+        return n
 
     # -------------------------------------------------------------- meta-labeling
 
@@ -313,6 +328,64 @@ class MLPredictionEngine:
             return None
 
     def predict_next(
+        self,
+        enriched_df: pd.DataFrame,
+        horizon: str = "short_term",
+        technical: Optional[Dict[str, Any]] = None,
+        smc: Optional[Dict[str, Any]] = None,
+        regime_info: Optional[Dict[str, Any]] = None,
+        context_meta: Optional[Dict[str, float]] = None,
+        strategy_quality_score: float = 50.0,
+        sequence_arch: str = "lstm",
+        symbol: Optional[str] = None,
+        use_saved_model: bool = True,
+        fast_screener_mode: bool = False,
+        candidate_series: Optional[pd.Series] = None,
+    ) -> Dict[str, Any]:
+        """Return a prediction, reusing the one for identical input bars when it is cached.
+
+        The cache key holds symbol, horizon, fast mode and the last bar's timestamp, length
+        and close, so a fresh bar or a new symbol always trains again. No look-ahead is added.
+        """
+        cache_key: Optional[tuple] = None
+        try:
+            if symbol and len(enriched_df) > 0 and "close" in enriched_df.columns:
+                cache_key = (
+                    symbol.upper(),
+                    horizon,
+                    bool(fast_screener_mode),
+                    bool(use_saved_model),
+                    str(enriched_df.index[-1]),
+                    int(len(enriched_df)),
+                    round(float(enriched_df["close"].iloc[-1]), 4),
+                )
+                hit = self._predict_cache.get(cache_key)
+                if hit is not None and (time.monotonic() - hit[0]) < self.PREDICTION_CACHE_TTL_SECONDS:
+                    return copy.deepcopy(hit[1])
+        except Exception:
+            cache_key = None
+
+        out = self._predict_next_uncached(
+            enriched_df=enriched_df,
+            horizon=horizon,
+            technical=technical,
+            smc=smc,
+            regime_info=regime_info,
+            context_meta=context_meta,
+            strategy_quality_score=strategy_quality_score,
+            sequence_arch=sequence_arch,
+            symbol=symbol,
+            use_saved_model=use_saved_model,
+            fast_screener_mode=fast_screener_mode,
+            candidate_series=candidate_series,
+        )
+        if cache_key is not None:
+            if len(self._predict_cache) >= self.PREDICTION_CACHE_MAX_ENTRIES:
+                self._predict_cache.pop(next(iter(self._predict_cache)), None)
+            self._predict_cache[cache_key] = (time.monotonic(), copy.deepcopy(out))
+        return out
+
+    def _predict_next_uncached(
         self,
         enriched_df: pd.DataFrame,
         horizon: str = "short_term",

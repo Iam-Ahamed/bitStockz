@@ -17,6 +17,14 @@ import type {
   ProviderCapability,
   RefreshJobStatus,
   RefreshResponse,
+  ResearchChampion,
+  ResearchExperiment,
+  ResearchExperimentListResponse,
+  ResearchHypothesisInfo,
+  ResearchLeaderboardRow,
+  ResearchOverview,
+  ResearchPaperMonitor,
+  ResearchReportsResponse,
   SavedScreenerItem,
   ScreenerCategoryInfo,
   ScreenerFilterParams,
@@ -123,8 +131,10 @@ export const quantApi = {
     const symParam = symbol ? `&symbol=${encodeURIComponent(symbol)}` : "";
     return requestJson<SignalOut[]>(`/signals/history?limit=${limit}${symParam}`);
   },
-  getDashboardSummary: (universe = "NIFTY50") =>
-    requestJson<DashboardSummaryResponse>(`/dashboard/summary?universe=${encodeURIComponent(universe)}`),
+  getDashboardSummary: (universe = "NIFTY50", includeMultiHorizon = true) =>
+    requestJson<DashboardSummaryResponse>(
+      `/dashboard/summary?universe=${encodeURIComponent(universe)}&include_multi_horizon=${includeMultiHorizon}`
+    ),
   getPortfolioSummary: () =>
     requestJson<PortfolioSummaryResponse>("/portfolio/summary"),
   createWatchlist: (name: string) =>
@@ -275,4 +285,66 @@ export const quantApi = {
       `/ml/rollback/${encodeURIComponent(symbol)}?target_version=${encodeURIComponent(targetVersion)}&horizon=${horizon}`,
       { method: "POST" }
     ),
+
+  // -------------------------------------------------------------------------
+  // Phase 3 Research Lab (research-only; promotion requires explicit approval)
+  // -------------------------------------------------------------------------
+  getResearchOverview: () => requestJson<ResearchOverview>("/research/overview"),
+  getResearchHypotheses: () =>
+    requestJson<{ hypotheses: ResearchHypothesisInfo[] }>("/research/hypotheses"),
+  listResearchExperiments: (status?: string, hypothesisId?: string, limit = 100) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (status) params.set("status", status);
+    if (hypothesisId) params.set("hypothesis_id", hypothesisId);
+    return requestJson<ResearchExperimentListResponse>(`/research/experiments?${params.toString()}`);
+  },
+  getResearchExperiment: (experimentId: string) =>
+    requestJson<ResearchExperiment>(`/research/experiments/${encodeURIComponent(experimentId)}`),
+  runResearchExperiment: (payload: {
+    hypothesis_id: string;
+    symbols?: string[];
+    start_date?: string;
+    end_date?: string;
+    horizon?: HorizonType;
+    initial_capital?: number;
+  }) =>
+    requestJson<ResearchExperiment>("/research/experiments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  runResearchCycle: (payload: {
+    hypothesis_ids?: string[];
+    symbols?: string[];
+    initial_capital?: number;
+  }) =>
+    requestJson<Record<string, unknown>>("/research/cycle/run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  promoteResearchExperiment: (experimentId: string, approver: string, note = "") =>
+    requestJson<ResearchExperiment>(
+      `/research/experiments/${encodeURIComponent(experimentId)}/promote`,
+      { method: "POST", body: JSON.stringify({ approver, note }) }
+    ),
+  rejectResearchExperiment: (experimentId: string, approver: string, reason = "") =>
+    requestJson<ResearchExperiment>(
+      `/research/experiments/${encodeURIComponent(experimentId)}/reject`,
+      { method: "POST", body: JSON.stringify({ approver, reason }) }
+    ),
+  getResearchChampion: () =>
+    requestJson<{
+      champion: ResearchChampion | null;
+      history: Array<Record<string, unknown>>;
+      approvals: Array<Record<string, unknown>>;
+    }>("/research/champion"),
+  rollbackResearchChampion: (approver: string, targetExperimentId?: string) =>
+    requestJson<ResearchChampion>("/research/champion/rollback", {
+      method: "POST",
+      body: JSON.stringify({ approver, target_experiment_id: targetExperimentId }),
+    }),
+  getResearchLeaderboard: (limit = 20) =>
+    requestJson<{ leaderboard: ResearchLeaderboardRow[] }>(`/research/leaderboard?limit=${limit}`),
+  getResearchPaperMonitor: () => requestJson<ResearchPaperMonitor>("/research/paper-monitor"),
+  getResearchModelHealth: () => requestJson<Record<string, unknown>>("/research/model-health"),
+  getResearchReports: () => requestJson<ResearchReportsResponse>("/research/reports"),
 };
