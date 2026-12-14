@@ -31,10 +31,10 @@ interface TopBarProps {
 }
 
 const HORIZONS: { id: HorizonType; label: string; sub: string }[] = [
-  { id: "scalping", label: "Scalping", sub: "5m" },
-  { id: "intraday", label: "Intraday", sub: "15m" },
-  { id: "short_term", label: "Short-term", sub: "2–7d" },
-  { id: "swing", label: "Swing", sub: "1–8w" },
+  { id: "scalping", label: "Quick", sub: "5 min" },
+  { id: "intraday", label: "Same day", sub: "15 min" },
+  { id: "short_term", label: "Short-term", sub: "2–7 days" },
+  { id: "swing", label: "Swing", sub: "1–8 wks" },
 ];
 
 const TIMEFRAMES = ["1m", "3m", "5m", "15m", "30m", "1h", "1d", "1wk"];

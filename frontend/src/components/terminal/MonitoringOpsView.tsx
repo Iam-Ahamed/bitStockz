@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { HelpTip } from "./HelpTip";
+import { friendlyRegime } from "@/lib/format";
 import type {
   AlertPreferences,
   HorizonType,
@@ -474,87 +476,121 @@ export function MonitoringOpsView({
         </div>
       </div>
 
-      {/* E & F. Model Performance Monitoring & Controlled Continuous Learning */}
+      {/* E & F. AI Learning Health & Accuracy */}
       {mlops && (
-        <div className="space-y-3 rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+        <div className="card-soft space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-                Model Performance Monitoring &amp; Controlled Learning ({mlops.symbol} · {mlops.horizon})
+              <h3 className="text-sm font-semibold text-ink">
+                AI Learning &amp; Accuracy Check ({mlops.symbol} · {mlops.horizon.replace(/_/g, " ")})
               </h3>
-              <p className="text-[11px] text-slate-500">
-                {mlops.performance_metrics.note} Active version: {mlops.registry.active_version || "None yet"}
+              <p className="text-xs text-ink-3">
+                Tracks how often past guesses were right after enough trading days passed. Active version:{" "}
+                <span className="num text-ink-2">{mlops.registry.active_version || "None yet"}</span>
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <label className="flex items-center gap-1 text-[11px] text-slate-300">
+              <label className="flex items-center gap-1.5 text-xs text-ink-2">
                 <input
                   type="checkbox"
                   checked={forceRetrain}
                   onChange={(e) => setForceRetrain(e.target.checked)}
                 />
-                Force Candidate Train
+                Force re-check
               </label>
               <button
                 type="button"
                 onClick={() => onRunLearningCycle(forceRetrain)}
-                className="rounded border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/25"
+                className="rounded-lg border border-accent/40 bg-accent/15 px-3 py-1.5 text-xs font-medium text-accent transition hover:bg-accent/25"
               >
-                Run 10-Step Learning Cycle ({symbol} · {horizon})
+                Run AI health check
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8 font-mono text-xs">
-            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
-              <div className="text-[9px] text-slate-500">ACCURACY</div>
-              <div className="text-slate-100">
+          <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4 lg:grid-cols-8">
+            <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+              <div className="flex items-center gap-1 text-[10px] text-ink-3">
+                Hit rate
+                <HelpTip text="Percent of past guesses where the price actually moved the predicted way." />
+              </div>
+              <div className="num mt-0.5 text-sm font-semibold text-ink">
                 {mlops.performance_metrics.prediction_accuracy !== null
                   ? `${(mlops.performance_metrics.prediction_accuracy * 100).toFixed(1)}%`
-                  : "Pending"}
+                  : "Waiting"}
               </div>
             </div>
-            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
-              <div className="text-[9px] text-slate-500">CALIBRATION ECE</div>
-              <div className="text-slate-100">
+            <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+              <div className="flex items-center gap-1 text-[10px] text-ink-3">
+                Confidence gap
+                <HelpTip text="How close the AI's % confidence is to real outcomes. Lower is better." />
+              </div>
+              <div className="num mt-0.5 text-sm font-semibold text-ink">
                 {mlops.performance_metrics.calibration_error_ece !== null
                   ? mlops.performance_metrics.calibration_error_ece.toFixed(3)
-                  : "Pending"}
+                  : "Waiting"}
               </div>
             </div>
-            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
-              <div className="text-[9px] text-slate-500">BRIER SCORE</div>
-              <div className="text-slate-100">
+            <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+              <div className="flex items-center gap-1 text-[10px] text-ink-3">
+                Guess error
+                <HelpTip text="Overall prediction error score (Brier). 0.00 is perfect, 0.25 is like a coin flip. Lower is better." />
+              </div>
+              <div className="num mt-0.5 text-sm font-semibold text-ink">
                 {mlops.performance_metrics.brier_score !== null
                   ? mlops.performance_metrics.brier_score.toFixed(3)
-                  : "Pending"}
+                  : "Waiting"}
               </div>
             </div>
-            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
-              <div className="text-[9px] text-slate-500">PREC / RECALL</div>
-              <div className="text-slate-100">
+            <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+              <div className="flex items-center gap-1 text-[10px] text-ink-3">
+                Right / caught
+                <HelpTip text="Precision / Recall: when it calls an UP move, how often it's right vs how many UP moves it caught." />
+              </div>
+              <div className="num mt-0.5 text-sm font-semibold text-ink">
                 {mlops.performance_metrics.precision !== null
                   ? `${mlops.performance_metrics.precision.toFixed(2)} / ${mlops.performance_metrics.recall?.toFixed(2)}`
-                  : "Pending"}
+                  : "Waiting"}
               </div>
             </div>
-            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
-              <div className="text-[9px] text-slate-500">AGREEMENT</div>
-              <div className="text-sky-300">{(mlops.performance_metrics.model_agreement * 100).toFixed(0)}%</div>
-            </div>
-            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
-              <div className="text-[9px] text-slate-500">FEATURE DRIFT (PSI)</div>
-              <div className={mlops.feature_drift.status === "HEALTHY" ? "text-emerald-400" : "text-amber-300"}>
-                {mlops.feature_drift.max_psi.toFixed(3)} ({mlops.feature_drift.status})
+            <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+              <div className="flex items-center gap-1 text-[10px] text-ink-3">
+                Team agreement
+                <HelpTip text="How much the AI sub-models agree with each other on the direction." />
+              </div>
+              <div className="num mt-0.5 text-sm font-semibold text-accent">
+                {(mlops.performance_metrics.model_agreement * 100).toFixed(0)}%
               </div>
             </div>
-            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
-              <div className="text-[9px] text-slate-500">VERIFIED OUTCOMES</div>
-              <div className="text-emerald-400">{mlops.verified_outcomes_count}</div>
+            <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+              <div className="flex items-center gap-1 text-[10px] text-ink-3">
+                Market shift
+                <HelpTip text="Checks if today's market looks very different from when the AI was trained (PSI). Healthy means still fresh." />
+              </div>
+              <div className={`mt-0.5 text-xs font-semibold ${mlops.feature_drift.status === "HEALTHY" ? "text-gain" : "text-warn"}`}>
+                {mlops.feature_drift.status === "HEALTHY"
+                  ? "Healthy"
+                  : mlops.feature_drift.status === "WATCH"
+                    ? "Shifting slightly"
+                    : mlops.feature_drift.status === "RETRAIN_RECOMMENDED"
+                      ? "Needs refresh"
+                      : "No baseline"}
+                <span className="num ml-1 text-[10px] text-ink-3">({mlops.feature_drift.max_psi.toFixed(2)})</span>
+              </div>
             </div>
-            <div className="rounded border border-slate-800 bg-[#0b0f17] p-2">
-              <div className="text-[9px] text-slate-500">IMMATURE / PENDING</div>
-              <div className="text-slate-400">{mlops.pending_outcomes_count}</div>
+            <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+              <div className="flex items-center gap-1 text-[10px] text-ink-3">
+                Checked results
+                <HelpTip text="Past guesses where enough days passed to know the real outcome." />
+              </div>
+              <div className="num mt-0.5 text-sm font-semibold text-gain">{mlops.verified_outcomes_count}</div>
+            </div>
+            <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+              <div className="flex items-center gap-1 text-[10px] text-ink-3">
+                Still waiting
+                <HelpTip text="Recent guesses whose waiting window hasn't finished yet." />
+              </div>
+              <div className="num mt-0.5 text-sm font-semibold text-ink-2">{mlops.pending_outcomes_count}</div>
             </div>
           </div>
 
@@ -614,7 +650,7 @@ export function MonitoringOpsView({
                           {c.symbol} · {c.candidate_version || "NoRetrain"}
                         </span>
                         <span className={c.deployed ? "text-emerald-400" : "text-amber-300"}>
-                          {c.deployed ? "DEPLOYED" : "RETAINED_PROD"}
+                          {c.deployed ? "UPDATED" : "KEPT SAFER MODEL"}
                         </span>
                       </div>
                       <div className="mt-1 text-slate-400">{c.decision_reason}</div>
@@ -661,9 +697,9 @@ export function MonitoringOpsView({
                 <div className="max-h-36 space-y-1 overflow-y-auto font-mono text-[10px]">
                   {Object.entries(mlops.breakdown_by_regime || {}).map(([reg, row]) => (
                     <div key={reg} className="flex items-center justify-between rounded bg-slate-900 px-2 py-1">
-                      <span className="truncate text-slate-300">{reg}</span>
+                      <span className="truncate text-slate-300">{friendlyRegime(reg)}</span>
                       <span className="text-slate-400">
-                        n={row.mature}/{row.total} ·{" "}
+                        {row.mature}/{row.total} checked ·{" "}
                         {row.avg_net_return_pct !== null ? `${row.avg_net_return_pct >= 0 ? "+" : ""}${row.avg_net_return_pct.toFixed(2)}%` : "—"}
                       </span>
                     </div>
@@ -711,7 +747,7 @@ export function MonitoringOpsView({
                       {sc.horizon} · {sc.version}
                     </span>
                     <span className={sc.deployed ? "text-emerald-400" : "text-amber-300"}>
-                      {sc.deployed ? "PROMOTED" : "SHADOW_REJECTED"}
+                      {sc.deployed ? "PROMOTED" : "NOT PROMOTED"}
                     </span>
                     <span className="w-full text-slate-400">{sc.reason}</span>
                   </div>

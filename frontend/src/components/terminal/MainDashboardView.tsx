@@ -1,18 +1,23 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, Compass, RefreshCw, ShieldCheck, Sparkles, X } from "lucide-react";
 import type { DashboardSummaryResponse, ScreenerItem, TerminalTab } from "@/types/market";
 import {
   fmtIndex,
   fmtPct,
   fmtPrice,
   fmtTime,
+  friendlyAction,
+  friendlyAdxLabel,
+  friendlyRegime,
+  friendlyVixLabel,
   humanize,
   toneBg,
   toneOf,
   toneText,
 } from "@/lib/format";
+import { HelpTip } from "./HelpTip";
 
 interface MainDashboardViewProps {
   dashboard: DashboardSummaryResponse | null;
@@ -68,22 +73,22 @@ function SignalRow({
     <button
       type="button"
       onClick={() => onSelect(item.symbol, item.exchange)}
-      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-2.5 text-left transition-colors hover:bg-raised/70 md:grid-cols-[minmax(0,1.6fr)_minmax(90px,1fr)_110px_72px]"
+      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 py-2.5 text-left transition-colors hover:bg-raised/70 md:grid-cols-[minmax(0,1.6fr)_minmax(90px,1fr)_110px_76px]"
     >
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <span className="num text-[13px] font-semibold text-ink">{item.symbol}</span>
-          <span className={`rounded px-1.5 py-px text-[11px] font-semibold ${actionStyle(item.action)}`}>
-            {item.action}
+          <span className={`rounded-full px-2 py-px text-[10px] font-semibold tracking-wide ${actionStyle(item.action)}`}>
+            {friendlyAction(item.action)}
           </span>
         </div>
         <p className="mt-0.5 truncate text-xs text-ink-3">
-          {item.strategy_name}
+          {item.name || item.strategy_name}
           {item.sector ? ` · ${item.sector}` : ""}
         </p>
       </div>
 
-      <div className="hidden items-center gap-2 md:flex" title={`Conviction score ${score.toFixed(0)} of 100`}>
+      <div className="hidden items-center gap-2 md:flex" title={`Overall signal strength: ${score.toFixed(0)} out of 100`}>
         <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
           <span className="block h-full rounded-full bg-accent" style={{ width: `${score}%` }} />
         </span>
@@ -99,7 +104,7 @@ function SignalRow({
         {item.expected_return_pct !== null ? (
           <>
             <div className="num text-[13px] text-gain">+{item.expected_return_pct.toFixed(1)}%</div>
-            <div className="text-[11px] text-ink-3">expected</div>
+            <div className="text-[11px] text-ink-3">est. upside</div>
           </>
         ) : (
           <span className="text-xs text-ink-3">—</span>
@@ -156,6 +161,7 @@ export function MainDashboardView({
   onRefresh,
 }: MainDashboardViewProps) {
   const [tab, setTab] = useState<OpportunityTabId>("short");
+  const [showGuide, setShowGuide] = useState(true);
 
   if (loading && !dashboard) return <DashboardSkeleton />;
 
@@ -221,59 +227,117 @@ export function MainDashboardView({
     {
       id: "short",
       label: "Short-term",
-      hint: "2–7 day setups ranked by risk-adjusted return",
+      hint: "2–7 day stock ideas balanced for upside vs risk",
       items: dashboard.short_term_signals,
       empty: "No short-term setups are active right now.",
     },
     {
       id: "bull",
-      label: "Bullish",
-      hint: "Highest-ranked buy signals",
+      label: "Rising ideas",
+      hint: "Highest-rated stocks showing buying strength",
       items: dashboard.top_bullish,
-      empty: "No buy setups meet the minimum conviction right now.",
+      empty: "No strong buy ideas right now — waiting for clearer signals.",
     },
     {
       id: "bear",
-      label: "Bearish",
-      hint: "Highest-ranked sell setups",
+      label: "Weak / avoid",
+      hint: "Stocks showing selling pressure or weakness",
       items: dashboard.top_bearish,
-      empty: "No sell setups are confirmed under current market filters.",
+      empty: "No strong sell setups confirmed right now.",
     },
     {
       id: "intraday",
-      label: "Intraday",
-      hint: "VWAP, opening-range and ICT setups on 5m–30m charts",
+      label: "Same-day",
+      hint: "Fast ideas meant to be opened and closed the same day",
       items: dashboard.intraday_opportunities,
-      empty: "No intraday setups are confirmed right now.",
+      empty: "No same-day setups are confirmed right now.",
       scanning: horizonsLoading,
     },
     {
       id: "swing",
-      label: "Swing",
-      hint: "1–8 week trend and breakout setups on daily and weekly charts",
+      label: "Multi-week",
+      hint: "1–8 week trend ideas on daily and weekly charts",
       items: dashboard.swing_opportunities,
-      empty: "No swing setups are confirmed right now.",
+      empty: "No multi-week setups are confirmed right now.",
       scanning: horizonsLoading,
     },
     {
       id: "volume",
-      label: "Unusual volume",
-      hint: "Trading at 1.25× normal volume or more",
+      label: "High activity",
+      hint: "Stocks trading with much higher volume than usual",
       items: dashboard.unusual_volume_stocks,
-      empty: "No unusual volume expansion across the scanned symbols.",
+      empty: "No unusual trading spikes across scanned stocks.",
     },
   ];
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
 
   return (
     <div className="space-y-4">
+      {showGuide && (
+        <section className="card-soft relative overflow-hidden p-4 sm:px-5">
+          <div className="pointer-events-none absolute -right-12 -top-12 h-32 w-32 rounded-full bg-accent/10 blur-2xl" />
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-ink">New here? Start in 3 simple steps</h2>
+                <p className="mt-0.5 text-xs text-ink-3">
+                  Plain-English market overview — hover any <span className="font-medium text-ink-2">?</span> icon for quick help.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowGuide(false)}
+              aria-label="Hide beginner guide"
+              className="rounded-md p-1 text-ink-3 transition-colors hover:bg-raised hover:text-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+            <div className="flex items-start gap-2.5 rounded-lg border border-line/80 bg-canvas/50 p-3">
+              <Compass className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              <div className="text-xs">
+                <div className="font-semibold text-ink">1. Check the market mood</div>
+                <p className="mt-0.5 text-ink-3">Uptrend &amp; calm fear (VIX &lt; 18) means easier trades.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("screener")}
+              className="card-hover flex items-start gap-2.5 rounded-lg border border-line/80 bg-canvas/50 p-3 text-left"
+            >
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-gain" aria-hidden="true" />
+              <div className="text-xs">
+                <div className="font-semibold text-ink">2. Pick a clear idea</div>
+                <p className="mt-0.5 text-ink-3">Click any stock below or scan the Screener for top picks.</p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("portfolio")}
+              className="card-hover flex items-start gap-2.5 rounded-lg border border-line/80 bg-canvas/50 p-3 text-left"
+            >
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+              <div className="text-xs">
+                <div className="font-semibold text-ink">3. Protect with a safety exit</div>
+                <p className="mt-0.5 text-ink-3">Always check the stop loss &amp; practice with paper trades first.</p>
+              </div>
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* ---------------- Market pulse ---------------- */}
-      <section className="grid overflow-hidden rounded-xl border border-line bg-panel lg:grid-cols-[1.35fr_1fr_1fr]">
+      <section className="card-soft grid overflow-hidden lg:grid-cols-[1.35fr_1fr_1fr]">
         {/* Index */}
         <div className="p-5">
           <div className="flex items-center gap-2 text-[13px] text-ink-2">
             {primary?.name ?? "Index data"}
-            <span className="rounded bg-raised px-1.5 py-px text-[11px] text-ink-3">
+            <span className="rounded-full bg-raised px-2 py-px text-[11px] text-ink-3">
               {humanize(ov.market_status)}
             </span>
           </div>
@@ -287,7 +351,7 @@ export function MainDashboardView({
               </span>
             </div>
           ) : (
-            <p className="mt-2 text-sm text-ink-3">Benchmark indices are unavailable.</p>
+            <p className="mt-2 text-sm text-ink-3">Market index prices are unavailable right now.</p>
           )}
 
           {otherBenchmarks.length > 0 && (
@@ -307,48 +371,57 @@ export function MainDashboardView({
           )}
 
           <p className="mt-4 text-xs text-ink-3">
-            {ov.ist_timestamp} · {humanize(ov.ict_killzone)} killzone
+            {ov.ist_timestamp} · {humanize(ov.ict_killzone)} session
           </p>
         </div>
 
         {/* Breadth */}
         <div className="border-t border-line p-5 lg:border-l lg:border-t-0">
-          <h2 className="text-[13px] text-ink-2">Market breadth</h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-[13px] text-ink-2">Stocks rising vs falling</h2>
+            <HelpTip text="Shows how broad the move is. If most stocks are rising, a market rally is healthier." />
+          </div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="num text-3xl font-semibold leading-none text-ink">
               {breadth.toFixed(0)}%
             </span>
-            <span className="text-[13px] text-ink-3">of stocks advancing</span>
+            <span className="text-[13px] text-ink-3">going up today</span>
           </div>
           <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-loss/50">
-            <span className="block bg-gain" style={{ width: `${breadth}%` }} />
+            <span className="block bg-gain transition-all duration-300" style={{ width: `${breadth}%` }} />
           </div>
           <div className="mt-1.5 flex justify-between text-xs text-ink-3">
-            <span>Advancing</span>
-            <span>Declining</span>
+            <span>Rising</span>
+            <span>Falling</span>
           </div>
           <dl className="mt-4 space-y-1.5 text-[13px]">
             <div className="flex justify-between">
-              <dt className="text-ink-3">Advance / decline ratio</dt>
+              <dt className="flex items-center gap-1 text-ink-3">
+                Up vs down ratio
+                <HelpTip text="Above 1.0 means more stocks went up than down. Below 1.0 means more fell." />
+              </dt>
               <dd className="num text-ink">
                 {ov.advance_decline_ratio !== null ? ov.advance_decline_ratio.toFixed(2) : "—"}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-ink-3">Regime</dt>
-              <dd className="text-ink">{humanize(ov.regime)}</dd>
+              <dt className="text-ink-3">Market mood</dt>
+              <dd className="font-medium text-ink">{friendlyRegime(ov.regime)}</dd>
             </div>
           </dl>
         </div>
 
         {/* Risk */}
         <div className="border-t border-line p-5 lg:border-l lg:border-t-0">
-          <h2 className="text-[13px] text-ink-2">Volatility and risk</h2>
-          <div className="mt-1.5 flex items-baseline gap-2">
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-[13px] text-ink-2">Market calmness &amp; risk</h2>
+            <HelpTip text="India VIX measures expected market swings. Lower means calmer; above 20 means bumpy days." />
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
             <span className="num text-3xl font-semibold leading-none text-ink">
               {ov.india_vix !== null ? ov.india_vix.toFixed(2) : "—"}
             </span>
-            <span className="text-[13px] text-ink-3">India VIX</span>
+            <span className="text-[13px] text-ink-3">{friendlyVixLabel(ov.india_vix)}</span>
             {ov.india_vix_change_pct !== null && (
               <span className={`num text-[13px] ${toneText[vixTone]}`}>
                 {fmtPct(ov.india_vix_change_pct)}
@@ -358,25 +431,34 @@ export function MainDashboardView({
 
           <div className="mt-4">
             <div className="flex justify-between text-xs">
-              <span className="text-ink-3">Risk appetite</span>
+              <span className="flex items-center gap-1 text-ink-3">
+                Buyer confidence
+                <HelpTip text="0 = very cautious market, 100 = strong appetite to buy stocks." />
+              </span>
               <span className="num text-ink">{risk.toFixed(0)} / 100</span>
             </div>
             <div className="relative mt-1.5 h-2 rounded-full bg-raised">
-              <span className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${risk}%` }} />
+              <span className="absolute inset-y-0 left-0 rounded-full bg-accent transition-all duration-300" style={{ width: `${risk}%` }} />
             </div>
           </div>
 
           <dl className="mt-4 space-y-1.5 text-[13px]">
             <div className="flex justify-between">
-              <dt className="text-ink-3">Trend strength (ADX 14)</dt>
-              <dd className="num text-ink">{ov.trend_strength_adx.toFixed(1)}</dd>
+              <dt className="flex items-center gap-1 text-ink-3">
+                Trend power
+                <HelpTip text="Measures whether the market is actually trending or just moving sideways." />
+              </dt>
+              <dd className="num text-ink">
+                {ov.trend_strength_adx.toFixed(1)}{" "}
+                <span className="text-xs text-ink-3">· {friendlyAdxLabel(ov.trend_strength_adx)}</span>
+              </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-ink-3">Annualised volatility</dt>
+              <dt className="text-ink-3">Typical yearly swing</dt>
               <dd className="num text-ink">{ov.volatility_annualized_pct.toFixed(1)}%</dd>
             </div>
           </dl>
-          <p className="mt-3 text-xs text-ink-3">VIX above 20 automatically tightens breakout position sizing.</p>
+          <p className="mt-3 text-xs text-ink-3">When fear (VIX) rises above 20, suggested position sizes shrink automatically to protect you.</p>
         </div>
       </section>
 

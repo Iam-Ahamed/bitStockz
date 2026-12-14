@@ -2,7 +2,18 @@
 
 import Link from "next/link";
 import type { FreshnessStatus, InstrumentItem, SignalOut } from "@/types/market";
-import { FRESHNESS_LABEL, fmtPrice, fmtTime, humanize, toneOf, toneText } from "@/lib/format";
+import {
+  FRESHNESS_LABEL,
+  fmtPrice,
+  fmtTime,
+  friendlyAction,
+  friendlyAdxLabel,
+  friendlyRsiLabel,
+  humanize,
+  toneOf,
+  toneText,
+} from "@/lib/format";
+import { HelpTip } from "./HelpTip";
 
 interface StockCompanyHeaderProps {
   instrument: InstrumentItem | null;
@@ -17,11 +28,27 @@ interface StockCompanyHeaderProps {
   onSaveToWatchlist?: (symbol: string, exchange: string) => void;
 }
 
-function Metric({ label, value, tone = "" }: { label: string; value: string; tone?: string }) {
+function Metric({
+  label,
+  value,
+  sub,
+  tip,
+  tone = "",
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  tip?: string;
+  tone?: string;
+}) {
   return (
-    <div className="rounded-md bg-canvas/60 px-2.5 py-1.5">
-      <div className="text-[10px] uppercase tracking-wide text-ink-3">{label}</div>
-      <div className={`num text-[13px] ${tone || "text-ink"}`}>{value}</div>
+    <div className="rounded-lg border border-line/70 bg-canvas/60 px-3 py-2">
+      <div className="flex items-center gap-1 text-[11px] text-ink-3">
+        <span>{label}</span>
+        {tip && <HelpTip text={tip} />}
+      </div>
+      <div className={`num mt-0.5 text-[14px] font-semibold ${tone || "text-ink"}`}>{value}</div>
+      {sub && <div className="text-[11px] text-ink-3">{sub}</div>}
     </div>
   );
 }
@@ -45,7 +72,7 @@ export function StockCompanyHeader({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-line bg-panel p-4">
+      <div className="card-soft p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -104,15 +131,29 @@ export function StockCompanyHeader({
         {technical && (
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Metric
-              label="RSI 14"
+              label="Momentum (RSI)"
               value={Number.isFinite(rsi) ? rsi.toFixed(1) : "—"}
+              sub={friendlyRsiLabel(rsi)}
+              tip="0–100 speed gauge. Above 70 means the stock ran up fast (hot); below 30 means it fell hard (cool)."
               tone={rsi >= 70 ? "text-warn" : rsi <= 30 && Number.isFinite(rsi) ? "text-accent" : ""}
             />
-            <Metric label="ADX 14" value={Number.isFinite(adx) ? adx.toFixed(1) : "—"} />
-            <Metric label="ATR" value={Number.isFinite(atrPct) ? `${atrPct.toFixed(2)}%` : "—"} />
             <Metric
-              label="MACD histogram"
-              value={Number.isFinite(macdHist) ? macdHist.toFixed(2) : "—"}
+              label="Trend power (ADX)"
+              value={Number.isFinite(adx) ? adx.toFixed(1) : "—"}
+              sub={friendlyAdxLabel(adx)}
+              tip="Shows whether this stock is moving strongly in one direction or just drifting sideways."
+            />
+            <Metric
+              label="Avg daily swing (ATR)"
+              value={Number.isFinite(atrPct) ? `${atrPct.toFixed(2)}%` : "—"}
+              sub="Typical move per day"
+              tip="Average percentage the stock moves in one day. Higher means bigger ups and downs (needs wider safety exit)."
+            />
+            <Metric
+              label="Momentum shift (MACD)"
+              value={Number.isFinite(macdHist) ? `${macdHist > 0 ? "+" : ""}${macdHist.toFixed(2)}` : "—"}
+              sub={Number.isFinite(macdHist) ? (macdHist > 0 ? "Buyers pushing up" : macdHist < 0 ? "Sellers pushing down" : "Flat") : "No reading"}
+              tip="Positive means upward momentum is building; negative means downward pressure is building."
               tone={toneText[toneOf(macdHist)]}
             />
           </div>
@@ -130,11 +171,11 @@ export function StockCompanyHeader({
               <thead className="text-[11px] text-ink-3">
                 <tr>
                   <th className="py-1.5 pr-3 font-medium">Generated</th>
-                  <th className="py-1.5 pr-3 font-medium">Action</th>
-                  <th className="py-1.5 pr-3 font-medium">Horizon</th>
-                  <th className="py-1.5 pr-3 font-medium">Strategy</th>
+                  <th className="py-1.5 pr-3 font-medium">Signal</th>
+                  <th className="py-1.5 pr-3 font-medium">Timeframe</th>
+                  <th className="py-1.5 pr-3 font-medium">Setup</th>
                   <th className="py-1.5 pr-3 text-right font-medium">Entry</th>
-                  <th className="py-1.5 pr-3 text-right font-medium">Stop</th>
+                  <th className="py-1.5 pr-3 text-right font-medium">Safety exit</th>
                   <th className="py-1.5 text-right font-medium">Status</th>
                 </tr>
               </thead>
@@ -151,7 +192,7 @@ export function StockCompanyHeader({
                             : "text-warn"
                       }`}
                     >
-                      {hs.action}
+                      {friendlyAction(hs.action)}
                     </td>
                     <td className="py-1.5 pr-3 text-ink-2">{humanize(hs.horizon)}</td>
                     <td className="max-w-[180px] truncate py-1.5 pr-3 text-ink-2">

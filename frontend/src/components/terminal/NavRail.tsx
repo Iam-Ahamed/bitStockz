@@ -18,13 +18,13 @@ export const NAV_ITEMS: {
   hint: string;
   icon: LucideIcon;
 }[] = [
-  { id: "dashboard", label: "Dashboard", hint: "Market pulse and today's best setups", icon: LayoutDashboard },
-  { id: "screener", label: "Screener", hint: "Scan the universe for ranked signals", icon: Radar },
-  { id: "research", label: "Research", hint: "Chart, trade plan and analysis for one stock", icon: BookOpen },
-  { id: "research_lab", label: "Research lab", hint: "Test ideas and strategies", icon: FlaskConical },
-  { id: "portfolio", label: "Portfolio", hint: "Watchlists and paper trades", icon: Briefcase },
-  { id: "performance", label: "Performance", hint: "Backtests and signal track record", icon: TrendingUp },
-  { id: "monitoring", label: "Monitoring", hint: "Alerts, scans and model health", icon: Activity },
+  { id: "dashboard", label: "Dashboard", hint: "Today's market mood and top stock ideas", icon: LayoutDashboard },
+  { id: "screener", label: "Screener", hint: "Find stocks that look ready to move", icon: Radar },
+  { id: "research", label: "Research", hint: "Deep look at one stock with price plan", icon: BookOpen },
+  { id: "research_lab", label: "Research lab", hint: "Test trading ideas safely on past data", icon: FlaskConical },
+  { id: "portfolio", label: "Portfolio", hint: "Your saved stocks and practice trades", icon: Briefcase },
+  { id: "performance", label: "Performance", hint: "How past ideas actually played out", icon: TrendingUp },
+  { id: "monitoring", label: "AI & Alerts", hint: "Alerts, auto-scans & AI learning health", icon: Activity },
 ];
 
 interface NavProps {

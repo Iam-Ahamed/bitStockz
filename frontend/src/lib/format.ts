@@ -54,3 +54,55 @@ export const FRESHNESS_LABEL: Record<string, string> = {
   HISTORICAL_EOD: "End of day",
   UNAVAILABLE: "Unavailable",
 };
+
+/** Translate technical market regimes into simple everyday phrases. */
+export function friendlyRegime(regime: string | null | undefined): string {
+  if (!regime) return "Unknown";
+  const r = regime.toUpperCase();
+  if (r.includes("STRONG_BULL")) return "Strong Uptrend";
+  if (r.includes("WEAK_BULL")) return "Gentle Uptrend";
+  if (r.includes("STRONG_BEAR")) return "Strong Downtrend";
+  if (r.includes("WEAK_BEAR")) return "Gentle Downtrend";
+  if (r.includes("SIDEWAYS")) return "Sideways / Flat";
+  if (r.includes("LOW_VOL")) return "Calm Market";
+  if (r.includes("HIGH_VOL")) return "Bumpy / Big Swings";
+  if (r.includes("UNUSUAL")) return "Unusual Activity";
+  return humanize(regime);
+}
+
+/** Short plain-English interpretation of India VIX (market fear gauge). */
+export function friendlyVixLabel(vix: number | null | undefined): string {
+  if (vix === null || vix === undefined || Number.isNaN(vix)) return "No reading";
+  if (vix < 13) return "Very calm";
+  if (vix < 18) return "Normal swings";
+  if (vix < 24) return "Getting choppy";
+  return "High fear · big swings";
+}
+
+/** Short plain-English interpretation of RSI (0-100 momentum score). */
+export function friendlyRsiLabel(rsi: number): string {
+  if (!Number.isFinite(rsi)) return "No reading";
+  if (rsi >= 70) return "Hot (overbought)";
+  if (rsi <= 30) return "Cool (oversold)";
+  if (rsi >= 55) return "Gaining strength";
+  if (rsi <= 45) return "Losing steam";
+  return "Balanced";
+}
+
+/** Short plain-English interpretation of ADX (trend strength score). */
+export function friendlyAdxLabel(adx: number): string {
+  if (!Number.isFinite(adx)) return "No reading";
+  if (adx >= 40) return "Very strong trend";
+  if (adx >= 25) return "Clear trend";
+  if (adx >= 18) return "Mild trend";
+  return "Weak / choppy";
+}
+
+/** Friendly label for signal action badges. */
+export function friendlyAction(action: string | null | undefined): string {
+  const a = (action || "").toUpperCase();
+  if (a === "BUY") return "BUY IDEA";
+  if (a === "SELL") return "AVOID / SELL";
+  if (a === "WAIT") return "WAIT";
+  return humanize(action);
+}

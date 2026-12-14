@@ -1,7 +1,8 @@
 "use client";
 
 import type { MarketOverview } from "@/types/market";
-import { fmtIndex, fmtPct, humanize, toneOf, toneText } from "@/lib/format";
+import { fmtIndex, fmtPct, friendlyRegime, friendlyVixLabel, humanize, toneOf, toneText } from "@/lib/format";
+import { HelpTip } from "./HelpTip";
 
 interface MarketIntelligenceStripProps {
   overview: MarketOverview | null;
@@ -66,20 +67,22 @@ export function MarketIntelligenceStrip({
             {humanize(overview.market_status)}
           </span>
 
-          <span className="flex items-center gap-1.5">
-            <span className="text-ink-3">Killzone</span>
+          <span className="flex items-center gap-1.5" title="Active market session window">
+            <span className="text-ink-3">Session</span>
             <span className="text-ink">{humanize(overview.ict_killzone)}</span>
+            <HelpTip text="Time window during the trading day when volume and price moves are usually most active." />
           </span>
 
-          <span className={`rounded px-2 py-0.5 font-medium ${regimeTone}`}>
-            {humanize(overview.regime)}
+          <span className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ${regimeTone}`}>
+            {friendlyRegime(overview.regime)}
           </span>
 
           <span className="flex items-baseline gap-1.5">
-            <span className="text-ink-3">India VIX</span>
+            <span className="text-ink-3">Fear (VIX)</span>
             <span className="num text-ink">
               {overview.india_vix !== null ? overview.india_vix.toFixed(2) : "—"}
             </span>
+            <span className="hidden text-ink-3 xl:inline">· {friendlyVixLabel(overview.india_vix)}</span>
             {overview.india_vix_change_pct !== null && (
               <span className={`num ${toneText[vixTone]}`}>
                 {fmtPct(overview.india_vix_change_pct)}
@@ -88,7 +91,7 @@ export function MarketIntelligenceStrip({
           </span>
 
           <span className="flex items-center gap-2">
-            <span className="text-ink-3">Breadth</span>
+            <span className="text-ink-3">Rising stocks</span>
             <span className="h-1.5 w-14 overflow-hidden rounded-full bg-loss/40">
               <span
                 className="block h-full bg-gain"
@@ -96,7 +99,7 @@ export function MarketIntelligenceStrip({
               />
             </span>
             <span className="num text-ink">{overview.breadth_advancing_pct.toFixed(0)}%</span>
-            <span className="text-ink-3">up</span>
+            <HelpTip text="Share of stocks trading higher today. Above 60% means broad buying strength; below 40% means most stocks are falling." />
           </span>
 
           <span className="flex items-baseline gap-1.5">

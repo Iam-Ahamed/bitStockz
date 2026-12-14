@@ -67,12 +67,31 @@ html {
 
 body {
   background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(900px 420px at 18% -10%, rgb(143 163 255 / 0.08), transparent 60%),
+    radial-gradient(760px 380px at 88% -8%, rgb(70 211 154 / 0.05), transparent 62%);
+  background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: 14px;
-  line-height: 1.45;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+.card-soft {
+  background-color: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: 0.875rem;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px -18px rgb(0 0 0 / 0.7);
+}
+
+.card-hover {
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+
+.card-hover:hover {
+  border-color: rgb(143 163 255 / 0.35);
 }
 
 /* Numbers: always aligned in columns */
