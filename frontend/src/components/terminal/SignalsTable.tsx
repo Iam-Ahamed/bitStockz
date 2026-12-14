@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type {
   SavedScreenerItem,
   ScreenerCategoryInfo,
@@ -9,6 +9,7 @@ import type {
   ScreenerResponse,
   SignalAction,
 } from "@/types/market";
+import { humanize, toneOf, toneText } from "@/lib/format";
 
 interface SignalsTableProps {
   screener: ScreenerResponse | null;
@@ -41,15 +42,15 @@ type SortKey =
   | "sector";
 
 const UNIVERSES = [
-  { id: "NIFTY50", label: "NIFTY 50 (Fast)" },
+  { id: "NIFTY50", label: "NIFTY 50 (fast)" },
   { id: "NIFTY100", label: "NIFTY 100" },
   { id: "NIFTY200", label: "NIFTY 200" },
   { id: "NIFTY500", label: "NIFTY 500" },
   { id: "MIDCAP", label: "Midcap" },
   { id: "SMALLCAP", label: "Smallcap" },
   { id: "BSE", label: "Selected BSE" },
-  { id: "ALL", label: "Top 1300 NSE + BSE" },
-  { id: "CUSTOM", label: "Custom Watchlist" },
+  { id: "ALL", label: "Top 1,300 NSE + BSE" },
+  { id: "CUSTOM", label: "Custom watchlist" },
 ];
 
 const SECTORS = [
@@ -78,36 +79,329 @@ const REGIMES = [
   "UNUSUAL",
 ];
 
-function qualityBadgeClass(qualityLevel: string): string {
-  switch (qualityLevel) {
-    case "High-quality setup":
-      return "border-emerald-500/40 bg-emerald-500/15 text-emerald-300";
-    case "Moderate-quality setup":
-      return "border-sky-500/40 bg-sky-500/15 text-sky-300";
-    case "Watchlist candidate":
-      return "border-amber-500/40 bg-amber-500/15 text-amber-300";
-    case "Avoid / high risk":
-      return "border-rose-500/40 bg-rose-500/15 text-rose-300";
-    default:
-      return "border-slate-700 bg-slate-800/80 text-slate-400";
-  }
+/* ---------------------------------------------------------------- *
+ * Small building blocks
+ * ---------------------------------------------------------------- */
+
+function Stat({
+  label,
+  value,
+  tone = "",
+}: {
+  label: string;
+  value: ReactNode;
+  tone?: string;
+}) {
+  return (
+    <div className="min-w-0 px-1">
+      <div className="text-[11px] text-ink-3">{label}</div>
+      <div className={`num truncate text-sm font-medium ${tone || "text-ink"}`}>{value}</div>
+    </div>
+  );
 }
 
-function actionBadgeClass(action: SignalAction): string {
-  if (action === "BUY") return "border-emerald-500/40 bg-emerald-500/15 text-emerald-300";
-  if (action === "SELL") return "border-rose-500/40 bg-rose-500/15 text-rose-300";
-  return "border-amber-500/40 bg-amber-500/15 text-amber-300";
+function Field({
+  label,
+  children,
+  className = "",
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <label className={`flex min-w-0 flex-col gap-1 text-[11px] text-ink-3 ${className}`}>
+      {label}
+      {children}
+    </label>
+  );
 }
 
-function formatPrice(val: number | null | undefined): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "--";
-  return `₹${val.toFixed(2)}`;
+const controlClass =
+  "h-8 w-full rounded-md border border-line bg-raised/60 px-2 text-xs text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+
+function actionClass(action: SignalAction): string {
+  if (action === "BUY") return "bg-gain/15 text-gain";
+  if (action === "SELL") return "bg-loss/15 text-loss";
+  return "bg-warn/15 text-warn";
 }
 
-function formatPct(val: number | null | undefined): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "--";
-  return `${(val * 100).toFixed(1)}%`;
+function decisionClass(item: ScreenerItem): string {
+  if (item.decision_tier === "IDEA") return "bg-warn/15 text-warn";
+  return actionClass(item.action);
 }
+
+function qualityClass(qualityLevel: string): string {
+  const q = qualityLevel.toLowerCase();
+  if (q.startsWith("high")) return "text-gain";
+  if (q.startsWith("moderate")) return "text-accent";
+  if (q.startsWith("watchlist")) return "text-warn";
+  if (q.startsWith("avoid")) return "text-loss";
+  return "text-ink-3";
+}
+
+function freshness(item: ScreenerItem): string {
+  if (item.data_freshness_label) return humanize(item.data_freshness_label);
+  if (item.is_stale) return "Stale, blocked";
+  if (item.is_delayed_data) return "Delayed end of day";
+  return "Live";
+}
+
+function freshnessClass(item: ScreenerItem): string {
+  if (item.data_freshness_label === "STALE_BLOCKED" || item.is_stale) return "text-loss";
+  if (item.data_freshness_label === "DELAYED_EOD" || item.is_delayed_data) return "text-warn";
+  return "text-gain";
+}
+
+function price(val: number | null | undefined): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  return `₹${val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Probabilities arrive as 0..1. */
+function prob(val: number | null | undefined, digits = 0): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  return `${(val * 100).toFixed(digits)}%`;
+}
+
+function signedPct(val: number | null | undefined, digits = 2): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  return `${val > 0 ? "+" : ""}${val.toFixed(digits)}%`;
+}
+
+function timeOf(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+}
+
+/* ---------------------------------------------------------------- *
+ * Detail blocks
+ * ---------------------------------------------------------------- */
+
+function DetailCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-line bg-canvas/60 p-3">
+      <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-2">{title}</div>
+      {children}
+    </div>
+  );
+}
+
+function KeyValue({ label, value, tone = "" }: { label: string; value: ReactNode; tone?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-0.5 text-xs">
+      <span className="text-ink-3">{label}</span>
+      <span className={`num min-w-0 truncate text-right ${tone || "text-ink"}`}>{value}</span>
+    </div>
+  );
+}
+
+function SignalDetail({ item }: { item: ScreenerItem }) {
+  const blocked = item.reasons_block ?? [];
+  const passed = item.reasons_pass ?? [];
+  const gates = item.entry_quality_gates ?? [];
+
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <DetailCard title="Why this stock">
+          {item.why_selected.length === 0 ? (
+            <p className="text-xs text-ink-3">No reasons were recorded.</p>
+          ) : (
+            <ul className="space-y-1 text-xs text-ink-2">
+              {item.why_selected.slice(0, 6).map((reason, i) => (
+                <li key={i} className="flex gap-1.5">
+                  <span className="text-accent">•</span>
+                  <span>{reason}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DetailCard>
+
+        <DetailCard title="Trade plan">
+          <KeyValue
+            label="Entry zone"
+            value={
+              item.entry_zone.length === 2
+                ? `${price(item.entry_zone[0])} – ${price(item.entry_zone[1])}`
+                : price(item.entry_price)
+            }
+          />
+          <KeyValue label="Stop loss" value={price(item.stop_loss)} tone="text-loss" />
+          <KeyValue label="Target 1" value={price(item.target_1)} tone="text-gain" />
+          <KeyValue label="Target 2" value={price(item.target_2)} tone="text-gain" />
+          <KeyValue label="Target 3" value={price(item.target_3)} tone="text-gain" />
+          <KeyValue
+            label="Risk : reward"
+            value={item.risk_reward_ratio !== null ? `1 : ${item.risk_reward_ratio.toFixed(2)}` : "—"}
+            tone="text-accent"
+          />
+        </DetailCard>
+
+        <DetailCard title="Model and data">
+          <KeyValue label="Ranking score" value={`${item.ranking_score.toFixed(1)} / 100`} />
+          <KeyValue label="AI probability" value={prob(item.calibrated_ml_probability, 1)} />
+          <KeyValue label="Target 1 before stop" value={prob(item.prob_target1_before_sl)} />
+          <KeyValue label="Model agreement" value={prob(item.model_agreement)} />
+          <KeyValue label="Prediction uncertainty" value={prob(item.prediction_uncertainty)} />
+          <KeyValue
+            label="Prediction reliability"
+            value={
+              item.prediction_reliability !== null
+                ? `${item.prediction_reliability.toFixed(0)} / 100`
+                : "—"
+            }
+          />
+          <KeyValue label="Relative volume" value={`${item.relative_volume.toFixed(2)}×`} />
+          <KeyValue label="Avg turnover" value={`₹${item.avg_daily_turnover_cr.toFixed(1)} Cr`} />
+        </DetailCard>
+
+        <DetailCard title="Validation">
+          <KeyValue label="MTF alignment" value={humanize(item.mtf_alignment_summary)} />
+          <KeyValue label="Sector strength" value={signedPct(item.sector_strength_pct)} />
+          <KeyValue label="Relative strength" value={signedPct(item.relative_strength_pct)} />
+          <KeyValue label="Lifecycle" value={humanize(item.lifecycle_state) || "—"} />
+          <KeyValue label="Signal status" value={humanize(item.signal_status)} />
+          <KeyValue label="Data freshness" value={freshness(item)} tone={freshnessClass(item)} />
+          <KeyValue label="Last update" value={timeOf(item.last_data_update)} />
+        </DetailCard>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <DetailCard title="Invalidation">
+          <p className="text-xs text-ink-2">{item.invalidation_condition || "Not recorded."}</p>
+        </DetailCard>
+
+        <DetailCard title="Entry quality gates">
+          {gates.length === 0 ? (
+            <p className="text-xs text-ink-3">No gates recorded.</p>
+          ) : (
+            <ul className="space-y-1 text-xs">
+              {gates.map((g, i) => (
+                <li key={`${g.gate}-${i}`} className="flex gap-1.5">
+                  <span className={g.passed === false ? "text-loss" : "text-gain"}>
+                    {g.passed === false ? "✕" : "✓"}
+                  </span>
+                  <span className="text-ink-2">
+                    <span className="num text-ink">{g.gate ?? "Gate"}</span>
+                    {g.reason ? ` — ${g.reason}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DetailCard>
+
+        <DetailCard title={item.action === "WAIT" ? "Why wait" : "Passed checks"}>
+          {item.action === "WAIT" && blocked.length > 0 ? (
+            <ul className="space-y-1 text-xs text-ink-2">
+              {blocked.map((reason, i) => (
+                <li key={i} className="flex gap-1.5">
+                  <span className="text-warn">•</span>
+                  <span>{reason}</span>
+                </li>
+              ))}
+            </ul>
+          ) : passed.length > 0 ? (
+            <ul className="space-y-1 text-xs text-ink-2">
+              {passed.slice(0, 4).map((reason, i) => (
+                <li key={i} className="flex gap-1.5">
+                  <span className="text-gain">•</span>
+                  <span>{reason}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-ink-3">No extra checks were recorded.</p>
+          )}
+        </DetailCard>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- *
+ * Row
+ * ---------------------------------------------------------------- */
+
+function Ribbon({
+  item,
+  onSelect,
+  onSaveStock,
+}: {
+  item: ScreenerItem;
+  onSelect: () => void;
+  onSaveStock?: () => void;
+}) {
+  const tone = toneOf(item.change_pct);
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-3">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="num text-sm font-semibold text-ink">{item.symbol}</span>
+          <span className={`rounded px-1.5 py-px text-[11px] font-semibold ${decisionClass(item)}`}>
+            {item.decision_tier === "IDEA" ? "IDEA" : item.action}
+          </span>
+        </div>
+        <div className="truncate text-[11px] text-ink-3">
+          {item.name} · {item.strategy_name}
+        </div>
+        <div className="mt-0.5 text-[11px] text-ink-3">
+          {styleLabel(item.horizon)} · {item.expected_holding_period} · AI {prob(item.calibrated_ml_probability)}
+        </div>
+      </div>
+      <div className="shrink-0 text-right">
+        <div className="num text-sm text-ink">{price(item.last_price)}</div>
+        <div className={`num text-xs ${toneText[tone]}`}>{signedPct(item.change_pct)}</div>
+        <div className="mt-1 flex justify-end gap-1.5">
+          {onSaveStock && (
+            <button
+              type="button"
+              onClick={onSaveStock}
+              className="rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-2 hover:text-gain"
+            >
+              + Watchlist
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onSelect}
+            className="rounded border border-accent/40 px-1.5 py-0.5 text-[10px] text-accent"
+          >
+            Open
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function styleLabel(value: string): string {
+  return value.replace(/_/g, "-").toUpperCase();
+}
+
+function SkeletonRows({ count = 6 }: { count?: number }) {
+  return (
+    <div className="space-y-3 px-4 py-4" aria-busy="true">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="flex items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="h-3 w-28 animate-pulse rounded bg-raised" />
+            <div className="h-2.5 w-44 animate-pulse rounded bg-raised/70" />
+          </div>
+          <div className="h-3 w-20 animate-pulse rounded bg-raised" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- *
+ * Main view
+ * ---------------------------------------------------------------- */
 
 export function SignalsTable({
   screener,
@@ -130,6 +424,7 @@ export function SignalsTable({
 }: SignalsTableProps) {
   const [expandedSignalId, setExpandedSignalId] = useState<string | null>(null);
   const [showExcluded, setShowExcluded] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("ranking_score");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -137,22 +432,37 @@ export function SignalsTable({
   const [pageSize, setPageSize] = useState(8);
   const [screenerName, setScreenerName] = useState("");
 
-  const rawItems: ScreenerItem[] = screener?.items ?? [];
+  const items: ScreenerItem[] = screener?.items ?? [];
   const excluded = screener?.excluded_stocks ?? [];
   const categoryCounts = screener?.category_counts ?? {};
+  const nearMisses = screener?.near_misses ?? [];
+  const gateHistogram = Object.entries(screener?.gate_histogram ?? {}).sort((a, b) => b[1] - a[1]);
   const isCustomUniverse = filters.universe === "CUSTOM";
+
+  const activeFilterCount = [
+    filters.action,
+    filters.sector,
+    filters.market_cap,
+    filters.regime,
+    filters.strategy,
+    filters.min_rr,
+    filters.min_expected_return,
+    filters.min_rel_volume,
+    filters.min_reliability,
+    filters.category,
+  ].filter((v) => v !== undefined && v !== null && v !== "").length;
 
   const filteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const searched = q
-      ? rawItems.filter(
+      ? items.filter(
           (i) =>
             i.symbol.toLowerCase().includes(q) ||
             i.name.toLowerCase().includes(q) ||
             (i.sector || "").toLowerCase().includes(q) ||
             i.strategy_name.toLowerCase().includes(q)
         )
-      : rawItems;
+      : items;
 
     return [...searched].sort((a, b) => {
       const mul = sortDir === "asc" ? 1 : -1;
@@ -165,7 +475,7 @@ export function SignalsTable({
       const bn = Number(b[sortKey] ?? -999999);
       return (an - bn) * mul;
     });
-  }, [rawItems, searchQuery, sortKey, sortDir]);
+  }, [items, searchQuery, sortKey, sortDir]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSorted.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -181,168 +491,447 @@ export function SignalsTable({
     setPage(1);
   };
 
-  const sortArrow = (key: SortKey) => {
-    if (sortKey !== key) return "";
-    return sortDir === "desc" ? " ▼" : " ▲";
-  };
+  const arrow = (key: SortKey) => (sortKey !== key ? "" : sortDir === "desc" ? " ↓" : " ↑");
+
+  const sortable = (key: SortKey, label: string, className = "") => (
+    <th className={`px-3 py-2 font-medium ${className}`}>
+      <button
+        type="button"
+        onClick={() => toggleSort(key)}
+        className="inline-flex items-center gap-1 text-ink-3 hover:text-ink"
+        aria-label={`Sort by ${label}`}
+      >
+        {label}
+        {arrow(key)}
+      </button>
+    </th>
+  );
 
   return (
-    <div className="rounded-lg border border-slate-800/90 bg-[#0f1623]">
-      {/* Header & Search & Saved Screeners */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-4 py-2.5">
-        <div>
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="rounded-xl border border-line bg-panel">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3.5">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-ink">Ranked signals</h2>
+            <p className="mt-0.5 text-xs text-ink-3">
+              Scans Indian equities for validated setups. Click a row to open its research page.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-              AI Stock Screener &amp; Ranked Signals
-            </h3>
-            {screener && (
-              <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                {screener.eligible_count}/{screener.scanned_count} Eligible
-              </span>
-            )}
-            {screener && screener.excluded_count > 0 && (
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search stock, sector or strategy"
+              aria-label="Search results"
+              className="h-8 w-full rounded-md border border-line bg-raised/60 px-2.5 text-xs text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none sm:w-56"
+            />
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              aria-expanded={showFilters}
+              className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs ${
+                showFilters || activeFilterCount > 0
+                  ? "border-accent/40 bg-accent/10 text-accent"
+                  : "border-line bg-raised/60 text-ink-2 hover:text-ink"
+              }`}
+            >
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="num rounded bg-accent/20 px-1 text-[10px]">{activeFilterCount}</span>
+              )}
+            </button>
+            {onRefreshFeed && (
               <button
                 type="button"
-                onClick={() => setShowExcluded((prev) => !prev)}
-                className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300 hover:bg-amber-500/20"
+                onClick={onRefreshFeed}
+                disabled={loading}
+                className="h-8 rounded-md border border-line bg-raised/60 px-2.5 text-xs text-ink-2 hover:text-ink disabled:opacity-50"
               >
-                {screener.excluded_count} Excluded {showExcluded ? "▲" : "▼"}
+                Refresh scan
               </button>
             )}
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="h-8 rounded-md px-2 text-xs text-ink-3 hover:text-ink"
+            >
+              Reset
+            </button>
           </div>
-          <p className="text-[11px] text-slate-500">
-            Click any equity row to open its full Research Page, SMC/ICT Chart &amp; AI Analysis.
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search stock, strategy, sector..."
-            className="w-48 rounded border border-slate-700 bg-[#0b0f17] px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+        {/* Scan summary */}
+        <div className="grid grid-cols-2 gap-3 border-b border-line px-4 py-3 sm:grid-cols-4">
+          <Stat
+            label="Analysed"
+            value={loading ? "Scanning…" : (screener?.scanned_count ?? 0).toLocaleString("en-IN")}
           />
-          {loading && (
-            <span className="font-mono text-[11px] text-sky-400">
-              Scanning {filters.universe || "ALL"}...
-            </span>
-          )}
+          <Stat label="Eligible" value={(screener?.eligible_count ?? 0).toLocaleString("en-IN")} />
+          <Stat
+            label="Data checks"
+            value={
+              screener?.validation
+                ? `${screener.validation.checks_passed}/${screener.validation.checks_run}`
+                : "—"
+            }
+            tone={
+              screener?.validation && screener.validation.checks_failed > 0 ? "text-warn" : "text-gain"
+            }
+          />
+          <div className="min-w-0 px-1">
+            <div className="text-[11px] text-ink-3">Excluded</div>
+            {excluded.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setShowExcluded((v) => !v)}
+                aria-expanded={showExcluded}
+                className="num text-sm font-medium text-warn hover:underline"
+              >
+                {screener?.excluded_count ?? excluded.length} {showExcluded ? "▴" : "▾"}
+              </button>
+            ) : (
+              <div className="num text-sm font-medium text-ink">0</div>
+            )}
+          </div>
+        </div>
+
+        {screener?.validation && screener.validation.issues.length > 0 && (
+          <div className="border-b border-warn/25 bg-warn/[0.07] px-4 py-2 text-[11px] text-warn">
+            {screener.validation.issues.slice(0, 3).map((issue) => (
+              <div key={`${issue.symbol}-${issue.check}`}>
+                {issue.symbol} · {issue.check}: {issue.detail}
+              </div>
+            ))}
+            {screener.validation.issues.length > 3 && (
+              <div>+{screener.validation.issues.length - 3} more data issues</div>
+            )}
+          </div>
+        )}
+
+        {showExcluded && excluded.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 border-b border-line bg-canvas/50 px-4 py-2.5">
+            {excluded.map((ex) => (
+              <span
+                key={`${ex.exchange}-${ex.symbol}`}
+                className="rounded border border-line bg-raised/60 px-2 py-0.5 text-[11px] text-ink-2"
+              >
+                <span className="num text-ink">{ex.symbol}</span> · {ex.reason}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Filters */}
+        {showFilters && (
+          <div className="grid grid-cols-2 gap-2.5 border-b border-line bg-canvas/40 px-4 py-3 sm:grid-cols-3 lg:grid-cols-5">
+            <Field label="Universe">
+              <select
+                value={filters.universe || "ALL"}
+                onChange={(e) => {
+                  onFilterChange({ universe: e.target.value });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                {UNIVERSES.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Signal">
+              <select
+                value={filters.action || ""}
+                onChange={(e) => {
+                  onFilterChange({ action: (e.target.value || "") as SignalAction | "" });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                <option value="">All actions</option>
+                <option value="BUY">BUY</option>
+                <option value="SELL">SELL</option>
+                <option value="WAIT">WAIT</option>
+              </select>
+            </Field>
+            <Field label="Market cap">
+              <select
+                value={filters.market_cap || ""}
+                onChange={(e) => {
+                  onFilterChange({ market_cap: e.target.value });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                <option value="">All caps</option>
+                <option value="LARGE_CAP">Large cap</option>
+                <option value="MID_CAP">Mid cap</option>
+                <option value="SMALL_CAP">Small cap</option>
+              </select>
+            </Field>
+            <Field label="Sector">
+              <select
+                value={filters.sector || ""}
+                onChange={(e) => {
+                  onFilterChange({ sector: e.target.value });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                <option value="">All sectors</option>
+                {SECTORS.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Market regime">
+              <select
+                value={filters.regime || ""}
+                onChange={(e) => {
+                  onFilterChange({ regime: e.target.value });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                <option value="">All regimes</option>
+                {REGIMES.map((reg) => (
+                  <option key={reg} value={reg}>
+                    {humanize(reg)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Minimum R : R">
+              <select
+                value={filters.min_rr !== undefined ? String(filters.min_rr) : ""}
+                onChange={(e) => {
+                  onFilterChange({ min_rr: e.target.value ? Number(e.target.value) : undefined });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                <option value="">Any</option>
+                <option value="1.5">1.5 or more</option>
+                <option value="2">2.0 or more</option>
+                <option value="2.5">2.5 or more</option>
+              </select>
+            </Field>
+            <Field label="Minimum expected return">
+              <select
+                value={filters.min_expected_return !== undefined ? String(filters.min_expected_return) : ""}
+                onChange={(e) => {
+                  onFilterChange({
+                    min_expected_return: e.target.value ? Number(e.target.value) : undefined,
+                  });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                <option value="">Any</option>
+                <option value="1.5">1.5% or more</option>
+                <option value="2">2.0% or more</option>
+                <option value="3">3.0% or more</option>
+              </select>
+            </Field>
+            <Field label="Minimum relative volume">
+              <select
+                value={filters.min_rel_volume !== undefined ? String(filters.min_rel_volume) : ""}
+                onChange={(e) => {
+                  onFilterChange({ min_rel_volume: e.target.value ? Number(e.target.value) : undefined });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                <option value="">Any</option>
+                <option value="1.2">1.2× or more</option>
+                <option value="1.5">1.5× or more</option>
+                <option value="2">2.0× or more</option>
+              </select>
+            </Field>
+            <Field label="Minimum reliability">
+              <select
+                value={filters.min_reliability !== undefined ? String(filters.min_reliability) : ""}
+                onChange={(e) => {
+                  onFilterChange({ min_reliability: e.target.value ? Number(e.target.value) : undefined });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                <option value="">Any</option>
+                <option value="40">40 or more</option>
+                <option value="55">55 or more</option>
+                <option value="70">70 or more</option>
+              </select>
+            </Field>
+            <Field label="Strategy">
+              <input
+                type="text"
+                value={filters.strategy || ""}
+                onChange={(e) => {
+                  onFilterChange({ strategy: e.target.value });
+                  setPage(1);
+                }}
+                placeholder="e.g. EMA pullback"
+                className={controlClass}
+              />
+            </Field>
+          </div>
+        )}
+
+        {isCustomUniverse && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-canvas/40 px-4 py-2.5">
+            <span className="text-[11px] text-ink-2">Symbols</span>
+            <input
+              type="text"
+              value={customSymbolsText}
+              onChange={(e) => onCustomSymbolsChange(e.target.value)}
+              placeholder="RELIANCE, TCS, INFY"
+              className="h-8 min-w-[220px] flex-1 rounded-md border border-line bg-raised/60 px-2.5 font-mono text-xs text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={onRunCustomScan}
+              disabled={loading}
+              className="h-8 rounded-md bg-accent px-3 text-xs font-semibold text-canvas disabled:opacity-50"
+            >
+              Scan list
+            </button>
+          </div>
+        )}
+
+        {/* Categories */}
+        <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5">
           <button
             type="button"
-            onClick={onResetFilters}
-            className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:border-slate-500 hover:text-white"
+            onClick={() => {
+              onFilterChange({ category: "" });
+              setPage(1);
+            }}
+            className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+              !filters.category
+                ? "border-accent/50 bg-accent/15 text-accent"
+                : "border-line bg-raised/50 text-ink-3 hover:text-ink"
+            }`}
           >
-            Reset Filters
+            All categories
           </button>
+          {categories.map((cat) => {
+            const active = filters.category === cat.id;
+            const count = categoryCounts[cat.id] ?? 0;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  onFilterChange({ category: active ? "" : cat.id });
+                  setPage(1);
+                }}
+                className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                  active
+                    ? "border-accent/50 bg-accent/15 text-accent"
+                    : count > 0
+                      ? "border-line bg-raised/50 text-ink-2 hover:text-ink"
+                      : "border-line/60 bg-transparent text-ink-3/70 hover:text-ink-2"
+                }`}
+              >
+                {cat.label}
+                <span className="num ml-1 text-[10px] opacity-70">{count}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Scan completeness: how many stocks were analysed, and whether the result was validated */}
-      {screener && !loading && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/[0.07] px-4 py-2">
-          <div className="text-[11px] text-slate-200">
-            <span className="font-semibold text-emerald-300">Scan complete:</span> analysed{" "}
-            <span className="font-mono text-slate-100">
-              {screener.scanned_count.toLocaleString("en-IN")}
-            </span>{" "}
-            stocks ·{" "}
-            <span className="font-mono text-slate-100">
-              {screener.eligible_count.toLocaleString("en-IN")}
-            </span>{" "}
-            eligible
-            {screener.validation && (
-              <span
-                className={
-                  screener.validation.checks_failed === 0 ? "text-emerald-300" : "text-amber-300"
-                }
-              >
-                {" "}
-                · Data validated: {screener.validation.checks_passed}/
-                {screener.validation.checks_run} checks passed
-                {screener.validation.checks_failed > 0
-                  ? ` (${screener.validation.checks_failed} failed)`
-                  : ""}
-              </span>
-            )}
-            {screener.validation && screener.validation.issues.length > 0 && (
-              <div className="mt-1 text-[10px] text-amber-300">
-                {screener.validation.issues.slice(0, 3).map((issue) => (
-                  <div key={`${issue.symbol}-${issue.check}`}>
-                    {issue.symbol} {issue.check}: {issue.detail}
-                  </div>
+      {(gateHistogram.length > 0 || nearMisses.length > 0) && (
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <section className="rounded-xl border border-line bg-panel p-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-2">Gate outcomes · last scan</h3>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {gateHistogram.map(([stage, count]) => (
+                <span key={stage} className="rounded-md border border-line bg-raised/50 px-2 py-1 text-[11px] text-ink-2">
+                  {humanize(stage)} <span className="num ml-1 text-ink">{count}</span>
+                </span>
+              ))}
+            </div>
+          </section>
+          <section className="rounded-xl border border-line bg-panel p-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-2">
+              Near misses <span className="num ml-1 text-ink-3">({nearMisses.length})</span>
+            </h3>
+            {nearMisses.length === 0 ? (
+              <p className="mt-3 text-xs text-ink-3">No directional candidates were close to clearing their gates.</p>
+            ) : (
+              <div className="mt-2 divide-y divide-line/70">
+                {nearMisses.slice(0, 5).map((item) => (
+                  <button
+                    key={`near-${item.signal_id}`}
+                    type="button"
+                    onClick={() => onSelect(item.symbol, item.exchange)}
+                    className="grid w-full grid-cols-[auto_auto_1fr] items-center gap-3 py-2 text-left text-xs hover:bg-raised/40"
+                  >
+                    <span className="num font-semibold text-ink">{item.symbol}</span>
+                    <span className="rounded bg-warn/15 px-1.5 py-0.5 text-[10px] font-semibold text-warn">
+                      {item.decision_tier === "IDEA" ? "IDEA" : `WAIT · ${item.near_miss_score} passed`}
+                    </span>
+                    <span className="truncate text-ink-3" title={item.failed_gate || "No single blocking gate recorded"}>
+                      {item.failed_gate || "No single blocking gate recorded"}
+                    </span>
+                  </button>
                 ))}
               </div>
             )}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onRefreshFeed?.()}
-              disabled={!onRefreshFeed}
-              className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40"
-            >
-              Refresh feed
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onFilterChange({ universe: "ALL" });
-                setPage(1);
-              }}
-              disabled={filters.universe === "ALL"}
-              className="rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/25 disabled:opacity-40"
-            >
-              Open 1,300 NIFTY feed
-            </button>
-          </div>
+          </section>
         </div>
       )}
 
-      {/* Saved Screeners Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0b1019]/50 px-4 py-2">
+      {/* Saved screeners */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-panel px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Saved Screeners:
-          </span>
+          <span className="text-[11px] text-ink-3">Saved</span>
           {savedScreeners.length === 0 ? (
-            <span className="text-[11px] text-slate-500">None saved yet</span>
+            <span className="text-[11px] text-ink-3">No saved screeners yet.</span>
           ) : (
             savedScreeners.map((sv) => (
               <span
                 key={sv.id}
-                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-200"
+                className="inline-flex items-center gap-1 rounded-md border border-line bg-raised/50 pl-2 text-[11px] text-ink-2"
               >
                 <button
                   type="button"
                   onClick={() => onApplySavedScreener(sv)}
-                  className="hover:text-sky-300"
+                  className="py-0.5 hover:text-accent"
                 >
                   {sv.name}
                 </button>
                 <button
                   type="button"
                   onClick={() => onDeleteSavedScreener(sv.id)}
-                  title="Delete saved screener"
-                  className="ml-1 text-slate-500 hover:text-rose-400"
+                  title={`Delete ${sv.name}`}
+                  aria-label={`Delete saved screener ${sv.name}`}
+                  className="px-1.5 py-0.5 text-ink-3 hover:text-loss"
                 >
-                  ×
+                  ✕
                 </button>
               </span>
             ))
           )}
         </div>
-
         <div className="flex items-center gap-1.5">
           <input
             type="text"
             value={screenerName}
             onChange={(e) => setScreenerName(e.target.value)}
-            placeholder="Name current filter setup..."
-            className="w-44 rounded border border-slate-700 bg-[#0f1623] px-2 py-1 text-[11px] text-slate-200 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+            placeholder="Name this filter set"
+            aria-label="Name of the screener to save"
+            className="h-8 w-44 rounded-md border border-line bg-raised/60 px-2 text-xs text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
           />
           <button
             type="button"
@@ -352,660 +941,251 @@ export function SignalsTable({
               onSaveScreener(screenerName.trim());
               setScreenerName("");
             }}
-            className="rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/25 disabled:opacity-40"
+            className="h-8 rounded-md border border-line bg-raised/60 px-2.5 text-xs text-ink-2 hover:text-ink disabled:opacity-40"
           >
-            Save Screener
+            Save
           </button>
         </div>
       </div>
 
-      {/* Excluded Stocks Audit Drawer */}
-      {showExcluded && excluded.length > 0 && (
-        <div className="border-b border-slate-800/80 bg-[#0b1019] px-4 py-2.5">
-          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-            Hard-Filtered / Excluded Equities ({excluded.length})
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {excluded.map((ex) => (
-              <span
-                key={`${ex.exchange}-${ex.symbol}`}
-                className="rounded border border-slate-800 bg-slate-900/90 px-2 py-0.5 font-mono text-[10px] text-slate-400"
-              >
-                <span className="text-slate-200">{ex.symbol}</span> ({ex.exchange}): {ex.reason}
-              </span>
-            ))}
-          </div>
+      {/* Results */}
+      <div className="overflow-hidden rounded-xl border border-line bg-panel">
+        {/* Desktop table */}
+        <div className="hidden overflow-x-auto md:block">
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 z-10 border-b border-line bg-panel text-[11px]">
+              <tr>
+                {sortable("ranking_score", "#", "w-14 text-right")}
+                {sortable("symbol", "Stock")}
+                {sortable("last_price", "Price", "text-right")}
+                {sortable("change_pct", "Change", "text-right")}
+                <th className="px-3 py-2 font-medium text-ink-3">Signal</th>
+                <th className="hidden px-3 py-2 font-medium text-ink-3 xl:table-cell">Setup</th>
+                <th className="hidden px-3 py-2 text-right font-medium text-ink-3 lg:table-cell">
+                  <button type="button" onClick={() => toggleSort("calibrated_ml_probability")} className="hover:text-ink">
+                    AI prob{arrow("calibrated_ml_probability")}
+                  </button>
+                </th>
+                {sortable("expected_return_pct", "Expected", "text-right")}
+                <th className="hidden px-3 py-2 text-right font-medium text-ink-3 lg:table-cell">
+                  <button type="button" onClick={() => toggleSort("risk_reward_ratio")} className="hover:text-ink">
+                    R:R{arrow("risk_reward_ratio")}
+                  </button>
+                </th>
+                <th className="px-3 py-2 text-right font-medium text-ink-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/70">
+              {pagedItems.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="px-4 py-10 text-center text-xs text-ink-3">
+                    {loading ? (
+                      <span className="text-ink-2">Scanning the universe. This can take a minute.</span>
+                    ) : (
+                      <div className="space-y-1">
+                        <p className="text-ink-2">No stock passes the current filters.</p>
+                        <p>Clear a filter or widen the universe to see more results.</p>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ) : (
+                pagedItems.map((item, idx) => {
+                  const rank = (safePage - 1) * pageSize + idx + 1;
+                  const isOpen = expandedSignalId === item.signal_id;
+                  const active = item.symbol === selectedSymbol;
+                  const tone = toneOf(item.change_pct);
+                  return (
+                    <Fragment key={item.signal_id}>
+                      <tr
+                        onClick={() => onSelect(item.symbol, item.exchange)}
+                        className={`cursor-pointer transition-colors hover:bg-raised/50 ${
+                          active ? "bg-accent/[0.06]" : ""
+                        }`}
+                      >
+                        <td className="px-3 py-2.5 text-right">
+                          <div className="num font-medium text-ink-2">{rank}</div>
+                          <div className="num text-[10px] text-ink-3">{item.ranking_score.toFixed(0)}</div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="num font-semibold text-ink">{item.symbol}</div>
+                          <div className="max-w-[190px] truncate text-[11px] text-ink-3">
+                            {item.name || item.exchange}
+                          </div>
+                        </td>
+                        <td className="num px-3 py-2.5 text-right text-ink">{price(item.last_price)}</td>
+                        <td className={`num px-3 py-2.5 text-right ${toneText[tone]}`}>
+                          {signedPct(item.change_pct)}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${decisionClass(item)}`}>
+                            {item.decision_tier === "IDEA" ? "IDEA" : item.action}
+                          </span>
+                          <div className={`mt-0.5 max-w-[120px] truncate text-[10px] ${qualityClass(item.quality_level)}`}>
+                            {item.quality_level}
+                          </div>
+                        </td>
+                        <td className="hidden px-3 py-2.5 xl:table-cell">
+                          <div className="max-w-[180px] truncate text-ink-2">{item.strategy_name}</div>
+                          <div className="text-[10px] text-ink-3">
+                            {styleLabel(item.horizon)} · {item.expected_holding_period}
+                          </div>
+                        </td>
+                        <td className="hidden px-3 py-2.5 text-right lg:table-cell">
+                          <div className="num text-ink-2">{prob(item.calibrated_ml_probability)}</div>
+                          <div className="num text-[10px] text-ink-3">T1 {prob(item.prob_target1_before_sl)}</div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          <div
+                            className={`num ${
+                              item.expected_return_pct === null
+                                ? "text-ink-3"
+                                : item.expected_return_pct >= 0
+                                  ? "text-gain"
+                                  : "text-loss"
+                            }`}
+                          >
+                            {signedPct(item.expected_return_pct)}
+                          </div>
+                          <div className={`num text-[10px] lg:hidden ${freshnessClass(item)}`}>
+                            {freshness(item)}
+                          </div>
+                        </td>
+                        <td className="hidden px-3 py-2.5 text-right lg:table-cell">
+                          <div className="num text-accent">
+                            {item.risk_reward_ratio !== null ? `1:${item.risk_reward_ratio.toFixed(1)}` : "—"}
+                          </div>
+                          <div className={`text-[10px] ${freshnessClass(item)}`}>{freshness(item)}</div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          <div className="flex justify-end gap-1">
+                            {onSaveStock && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSaveStock(item.symbol, item.exchange);
+                                }}
+                                title="Add to watchlist"
+                                aria-label={`Add ${item.symbol} to watchlist`}
+                                className="rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-3 hover:border-gain/40 hover:text-gain"
+                              >
+                                +WL
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setExpandedSignalId((prev) =>
+                                  prev === item.signal_id ? null : item.signal_id
+                                );
+                              }}
+                              aria-expanded={isOpen}
+                              className="rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-2 hover:text-accent"
+                            >
+                              {isOpen ? "Close" : "Why"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {isOpen && (
+                        <tr className="bg-canvas/50">
+                          <td colSpan={10} className="px-4 py-3">
+                            <SignalDetail item={item} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
-      )}
 
-      {/* Multi-Criteria Filter Bar */}
-      <div className="grid grid-cols-2 gap-2 border-b border-slate-800/80 bg-[#0b1019]/70 px-4 py-2.5 sm:grid-cols-4 lg:grid-cols-8">
-        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-          Universe
-          <select
-            value={filters.universe || "ALL"}
-            onChange={(e) => {
-              onFilterChange({ universe: e.target.value });
-              setPage(1);
-            }}
-            className="rounded border border-slate-700 bg-[#0f1623] px-1.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
-          >
-            {UNIVERSES.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-          Signal
-          <select
-            value={filters.action || ""}
-            onChange={(e) => {
-              onFilterChange({ action: (e.target.value || "") as SignalAction | "" });
-              setPage(1);
-            }}
-            className="rounded border border-slate-700 bg-[#0f1623] px-1.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
-          >
-            <option value="">All Actions</option>
-            <option value="BUY">BUY</option>
-            <option value="SELL">SELL</option>
-            <option value="WAIT">WAIT</option>
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-          Market Cap
-          <select
-            value={filters.market_cap || ""}
-            onChange={(e) => {
-              onFilterChange({ market_cap: e.target.value });
-              setPage(1);
-            }}
-            className="rounded border border-slate-700 bg-[#0f1623] px-1.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
-          >
-            <option value="">All Caps</option>
-            <option value="LARGE_CAP">Large Cap</option>
-            <option value="MID_CAP">Mid Cap</option>
-            <option value="SMALL_CAP">Small Cap</option>
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-          Sector
-          <select
-            value={filters.sector || ""}
-            onChange={(e) => {
-              onFilterChange({ sector: e.target.value });
-              setPage(1);
-            }}
-            className="rounded border border-slate-700 bg-[#0f1623] px-1.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
-          >
-            <option value="">All Sectors</option>
-            {SECTORS.map((sec) => (
-              <option key={sec} value={sec}>
-                {sec}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-          Market Regime
-          <select
-            value={filters.regime || ""}
-            onChange={(e) => {
-              onFilterChange({ regime: e.target.value });
-              setPage(1);
-            }}
-            className="rounded border border-slate-700 bg-[#0f1623] px-1.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
-          >
-            <option value="">All Regimes</option>
-            {REGIMES.map((reg) => (
-              <option key={reg} value={reg}>
-                {reg}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-          Min R:R
-          <select
-            value={filters.min_rr !== undefined ? String(filters.min_rr) : ""}
-            onChange={(e) => {
-              onFilterChange({
-                min_rr: e.target.value ? Number(e.target.value) : undefined,
-              });
-              setPage(1);
-            }}
-            className="rounded border border-slate-700 bg-[#0f1623] px-1.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
-          >
-            <option value="">Any R:R</option>
-            <option value="1.5">≥ 1.5x</option>
-            <option value="2">≥ 2.0x</option>
-            <option value="2.5">≥ 2.5x</option>
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-          Min Exp Ret %
-          <select
-            value={
-              filters.min_expected_return !== undefined
-                ? String(filters.min_expected_return)
-                : ""
-            }
-            onChange={(e) => {
-              onFilterChange({
-                min_expected_return: e.target.value ? Number(e.target.value) : undefined,
-              });
-              setPage(1);
-            }}
-            className="rounded border border-slate-700 bg-[#0f1623] px-1.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
-          >
-            <option value="">Any %</option>
-            <option value="1.5">≥ 1.5%</option>
-            <option value="2">≥ 2.0%</option>
-            <option value="3">≥ 3.0%</option>
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-          Min Rel Vol
-          <select
-            value={
-              filters.min_rel_volume !== undefined ? String(filters.min_rel_volume) : ""
-            }
-            onChange={(e) => {
-              onFilterChange({
-                min_rel_volume: e.target.value ? Number(e.target.value) : undefined,
-              });
-              setPage(1);
-            }}
-            className="rounded border border-slate-700 bg-[#0f1623] px-1.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
-          >
-            <option value="">Any Vol</option>
-            <option value="1.2">≥ 1.2x</option>
-            <option value="1.5">≥ 1.5x</option>
-            <option value="2">≥ 2.0x</option>
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-          Min Reliability
-          <select
-            value={filters.min_reliability !== undefined ? String(filters.min_reliability) : ""}
-            onChange={(e) => {
-              onFilterChange({
-                min_reliability: e.target.value ? Number(e.target.value) : undefined,
-              });
-              setPage(1);
-            }}
-            className="rounded border border-slate-700 bg-[#0f1623] px-1.5 py-1 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none"
-          >
-            <option value="">Any Rel</option>
-            <option value="40">≥ 40</option>
-            <option value="55">≥ 55</option>
-            <option value="70">≥ 70</option>
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-          Strategy Filter
-          <input
-            type="text"
-            value={filters.strategy || ""}
-            onChange={(e) => {
-              onFilterChange({ strategy: e.target.value });
-              setPage(1);
-            }}
-            placeholder="e.g. ST_EMA20"
-            className="w-28 rounded border border-slate-700 bg-[#0f1623] px-1.5 py-1 font-mono text-[11px] text-slate-200 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
-          />
-        </label>
-      </div>
-
-      {/* Custom Watchlist Input */}
-      {isCustomUniverse && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/80 bg-[#0b1019] px-4 py-2">
-          <span className="text-[11px] font-medium text-slate-300">
-            Custom Watchlist Symbols:
-          </span>
-          <input
-            type="text"
-            value={customSymbolsText}
-            onChange={(e) => onCustomSymbolsChange(e.target.value)}
-            placeholder="RELIANCE, TCS, INFY, HDFCBANK, CDSL"
-            className="min-w-[260px] flex-1 rounded border border-slate-700 bg-[#0f1623] px-2.5 py-1 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={onRunCustomScan}
-            className="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500"
-          >
-            Scan Watchlist
-          </button>
+        {/* Mobile cards */}
+        <div className="divide-y divide-line/70 md:hidden">
+          {pagedItems.length === 0 ? (
+            <p className="px-4 py-10 text-center text-xs text-ink-3">
+              {loading ? "Scanning the universe. This can take a minute." : "No stock passes the current filters."}
+            </p>
+          ) : (
+            pagedItems.map((item) => (
+              <div key={item.signal_id}>
+                <Ribbon
+                  item={item}
+                  onSelect={() => onSelect(item.symbol, item.exchange)}
+                  onSaveStock={onSaveStock ? () => onSaveStock(item.symbol, item.exchange) : undefined}
+                />
+                <div className="px-4 pb-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedSignalId((prev) => (prev === item.signal_id ? null : item.signal_id))
+                    }
+                    className="text-[11px] text-accent"
+                  >
+                    {expandedSignalId === item.signal_id ? "Hide details" : "Show details"}
+                  </button>
+                  {expandedSignalId === item.signal_id && (
+                    <div className="mt-2">
+                      <SignalDetail item={item} />
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
         </div>
-      )}
 
-      {/* 16 Intelligent Screener Categories */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800/80 px-4 py-2">
-        <button
-          type="button"
-          onClick={() => {
-            onFilterChange({ category: "" });
-            setPage(1);
-          }}
-          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-colors ${
-            !filters.category
-              ? "border-sky-500/60 bg-sky-500/20 text-sky-200"
-              : "border-slate-700/80 bg-slate-900/70 text-slate-400 hover:text-slate-200"
-          }`}
-        >
-          All Categories ({screener?.eligible_count ?? rawItems.length})
-        </button>
-        {categories.map((cat) => {
-          const active = filters.category === cat.id;
-          const count = categoryCounts[cat.id] ?? 0;
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => {
-                onFilterChange({ category: active ? "" : cat.id });
+        {loading && pagedItems.length > 0 && <SkeletonRows count={2} />}
+
+        {/* Pagination */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-[11px] text-ink-3">
+          <div>
+            Showing <span className="num text-ink-2">{pagedItems.length}</span> of{" "}
+            <span className="num text-ink-2">{filteredAndSorted.length}</span>
+            {screener && (
+              <span className="hidden sm:inline"> · {screener.universe.replace(/_/g, " ")} · {screener.timeframe}</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
                 setPage(1);
               }}
-              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-colors ${
-                active
-                  ? "border-sky-500/60 bg-sky-500/20 text-sky-200"
-                  : count > 0
-                    ? "border-slate-700 bg-slate-900/80 text-slate-300 hover:border-slate-500"
-                    : "border-slate-800/80 bg-slate-950/60 text-slate-500 hover:text-slate-300"
-              }`}
+              aria-label="Rows per page"
+              className="h-7 rounded-md border border-line bg-raised/60 px-1.5 text-[11px] text-ink-2"
             >
-              {cat.label} ({count})
+              <option value={8}>8 / page</option>
+              <option value={12}>12 / page</option>
+              <option value={25}>25 / page</option>
+            </select>
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="h-7 rounded-md border border-line bg-raised/60 px-2 text-ink-2 disabled:opacity-40"
+            >
+              Prev
             </button>
-          );
-        })}
-      </div>
-
-      {/* Main 14-Column Screener Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800 bg-[#0b0f17] text-[10px] uppercase tracking-wider text-slate-400">
-            <tr>
-              <th className="cursor-pointer px-3 py-2.5 hover:text-slate-200" onClick={() => toggleSort("ranking_score")}>
-                Rank{sortArrow("ranking_score")}
-              </th>
-              <th className="cursor-pointer px-3 py-2.5 hover:text-slate-200" onClick={() => toggleSort("symbol")}>
-                Stock{sortArrow("symbol")}
-              </th>
-              <th className="cursor-pointer px-2.5 py-2.5 text-right hover:text-slate-200" onClick={() => toggleSort("last_price")}>
-                Price{sortArrow("last_price")}
-              </th>
-              <th className="cursor-pointer px-2.5 py-2.5 text-right hover:text-slate-200" onClick={() => toggleSort("change_pct")}>
-                Chg %{sortArrow("change_pct")}
-              </th>
-              <th className="px-2.5 py-2.5 text-center">Direction</th>
-              <th className="px-2.5 py-2.5">Style</th>
-              <th className="px-2.5 py-2.5">Strategy</th>
-              <th className="cursor-pointer px-2.5 py-2.5 text-right hover:text-slate-200" onClick={() => toggleSort("calibrated_ml_probability")}>
-                AI Prob{sortArrow("calibrated_ml_probability")}
-              </th>
-              <th className="cursor-pointer px-2.5 py-2.5 text-right hover:text-slate-200" onClick={() => toggleSort("expected_return_pct")}>
-                Exp Ret{sortArrow("expected_return_pct")}
-              </th>
-              <th className="px-2.5 py-2.5 text-right">Stop Loss</th>
-              <th className="px-2.5 py-2.5 text-right">Target</th>
-              <th className="cursor-pointer px-2.5 py-2.5 text-right hover:text-slate-200" onClick={() => toggleSort("risk_reward_ratio")}>
-                R:R{sortArrow("risk_reward_ratio")}
-              </th>
-              <th className="cursor-pointer px-2.5 py-2.5 hover:text-slate-200" onClick={() => toggleSort("sector")}>
-                Sector{sortArrow("sector")}
-              </th>
-              <th className="px-3 py-2.5 text-right">Updated</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800/60 font-mono tabular-nums">
-            {pagedItems.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={14}
-                  className="px-4 py-8 text-center font-sans text-xs text-slate-400"
-                >
-                  {loading
-                    ? "Running multi-engine screener across eligible Indian equities..."
-                    : "WAIT / Capital Preservation: No equities currently satisfy the active filters and minimum setup quality thresholds."}
-                </td>
-              </tr>
-            ) : (
-              pagedItems.map((item, idx) => {
-                const rankNumber = (safePage - 1) * pageSize + idx + 1;
-                const active = item.symbol === selectedSymbol;
-                const up = item.change_pct >= 0;
-                const isExpanded = expandedSignalId === item.signal_id;
-
-                return (
-                  <ScreenerRow
-                    key={item.signal_id}
-                    rankNumber={rankNumber}
-                    item={item}
-                    active={active}
-                    up={up}
-                    isExpanded={isExpanded}
-                    onSelect={() => onSelect(item.symbol, item.exchange)}
-                    onSaveStock={onSaveStock ? () => onSaveStock(item.symbol, item.exchange) : undefined}
-                    onToggleExpand={() =>
-                      setExpandedSignalId((prev) =>
-                        prev === item.signal_id ? null : item.signal_id
-                      )
-                    }
-                  />
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 px-4 py-2 text-[11px] text-slate-400">
-        <div>
-          Showing <span className="font-mono text-slate-200">{pagedItems.length}</span> of{" "}
-          <span className="font-mono text-slate-200">{filteredAndSorted.length}</span> equities
-        </div>
-        <div className="flex items-center gap-2">
-          <select
-            value={pageSize}
-            onChange={(e) => {
-              setPageSize(Number(e.target.value));
-              setPage(1);
-            }}
-            className="rounded border border-slate-700 bg-[#0b0f17] px-1.5 py-0.5 text-[11px] text-slate-200"
-          >
-            <option value={8}>8 / page</option>
-            <option value={12}>12 / page</option>
-            <option value={25}>25 / page</option>
-          </select>
-          <button
-            type="button"
-            disabled={safePage <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300 disabled:opacity-40"
-          >
-            Prev
-          </button>
-          <span className="font-mono text-slate-300">
-            {safePage} / {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={safePage >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300 disabled:opacity-40"
-          >
-            Next
-          </button>
+            <span className="num text-ink-2">
+              {safePage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="h-7 rounded-md border border-line bg-raised/60 px-2 text-ink-2 disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
         </div>
       </div>
     </div>
-  );
-}
-
-interface ScreenerRowProps {
-  rankNumber: number;
-  item: ScreenerItem;
-  active: boolean;
-  up: boolean;
-  isExpanded: boolean;
-  onSelect: () => void;
-  onSaveStock?: () => void;
-  onToggleExpand: () => void;
-}
-
-function ScreenerRow({
-  rankNumber,
-  item,
-  active,
-  up,
-  isExpanded,
-  onSelect,
-  onSaveStock,
-  onToggleExpand,
-}: ScreenerRowProps) {
-  const blockReasons = item.reasons_block ?? [];
-  const failedGates = (item.entry_quality_gates ?? []).filter((gate) => gate.passed === false);
-
-  return (
-    <>
-      <tr
-        onClick={onSelect}
-        className={`cursor-pointer transition-colors hover:bg-slate-800/40 ${
-          active ? "bg-sky-950/30" : ""
-        }`}
-      >
-        <td className="px-3 py-2.5">
-          <div className="font-semibold text-sky-300">#{rankNumber}</div>
-          <div className="text-[10px] text-slate-400">{item.ranking_score.toFixed(1)}/100</div>
-        </td>
-
-        <td className="px-3 py-2.5">
-          <div className="flex items-center gap-1.5">
-            <span className="font-sans font-semibold text-slate-100">{item.symbol}</span>
-            <span className="rounded bg-slate-800 px-1 py-0.5 text-[9px] text-slate-400">
-              {item.exchange}
-            </span>
-          </div>
-          <div className="max-w-[160px] truncate font-sans text-[10px] text-slate-500">
-            {item.name}
-          </div>
-        </td>
-
-        <td className="px-2.5 py-2.5 text-right text-slate-200">{formatPrice(item.last_price)}</td>
-
-        <td className={`px-2.5 py-2.5 text-right ${up ? "text-emerald-400" : "text-rose-400"}`}>
-          {up ? "+" : ""}
-          {item.change_pct.toFixed(2)}%
-        </td>
-
-        <td className="px-2.5 py-2.5 text-center">
-          <div className="flex flex-col items-center gap-0.5">
-            <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${actionBadgeClass(item.action)}`}>
-              {item.action}
-            </span>
-            <span className={`rounded border px-1 py-0.5 font-sans text-[9px] ${qualityBadgeClass(item.quality_level)}`}>
-              {item.quality_level}
-            </span>
-          </div>
-        </td>
-
-        <td className="px-2.5 py-2.5 font-sans text-[11px] text-slate-300">
-          <div>{item.horizon.replace("_", "-").toUpperCase()}</div>
-          <div className="text-[10px] text-slate-500">{item.expected_holding_period}</div>
-        </td>
-
-        <td className="px-2.5 py-2.5 font-sans text-[11px] text-slate-200">
-          <div className="max-w-[160px] truncate">{item.strategy_name}</div>
-          <div className="text-[10px] text-slate-500">{item.regime}</div>
-        </td>
-
-        <td className="px-2.5 py-2.5 text-right">
-          <div className="text-slate-200">{formatPct(item.calibrated_ml_probability)}</div>
-          <div className="text-[10px] text-slate-500">T1: {formatPct(item.prob_target1_before_sl)}</div>
-        </td>
-
-        <td className="px-2.5 py-2.5 text-right text-emerald-400">
-          {item.expected_return_pct !== null ? `+${item.expected_return_pct.toFixed(2)}%` : "--"}
-        </td>
-
-        <td className="px-2.5 py-2.5 text-right text-rose-400">{formatPrice(item.stop_loss)}</td>
-
-        <td className="px-2.5 py-2.5 text-right text-emerald-400">{formatPrice(item.target_1)}</td>
-
-        <td className="px-2.5 py-2.5 text-right text-sky-300">
-          {item.risk_reward_ratio !== null ? `1:${item.risk_reward_ratio.toFixed(2)}` : "--"}
-        </td>
-
-        <td className="px-2.5 py-2.5 font-sans text-[11px] text-slate-300">
-          <div>{item.sector || "Equity"}</div>
-          <div className="text-[10px] text-slate-500">{item.market_cap_tier.replace("_", " ")}</div>
-        </td>
-
-        <td className="px-3 py-2.5 text-right">
-          <div className="text-[10px] text-slate-400">
-            {new Date(item.last_data_update).toLocaleTimeString()}
-          </div>
-          <div className="mt-1 flex justify-end gap-1">
-            {onSaveStock && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSaveStock();
-                }}
-                className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-sans text-[9px] text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300"
-              >
-                +WL
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleExpand();
-              }}
-              className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-sans text-[9px] text-sky-300 hover:border-sky-500/60"
-            >
-              {isExpanded ? "▲" : "Why ▼"}
-            </button>
-          </div>
-        </td>
-      </tr>
-
-      {isExpanded && (
-        <tr className="bg-[#0b1019]/95 font-sans">
-          <td colSpan={14} className="px-4 py-3">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              <div className="rounded border border-slate-800 bg-[#0f1623] p-3">
-                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-sky-300">
-                  Why Is This Stock Selected?
-                </div>
-                <ul className="space-y-1 text-[11px] text-slate-300">
-                  {item.why_selected.map((reason, idx) => (
-                    <li key={idx} className="flex gap-1.5">
-                      <span className="text-sky-400">•</span>
-                      <span>{reason}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="rounded border border-slate-800 bg-[#0f1623] p-3 font-mono text-[11px]">
-                <div className="mb-1.5 font-sans text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
-                  Execution Zones &amp; Targets
-                </div>
-                <div className="grid grid-cols-2 gap-y-1 text-slate-300">
-                  <span className="text-slate-500">Entry Zone:</span>
-                  <span className="text-right">
-                    {item.entry_zone.length === 2
-                      ? `${formatPrice(item.entry_zone[0])} – ${formatPrice(item.entry_zone[1])}`
-                      : formatPrice(item.entry_price)}
-                  </span>
-                  <span className="text-slate-500">Stop Loss:</span>
-                  <span className="text-right text-rose-400">{formatPrice(item.stop_loss)}</span>
-                  <span className="text-slate-500">Targets 1 / 2 / 3:</span>
-                  <span className="text-right text-emerald-400">
-                    {formatPrice(item.target_1)} / {formatPrice(item.target_2)} / {formatPrice(item.target_3)}
-                  </span>
-                  <span className="text-slate-500">Sector / RS:</span>
-                  <span className="text-right">
-                    {item.sector_strength_pct >= 0 ? "+" : ""}
-                    {item.sector_strength_pct.toFixed(2)}% / {item.relative_strength_pct >= 0 ? "+" : ""}
-                    {item.relative_strength_pct.toFixed(2)}%
-                  </span>
-                  <span className="text-slate-500">Avg Turnover:</span>
-                  <span className="text-right">₹{item.avg_daily_turnover_cr.toFixed(1)} Cr</span>
-                </div>
-              </div>
-
-              <div className="rounded border border-slate-800 bg-[#0f1623] p-3 text-[11px]">
-                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-                  Validation &amp; Lifecycle
-                </div>
-                <div className="space-y-1 text-slate-300">
-                  <div>
-                    <span className="text-slate-500">MTF Alignment:</span>{" "}
-                    <span className="font-mono text-[10px]">{item.mtf_alignment_summary}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Model Agreement / Uncertainty:</span>{" "}
-                    <span className="font-mono">
-                      {formatPct(item.model_agreement)} / {formatPct(item.prediction_uncertainty)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Signal ID:</span>{" "}
-                    <span className="font-mono text-[10px] text-slate-400">{item.signal_id}</span>{" "}
-                    <span className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[9px] text-sky-300">
-                      {item.signal_status}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Invalidation:</span>{" "}
-                    <span className="text-rose-300">{item.invalidation_condition}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {item.action === "WAIT" && (
-              <div className="mt-3 rounded border border-amber-500/30 bg-amber-500/[0.06] p-3">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-                    Why WAIT — what blocked this signal
-                  </div>
-                  <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] text-amber-300">
-                    {item.lifecycle_state ?? "WAIT"}
-                  </span>
-                </div>
-                {blockReasons.length > 0 ? (
-                  <ul className="space-y-1 text-[11px] text-slate-300">
-                    {blockReasons.map((reason, idx) => (
-                      <li key={idx} className="flex gap-1.5">
-                        <span className="text-amber-400">•</span>
-                        <span>{reason}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="text-[11px] text-slate-500">
-                    No block reason was recorded for this row.
-                  </div>
-                )}
-                {failedGates.length > 0 && (
-                  <div className="mt-2 border-t border-amber-500/20 pt-2">
-                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-amber-300/90">
-                      Failed entry-quality gates
-                    </div>
-                    <ul className="space-y-1 text-[11px] text-slate-300">
-                      {failedGates.map((gate, idx) => (
-                        <li key={idx}>
-                          <span className="font-mono text-[10px] text-amber-200">
-                            {gate.gate ?? "GATE"}
-                          </span>{" "}
-                          — {gate.reason ?? "No detail recorded."}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            )}
-          </td>
-        </tr>
-      )}
-    </>
   );
 }

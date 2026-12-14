@@ -173,6 +173,7 @@ export const quantApi = {
     side: "BUY" | "SELL";
     horizon: HorizonType;
     strategy_name: string;
+    signal_id?: string | null;
     entry_price: number;
     quantity: number;
     stop_loss: number | null;

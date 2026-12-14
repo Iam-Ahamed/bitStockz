@@ -82,13 +82,27 @@ def scheduled_market_scan(horizon: str = "short_term") -> dict:
 
 @celery_app.task(name="app.workers.tasks.scheduled_model_evaluation")
 def scheduled_model_evaluation() -> dict:
-    """Run 10-step controlled continuous learning pipeline (never retrains blindly without drift/checks)."""
+    """Run post-close universe-wide mature-label & pooled continuous-learning batch cycle.
+
+    Replaces the legacy 4-symbol hard-coded loop. Training stays strictly off the
+    interactive screener path and promotes challengers only when all predeclared gates pass.
+    """
     mlops = get_shared_mlops_service()
-    results = []
-    for sym in ("RELIANCE", "TCS", "HDFCBANK", "ICICIBANK"):
-        results.append(mlops.run_controlled_learning_cycle(symbol=sym, horizon=HorizonType.SHORT_TERM, force_retrain=False))
-    logger.info("scheduled_model_evaluation_completed", count=len(results))
-    return {"evaluated": results}
+    try:
+        report = mlops.run_universe_learning_cycle(force_retrain=False)
+        logger.info(
+            "scheduled_model_evaluation_completed",
+            universe=report.get("universe"),
+            symbols_requested=report.get("symbols_requested"),
+            horizons=report.get("horizons"),
+            newly_labeled=(report.get("labeling") or {}).get("newly_labeled"),
+            errors=len(report.get("errors", [])),
+            status=report.get("status"),
+        )
+        return report
+    except Exception as exc:
+        logger.error("scheduled_model_evaluation_failed", error=str(exc))
+        return {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}
 
 
 @celery_app.task(name="app.workers.tasks.scheduled_research_cycle")

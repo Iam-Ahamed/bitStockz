@@ -8,9 +8,69 @@ from app.engines.risk.manager import RiskManagementEngine
 from app.engines.screener.ranking import RiskAdjustedRankingEngine, SignalQualityLevel
 from app.engines.signals.explainer import AIExplanationEngine
 from app.engines.signals.generator import SignalGenerationEngine
-from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategySetup, wilson_confidence_interval
+from app.engines.strategies.base import (
+    BaseStrategy,
+    StrategyContext,
+    StrategySetup,
+    assess_historical_edge,
+    wilson_confidence_interval,
+)
 from app.engines.strategies.registry import StrategyRegistry
 from app.schemas.signal import HorizonType, SignalAction
+from app.services.signal_service import classify_decision_tier
+from types import SimpleNamespace
+
+
+def test_positive_thin_sample_is_an_idea_but_negative_confidence_interval_is_rejected() -> None:
+    thin_edge = assess_historical_edge(
+        {
+            "trades": 8,
+            "win_rate_pct": 60.0,
+            "wilson_lower_pct": 30.0,
+            "wilson_upper_pct": 80.0,
+            "breakeven_win_rate_pct": 50.0,
+            "expectancy_pct": 0.2,
+            "profit_factor": 1.5,
+        }
+    )
+    assert thin_edge["idea_eligible"] is True
+    assert thin_edge["statistically_valid"] is False
+    assert any("Sample 8 < 12" in failure for failure in thin_edge["edge_failures"])
+    assert not any("Wilson interval" in failure for failure in thin_edge["edge_failures"])
+
+    negative_edge = assess_historical_edge(
+        {
+            "trades": 8,
+            "win_rate_pct": 45.0,
+            "wilson_lower_pct": 20.0,
+            "wilson_upper_pct": 49.0,
+            "breakeven_win_rate_pct": 50.0,
+            "expectancy_pct": 0.2,
+            "profit_factor": 1.5,
+        }
+    )
+    # Positive point expectancy with an uncertain interval fails confirmation but remains
+    # an IDEA; only a setup that also fails costs/profit factor is discarded outright.
+    assert negative_edge["idea_eligible"] is True
+    assert negative_edge["statistically_valid"] is False
+    assert any("Wilson interval" in failure for failure in negative_edge["edge_failures"])
+
+
+def test_idea_tier_needs_only_the_setup_stage_to_fail() -> None:
+    setup = SimpleNamespace(direction="BULLISH", historical_performance={"idea_eligible": True})
+    only_setup = [{"stage": "SETUP", "passed": False, "skipped": False}]
+
+    assert classify_decision_tier(SignalAction.BUY, setup, [], []) == ("BUY", None)
+    assert classify_decision_tier(SignalAction.WAIT, setup, [], only_setup) == ("IDEA", "BULLISH")
+
+    # Any other failing gate, or a generator-level block, keeps the row a WAIT.
+    also_risk = only_setup + [{"stage": "RISK_GATE", "passed": False, "skipped": False}]
+    assert classify_decision_tier(SignalAction.WAIT, setup, [], also_risk) == ("WAIT", None)
+    assert classify_decision_tier(SignalAction.WAIT, setup, ["Risk plan rejected"], only_setup) == ("WAIT", None)
+    assert classify_decision_tier(SignalAction.WAIT, None, [], only_setup) == ("WAIT", None)
+
+    thin = SimpleNamespace(direction="BULLISH", historical_performance={"idea_eligible": False})
+    assert classify_decision_tier(SignalAction.WAIT, thin, [], only_setup) == ("WAIT", None)
 
 
 def _scan_rationale_for_contradictions(
@@ -132,7 +192,7 @@ def test_losing_and_small_sample_strategies_demoted_to_unconfirmed_watch() -> No
                 target_2_reference=2400.0,
                 volume_confirmation=True,
                 higher_timeframe_confirmation=True,
-                historical_performance={"trades": 14, "win_rate_pct": 35.71, "avg_return_pct": -0.79, "profit_factor": 0.64},
+                historical_performance={"trades": 8, "win_rate_pct": 35.71, "avg_return_pct": -0.79, "profit_factor": 0.64},
             )
 
     reg = StrategyRegistry(strategies=[LosingSmallSampleStrat()])

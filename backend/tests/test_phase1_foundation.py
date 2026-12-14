@@ -56,7 +56,7 @@ def _ohlcv_bars(n: int = 300, seed: int = 11) -> pd.DataFrame:
 
 def test_horizon_profile_is_the_single_source_of_lookback_and_timeframes() -> None:
     short = get_horizon_profile("short_term")
-    assert short["period"] == "1y"
+    assert short["period"] == "2y"
     assert short["scoring_timeframes"] == ("1d", "1wk")
     assert get_horizon_profile("not-a-horizon")["timeframe"] == "1d"
     assert set(HORIZON_PROFILES) == {"scalping", "intraday", "short_term", "swing"}

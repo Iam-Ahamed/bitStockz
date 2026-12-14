@@ -21,7 +21,7 @@ from app.engines.ml.meta_labeling import (
     build_meta_label_dataset,
     horizon_barrier_geometry,
 )
-from app.engines.ml.model_manager import ModelManager
+from app.engines.ml.model_manager import ModelManager, POOLED_SYMBOL
 from app.engines.ml.models_meta import MetaLabelModelSuite
 from app.engines.ml.models_sequence import SequenceModelRunner
 from app.engines.ml.models_tabular import (
@@ -160,6 +160,23 @@ class MLPredictionEngine:
             if ref.oof_mask.sum() >= 25 and cal["is_calibrated"]:
                 prob = float(np.clip(cal["latest_calibrated"], 0.01, 0.99))
 
+            # A probability from a model with no out-of-sample skill must never veto a trade.
+            min_auc = float(settings.META_LABEL_MIN_AUC)
+            oos_auc = float(ref.roc_auc or 0.0)
+            if oos_auc < min_auc:
+                sides[side] = {
+                    "status": "not_validated",
+                    "n_candidates": n_cand,
+                    "positive_rate": ref.positive_rate,
+                    "probability": round(prob, 4),
+                    "roc_auc": oos_auc,
+                    "reason": (
+                        f"Out-of-sample ROC AUC {oos_auc:.2f} < {min_auc:.2f}; "
+                        "the meta-label probability is informational only."
+                    ),
+                }
+                continue
+
             sides[side] = {
                 "status": "validated",
                 "n_candidates": n_cand,
@@ -235,6 +252,9 @@ class MLPredictionEngine:
         technical: Optional[Dict[str, Any]],
         smc: Optional[Dict[str, Any]],
         strategy_quality_score: float,
+        fast_screener_mode: bool = False,
+        model_scope: str = "symbol",
+        bundle_meta: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         models = bundle.get("models") or {}
         weights = bundle.get("weights") or {}
@@ -262,9 +282,8 @@ class MLPredictionEngine:
                 "p90_pct": round((ens_prob - 0.5) * 6.0 + 3.5, 3),
                 "std_pct": 2.1,
             }
-            versions = self.model_manager.list_versions(symbol, horizon)
-            active_ver = versions.get("active_version")
-            ver_meta = next((v for v in versions.get("versions", []) if v.get("version") == active_ver), {})
+            ver_meta = bundle_meta or {}
+            active_ver = ver_meta.get("active_version") or ver_meta.get("version")
             saved_metrics = ver_meta.get("metrics") or bundle.get("metrics") or {}
             ens_acc = float(saved_metrics.get("validation_accuracy", 0.54))
             ens_auc = float(saved_metrics.get("validation_roc_auc", 0.55))
@@ -278,7 +297,11 @@ class MLPredictionEngine:
             reliability_score = float(np.clip((max(0.0, ens_auc - 0.45) * 220.0) * 0.55 + agreement * 25.0 + 18.0, 0.0, 100.0))
 
             xgb_mod = models.get("xgboost")
-            shap_drivers = self._compute_shap(xgb_mod, X_in) if xgb_mod is not None else (ver_meta.get("feature_importance") or {})
+            shap_drivers = (
+                (ver_meta.get("feature_importance") or {})
+                if fast_screener_mode
+                else (self._compute_shap(xgb_mod, X_in) if xgb_mod is not None else (ver_meta.get("feature_importance") or {}))
+            )
             ai_indicators = compute_custom_ai_indicators(
                 technical=technical or {"rsi_14": 50.0, "adx_14": 18.0, "relative_volume": 1.0},
                 smc=smc or {},
@@ -291,15 +314,20 @@ class MLPredictionEngine:
             raw_score = (ens_prob - 0.5) * 200.0
             if not prod_ready:
                 raw_score *= 0.40
+            scope_label = "pooled" if model_scope == "pooled" else "symbol"
+            source_label = "saved_pooled_bundle" if scope_label == "pooled" else "saved_bundle"
             return {
                 "status": "validated" if prod_ready else "not_production_ready",
                 "production_ready": prod_ready,
-                "readiness_reason": f"Loaded promoted bundle {active_ver or 'active'} from ModelManager.",
-                "model_type": f"PromotedEnsemble({active_ver or 'active'})",
-                "inference_source": "saved_bundle",
+                "readiness_reason": f"Loaded promoted {scope_label} bundle {active_ver or 'active'} from ModelManager.",
+                "model_type": f"Promoted{'Pooled' if scope_label == 'pooled' else ''}Ensemble({active_ver or 'active'})",
+                "model_version": str(active_ver or "active"),
+                "model_scope": scope_label,
+                "inference_source": source_label,
                 "samples": int(saved_metrics.get("samples", 200)),
                 "bullish_probability": round(ens_prob, 4),
                 "bearish_probability": round(1.0 - ens_prob, 4),
+                "positive_rate": bundle.get("positive_rate", saved_metrics.get("positive_rate")) or 0.5,
                 "prob_target1_before_sl": round(prob_t1_sl, 4),
                 "expected_return_distribution": ret_dist,
                 "expected_volatility_ann_pct": reg.get("garch_forecast", {}).get(
@@ -344,17 +372,26 @@ class MLPredictionEngine:
     ) -> Dict[str, Any]:
         """Return a prediction, reusing the one for identical input bars when it is cached.
 
-        The cache key holds symbol, horizon, fast mode and the last bar's timestamp, length
-        and close, so a fresh bar or a new symbol always trains again. No look-ahead is added.
+        The cache key holds the symbol, horizon, fast mode, the active bundle version and the
+        last bar's timestamp, length and close. A fresh bar, a new symbol or a re-promoted
+        bundle therefore always infers again, without waiting for the cache to expire.
         """
         cache_key: Optional[tuple] = None
         try:
             if symbol and len(enriched_df) > 0 and "close" in enriched_df.columns:
+                active_version = None
+                if use_saved_model:
+                    get_version = getattr(self.model_manager, "get_active_version", None)
+                    if get_version is not None:
+                        active_version = get_version(symbol.upper(), horizon) or get_version(
+                            POOLED_SYMBOL, horizon
+                        )
                 cache_key = (
                     symbol.upper(),
                     horizon,
                     bool(fast_screener_mode),
                     bool(use_saved_model),
+                    active_version,
                     str(enriched_df.index[-1]),
                     int(len(enriched_df)),
                     round(float(enriched_df["close"].iloc[-1]), 4),
@@ -407,12 +444,19 @@ class MLPredictionEngine:
         only and reports ``P(target hit before stop | candidate)`` per side.
         """
         reg = regime_info or self.regime_detector.detect(enriched_df)
+        # The live regime label is deliberately NOT written into the feature row: the live
+        # detector flips on knife-edge thresholds, which made one bar give different
+        # probabilities on the scan and on the detail page. The causal regime series in the
+        # bars is used instead, exactly as in training. Only ``context_meta`` overrides it.
         meta = dict(context_meta or {})
-        meta.setdefault("regime_code", REGIME_CODE_MAP.get(reg["regime"], 0.0))
 
-        # 0. Use promoted saved model artifact for low-latency inference when requested & available
+        # 0. Use promoted saved model artifact for low-latency inference (per-symbol, then pooled fallback)
         if symbol and use_saved_model:
-            bundle = self.model_manager.load_active_bundle(symbol, horizon)
+            bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(symbol, horizon)
+            model_scope = "symbol"
+            if not bundle:
+                bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(POOLED_SYMBOL, horizon)
+                model_scope = "pooled"
             if bundle:
                 feat_df = self.feature_engineer.build_features(enriched_df, context_meta=meta)
                 if not feat_df.empty:
@@ -426,6 +470,9 @@ class MLPredictionEngine:
                         technical=technical,
                         smc=smc,
                         strategy_quality_score=strategy_quality_score,
+                        fast_screener_mode=fast_screener_mode,
+                        model_scope=model_scope,
+                        bundle_meta=bundle_meta,
                     )
                     if saved_out is not None:
                         saved_out["meta_label"] = {
@@ -438,7 +485,39 @@ class MLPredictionEngine:
                             "bullish_probability": None,
                             "bearish_probability": None,
                         }
+                        saved_out["latest_feature_snapshot"] = {
+                            col: round(float(X_lat_fast[col].iloc[0]), 6)
+                            for col in FEATURE_COLUMNS
+                            if col in X_lat_fast.columns
+                        }
                         return saved_out
+
+        if fast_screener_mode:
+            return {
+                "status": "inference_unavailable",
+                "production_ready": False,
+                "readiness_reason": "No promoted saved model bundle (symbol or pooled); screener inference never trains models.",
+                "model_type": "SavedBundleInference",
+                "model_version": "unavailable",
+                "model_scope": "unavailable",
+                "inference_source": "unavailable",
+                "samples": 0,
+                "bullish_probability": None,
+                "bearish_probability": None,
+                "positive_rate": None,
+                "prob_target1_before_sl": None,
+                "meta_label": {"status": "unavailable_saved_bundle", "reason": "No saved inference bundle."},
+                "expected_return_distribution": None,
+                "prediction_uncertainty": 1.0,
+                "model_agreement": 0.0,
+                "prediction_reliability": 0.0,
+                "validation_accuracy": None,
+                "validation_roc_auc": None,
+                "brier_score": None,
+                "ml_score": 0.0,
+                "per_model_metrics": {},
+                "shap_drivers": {},
+            }
 
         fwd_bars = self.feature_engineer.horizon_forward_bars(horizon)
         X, y_dir, y_t1_sl, y_fwd_ret, X_latest = self.feature_engineer.prepare_supervised_dataset(
@@ -465,6 +544,7 @@ class MLPredictionEngine:
                 "readiness_reason": f"Insufficient training samples ({len(X)} < 60 minimum, 120 production minimum).",
                 "model_type": "RegimeWeightedEnsemble",
                 "samples": int(len(X)),
+                "positive_rate": round(float(y_dir.mean()), 4),
                 "bullish_probability": None,
                 "bearish_probability": None,
                 "prob_target1_before_sl": None,
@@ -690,6 +770,7 @@ class MLPredictionEngine:
             "model_type": "Ensemble(XGB+LGBM+LogReg Fast)" if fast_screener_mode else "Ensemble(XGB+LGBM+CatBoost+RF+LogReg)",
             "inference_source": "online_purged_cv",
             "samples": int(len(X)),
+            "positive_rate": round(float(y_dir.mean()), 4),
             "bullish_probability": round(ensemble_bull_prob, 4),
             "bearish_probability": ensemble_bear_prob,
             "prob_target1_before_sl": round(prob_t1_sl, 4),
@@ -730,6 +811,7 @@ class MLPredictionEngine:
                     "calibration_method": str(ens_cal["method"]),
                     "expected_calibration_error": float(ens_cal["ece"]),
                     "samples": int(len(X)),
+                    "positive_rate": round(float(y_dir.mean()), 4),
                 },
                 "production_ready": prod_ready,
             },

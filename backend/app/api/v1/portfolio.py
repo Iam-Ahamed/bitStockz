@@ -25,6 +25,7 @@ from app.schemas.terminal import (
     WatchlistOut,
     WatchlistStockRequest,
 )
+from app.services.decision_ledger import get_shared_decision_ledger
 from app.services.portfolio_service import get_shared_portfolio_service
 from app.services.signal_service import get_shared_signal_service
 
@@ -186,7 +187,16 @@ async def close_paper_trade(
     trade_id: str, req: PaperTradeCloseRequest, _: str = Depends(require_auth)
 ) -> PaperTradeOut:
     try:
-        return await asyncio.to_thread(_portfolio_service.close_paper_trade, trade_id, req)
+        trade = await asyncio.to_thread(_portfolio_service.close_paper_trade, trade_id, req)
+        if trade.signal_id:
+            get_shared_decision_ledger().record_realized_outcome(
+                signal_id=trade.signal_id,
+                exit_price=trade.exit_price,
+                return_pct=trade.return_pct,
+                net_pnl_inr=trade.realized_pnl_inr,
+                outcome_status=trade.exit_reason or "CLOSED",
+            )
+        return trade
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -194,7 +204,18 @@ async def close_paper_trade(
 @router.post("/paper-trades/evaluate", response_model=List[PaperTradeOut])
 async def evaluate_paper_trades(_: str = Depends(require_auth)) -> List[PaperTradeOut]:
     """Evaluate open paper trades against latest bars for stop-loss, gap-through-stop & targets."""
-    return await asyncio.to_thread(_portfolio_service.evaluate_open_trades_against_market)
+    trades = await asyncio.to_thread(_portfolio_service.evaluate_open_trades_against_market)
+    ledger = get_shared_decision_ledger()
+    for trade in trades:
+        if trade.signal_id and trade.status == "CLOSED":
+            ledger.record_realized_outcome(
+                signal_id=trade.signal_id,
+                exit_price=trade.exit_price,
+                return_pct=trade.return_pct,
+                net_pnl_inr=trade.realized_pnl_inr,
+                outcome_status=trade.exit_reason or "CLOSED",
+            )
+    return trades
 
 
 @router.post("/position-size")

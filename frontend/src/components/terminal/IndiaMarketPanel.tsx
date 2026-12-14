@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import type {
   IndiaDatasetStatus,
   ProviderCapability,
   SectorPerformanceItem,
 } from "@/types/market";
+import { fmtPct, humanize, toneOf, toneText } from "@/lib/format";
 
 interface IndiaMarketPanelProps {
   sectors: SectorPerformanceItem[];
@@ -12,120 +14,146 @@ interface IndiaMarketPanelProps {
   datasets: IndiaDatasetStatus[];
 }
 
-export function IndiaMarketPanel({
-  sectors,
-  providers,
-  datasets,
-}: IndiaMarketPanelProps) {
+/** Heat-map tint: stronger move, stronger colour. Capped so text stays readable. */
+function heat(change: number | null): string {
+  if (change === null) return "rgb(26 32 39)";
+  const strength = Math.min(1, Math.abs(change) / 3);
+  const alpha = 0.08 + strength * 0.32;
+  return change >= 0 ? `rgb(70 211 154 / ${alpha})` : `rgb(247 125 118 / ${alpha})`;
+}
+
+function compactIndex(value: number | null): string {
+  if (value === null) return "—";
+  if (Math.abs(value) >= 1000) {
+    return value.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+  }
+  return value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
+const DATASET_STATUS: Record<string, { label: string; dot: string }> = {
+  AVAILABLE_LIVE: { label: "Live", dot: "bg-gain" },
+  AVAILABLE_DELAYED: { label: "Delayed", dot: "bg-warn" },
+  AVAILABLE_EOD: { label: "End of day", dot: "bg-accent" },
+};
+
+const INITIAL_DATASETS = 6;
+
+export function IndiaMarketPanel({ sectors, providers, datasets }: IndiaMarketPanelProps) {
+  const [showAllDatasets, setShowAllDatasets] = useState(false);
+  const visibleDatasets = showAllDatasets ? datasets : datasets.slice(0, INITIAL_DATASETS);
+
   return (
-    <div className="flex flex-col gap-3">
-      {/* Sector Performance + Provider Status */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-3.5">
-          <div className="mb-2.5 flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              NSE Sectoral Indices
-            </h3>
-            <span className="text-[11px] text-slate-500">Daily Relative Pulse</span>
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Sector heat map */}
+        <section className="rounded-xl border border-line bg-panel p-4">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h3 className="text-sm font-semibold text-ink">NSE sector indices</h3>
+            <span className="text-xs text-ink-3">Change today</span>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {sectors.map((s) => {
-              const up = (s.change_pct ?? 0) >= 0;
-              return (
+          {sectors.length === 0 ? (
+            <p className="py-6 text-center text-[13px] text-ink-3">Sector data is unavailable.</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {sectors.map((s) => (
                 <div
                   key={s.symbol}
-                  className="rounded border border-slate-800 bg-[#0b0f17] p-2 font-mono tabular-nums"
+                  className="min-w-0 rounded-lg px-2.5 py-2"
+                  style={{ backgroundColor: heat(s.change_pct) }}
                 >
-                  <div className="font-sans text-[11px] text-slate-400">{s.sector}</div>
-                  <div className="mt-0.5 text-xs font-semibold text-slate-100">
-                    {s.last_price !== null ? s.last_price.toLocaleString("en-IN") : "UNAVAILABLE"}
+                  <div className="truncate text-[11px] text-ink-2">{s.sector}</div>
+                  <div className="num mt-0.5 truncate text-xs font-medium text-ink">
+                    {compactIndex(s.last_price)}
                   </div>
-                  {s.change_pct !== null && (
-                    <div className={`text-[11px] ${up ? "text-emerald-400" : "text-red-400"}`}>
-                      {up ? "+" : ""}
-                      {s.change_pct.toFixed(2)}%
-                    </div>
-                  )}
+                  <div className={`num text-[11px] ${toneText[toneOf(s.change_pct)]}`}>
+                    {s.change_pct !== null ? fmtPct(s.change_pct) : "No data"}
+                  </div>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+              ))}
+            </div>
+          )}
+        </section>
 
-        <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-3.5">
-          <div className="mb-2.5 flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Market Data Providers
-            </h3>
-            <span className="text-[11px] text-slate-500">Verified API Specs</span>
+        {/* Providers */}
+        <section className="rounded-xl border border-line bg-panel p-4">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h3 className="text-sm font-semibold text-ink">Market data providers</h3>
+            <span className="text-xs text-ink-3">What each source supports</span>
           </div>
-          <div className="space-y-1.5 text-[11px]">
+          <ul className="space-y-2">
             {providers.map((p) => (
-              <div
+              <li
                 key={p.provider_name}
-                className="flex items-center justify-between rounded border border-slate-800 bg-[#0b0f17] px-2.5 py-1.5"
+                className="flex items-center justify-between gap-3 rounded-lg bg-raised/60 px-3 py-2"
               >
-                <div>
-                  <div className="font-medium text-slate-200">{p.display_name}</div>
-                  <div className="font-mono text-[10px] text-slate-500">
-                    TFs: {p.supported_timeframes.join(", ")} | Depth: {p.market_depth_levels}L | {p.rate_limit_per_sec}/s
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-ink">{p.display_name}</div>
+                  <div className="num mt-0.5 truncate text-[11px] text-ink-3">
+                    {p.supported_timeframes.join(", ")} · {p.market_depth_levels}-level depth ·{" "}
+                    {p.rate_limit_per_sec}/s
                   </div>
                 </div>
                 <span
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                    p.configured
-                      ? "bg-emerald-500/15 text-emerald-400"
-                      : "bg-slate-800 text-slate-400"
+                  className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-medium ${
+                    p.configured ? "bg-gain/15 text-gain" : "bg-raised text-ink-3"
                   }`}
                 >
-                  {p.configured ? p.freshness_class : "UNCONFIGURED"}
+                  {p.configured ? humanize(p.freshness_class) : "Not set up"}
                 </span>
-              </div>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </section>
       </div>
 
-      {/* India-Specific Dataset Provenance Matrix */}
-      <div className="rounded-lg border border-slate-800/90 bg-[#0f1623]">
-        <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-2.5">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-            India-Specific Intelligence Datasets & Availability
+      {/* India-specific datasets */}
+      <section className="rounded-xl border border-line bg-panel">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
+          <h3 className="text-sm font-semibold text-ink">
+            India-specific datasets{" "}
+            <span className="text-xs font-normal text-ink-3">({datasets.length})</span>
           </h3>
-          <span className="text-[11px] text-slate-500">
-            Explicit source provenance (never fabricated)
-          </span>
+          <span className="text-xs text-ink-3">Each dataset shows its real source. Nothing is estimated.</span>
         </div>
-        <div className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2 xl:grid-cols-3">
-          {datasets.map((d) => {
-            const badge =
-              d.availability_status === "AVAILABLE_LIVE"
-                ? "bg-emerald-500/15 text-emerald-400"
-                : d.availability_status === "AVAILABLE_DELAYED"
-                  ? "bg-amber-500/15 text-amber-300"
-                  : d.availability_status === "AVAILABLE_EOD"
-                    ? "bg-sky-500/15 text-sky-300"
-                    : "bg-slate-800 text-slate-400";
+        <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-2 xl:grid-cols-3">
+          {visibleDatasets.map((d) => {
+            const status = DATASET_STATUS[d.availability_status] ?? {
+              label: humanize(d.availability_status),
+              dot: "bg-ink-3",
+            };
             return (
-              <div
-                key={d.dataset_key}
-                className="rounded border border-slate-800 bg-[#0b0f17] p-2.5 text-[11px]"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="font-medium text-slate-200">{d.title}</span>
-                  <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] ${badge}`}>
-                    {d.availability_status}
+              <div key={d.dataset_key} className="bg-panel p-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="text-[13px] font-medium text-ink">{d.title}</span>
+                  <span className="flex shrink-0 items-center gap-1.5 text-xs text-ink-2">
+                    <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+                    {status.label}
                   </span>
                 </div>
-                <div className="mt-1 font-mono text-[10px] text-slate-400">
-                  {d.source} • {d.update_frequency}
-                </div>
-                <p className="mt-1 text-[10px] leading-snug text-slate-500">{d.notes}</p>
+                <p className="mt-1 text-xs text-ink-2">
+                  {d.source} · {d.update_frequency}
+                </p>
+                <p className="mt-1.5 line-clamp-3 text-xs leading-snug text-ink-3" title={d.notes}>
+                  {d.notes}
+                </p>
               </div>
             );
           })}
         </div>
-      </div>
+        {datasets.length > INITIAL_DATASETS && (
+          <div className="border-t border-line px-4 py-2.5 text-center">
+            <button
+              type="button"
+              onClick={() => setShowAllDatasets((v) => !v)}
+              className="text-xs font-medium text-accent hover:underline"
+            >
+              {showAllDatasets
+                ? "Show fewer datasets"
+                : `Show all ${datasets.length} datasets`}
+            </button>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

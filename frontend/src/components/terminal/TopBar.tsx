@@ -1,7 +1,15 @@
 "use client";
 
-import { Activity, Database, Radio, RefreshCw, ShieldCheck } from "lucide-react";
-import type { FreshnessStatus, HealthResponse, HorizonType, MarketOverview, TerminalTab } from "@/types/market";
+import { RefreshCw } from "lucide-react";
+import type {
+  FreshnessStatus,
+  HealthResponse,
+  HorizonType,
+  MarketOverview,
+  TerminalTab,
+} from "@/types/market";
+import { FRESHNESS_LABEL } from "@/lib/format";
+import { NAV_ITEMS } from "./NavRail";
 
 interface TopBarProps {
   overview: MarketOverview | null;
@@ -22,42 +30,110 @@ interface TopBarProps {
   onRefresh: () => void;
 }
 
-const NAV_TABS: { id: TerminalTab; label: string }[] = [
-  { id: "dashboard", label: "Dashboard" },
-  { id: "screener", label: "AI Screener" },
-  { id: "research", label: "Stock Research" },
-  { id: "research_lab", label: "Research Lab" },
-  { id: "portfolio", label: "Portfolio & Watchlist" },
-  { id: "performance", label: "Performance" },
-  { id: "monitoring", label: "Monitoring & MLOps" },
-];
-
 const HORIZONS: { id: HorizonType; label: string; sub: string }[] = [
   { id: "scalping", label: "Scalping", sub: "5m" },
   { id: "intraday", label: "Intraday", sub: "15m" },
-  { id: "short_term", label: "Short-Term", sub: "2–7D" },
-  { id: "swing", label: "Swing", sub: "1–8W" },
+  { id: "short_term", label: "Short-term", sub: "2–7d" },
+  { id: "swing", label: "Swing", sub: "1–8w" },
 ];
 
 const TIMEFRAMES = ["1m", "3m", "5m", "15m", "30m", "1h", "1d", "1wk"];
 
-function freshnessStyle(status: FreshnessStatus): string {
-  switch (status) {
-    case "LIVE":
-      return "border-emerald-500/40 bg-emerald-500/15 text-emerald-400";
-    case "DELAYED":
-      return "border-amber-500/40 bg-amber-500/15 text-amber-300";
-    case "HISTORICAL_EOD":
-      return "border-sky-500/40 bg-sky-500/15 text-sky-300";
-    default:
-      return "border-red-500/40 bg-red-500/15 text-red-400";
-  }
+const FRESHNESS_DOT: Record<string, string> = {
+  LIVE: "bg-gain",
+  DELAYED: "bg-warn",
+  HISTORICAL_EOD: "bg-accent",
+  UNAVAILABLE: "bg-loss",
+};
+
+function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  mono = false,
+}: {
+  label: string;
+  options: { id: T; label: string; sub?: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  mono?: boolean;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex items-center rounded-lg bg-panel p-0.5 ring-1 ring-line"
+    >
+      {options.map((o) => {
+        const active = value === o.id;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(o.id)}
+            className={`rounded-md px-2.5 py-1 text-xs transition-colors ${mono ? "num" : ""} ${
+              active
+                ? "bg-raised font-medium text-ink"
+                : "text-ink-3 hover:text-ink-2"
+            }`}
+          >
+            {o.label}
+            {o.sub && <span className="ml-1 hidden text-ink-3 2xl:inline">{o.sub}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function CompactSelect<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { id: T; label: string; sub?: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <label className="flex min-w-0 items-center gap-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs">
+      <span className="shrink-0 text-ink-3">{label}</span>
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(event) => {
+          const option = options.find((item) => item.id === event.currentTarget.value);
+          if (option) onChange(option.id);
+        }}
+        className="min-w-0 flex-1 bg-transparent font-medium text-ink outline-none"
+      >
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+            {option.sub ? ` · ${option.sub}` : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function StatusDot({ ok, label, title }: { ok: boolean; label: string; title: string }) {
+  return (
+    <span title={title} aria-label={title} className="flex items-center gap-1.5">
+      <span className={`h-1.5 w-1.5 rounded-full ${ok ? "bg-gain" : "bg-loss"}`} />
+      <span className="text-ink-3">{label}</span>
+    </span>
+  );
 }
 
 export function TopBar({
-  overview,
-  health,
   activeTab,
+  health,
   horizon,
   timeframe,
   freshnessStatus,
@@ -65,199 +141,99 @@ export function TopBar({
   lastUpdated,
   wsConnected,
   loading,
-  unackAlertsCount = 0,
   refreshStepLabel,
-  onTabChange,
   onHorizonChange,
   onTimeframeChange,
   onRefresh,
 }: TopBarProps) {
+  const section = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
   const pgOk = health?.postgres.healthy ?? false;
   const redisOk = health?.redis.healthy ?? false;
 
   return (
-    <header className="border-b border-slate-800/80 bg-[#0f1623] px-4 py-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Brand & Benchmark Tape */}
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-md border border-sky-500/30 bg-sky-500/10 text-sky-400">
-              <Activity className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold tracking-tight text-slate-100">
-                  bitStockz
-                </span>
-                <span
-                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${freshnessStyle(
-                    freshnessStatus
-                  )}`}
-                  title={`Provider: ${dataSource}${lastUpdated ? ` | Updated: ${lastUpdated}` : ""}`}
-                >
-                  {freshnessStatus}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Source: <span className="font-mono text-slate-300">{dataSource}</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="hidden h-7 w-px bg-slate-800 xl:block" />
-
-          {/* Live Index Pulse */}
-          <div className="hidden items-center gap-2.5 2xl:flex">
-            {overview?.benchmarks.slice(0, 3).map((b) => {
-              const up = (b.change_pct ?? 0) >= 0;
-              return (
-                <div
-                  key={b.symbol}
-                  className="flex items-center gap-2 rounded border border-slate-800 bg-[#0b0f17] px-2.5 py-1"
-                >
-                  <span className="text-[11px] font-medium text-slate-400">
-                    {b.name}
-                  </span>
-                  <span className="font-mono text-xs font-semibold tabular-nums text-slate-100">
-                    {b.last_price ? b.last_price.toLocaleString("en-IN") : "UNAVAILABLE"}
-                  </span>
-                  {b.change_pct !== null && (
-                    <span
-                      className={`font-mono text-[11px] font-medium tabular-nums ${
-                        up ? "text-emerald-400" : "text-red-400"
-                      }`}
-                    >
-                      {up ? "+" : ""}
-                      {b.change_pct.toFixed(2)}%
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+    <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-4 lg:px-5">
+        <div className="mr-auto min-w-0">
+          <h1 className="truncate text-[15px] font-semibold tracking-tight text-ink">
+            {section.label}
+          </h1>
+          <p className="hidden truncate text-xs text-ink-3 sm:block">{section.hint}</p>
         </div>
 
-        {/* Strategy Horizon + All 8 Timeframes + Incremental Refresh */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-md border border-slate-800 bg-[#0b0f17] p-0.5">
-            {HORIZONS.map((h) => {
-              const active = horizon === h.id;
-              return (
-                <button
-                  key={h.id}
-                  onClick={() => onHorizonChange(h.id)}
-                  className={`rounded px-2 py-1 text-xs font-medium transition ${
-                    active
-                      ? "bg-sky-500/20 text-sky-300"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  <span>{h.label}</span>
-                  <span className="ml-1 text-[10px] opacity-60">{h.sub}</span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto 2xl:hidden">
+          <CompactSelect
+            label="Horizon"
+            options={HORIZONS}
+            value={horizon}
+            onChange={onHorizonChange}
+          />
+          <CompactSelect
+            label="Timeframe"
+            options={TIMEFRAMES.map((tf) => ({ id: tf, label: tf }))}
+            value={timeframe}
+            onChange={onTimeframeChange}
+          />
+        </div>
+        <div className="hidden items-center gap-3 2xl:flex">
+          <Segmented
+            label="Trading style"
+            options={HORIZONS}
+            value={horizon}
+            onChange={onHorizonChange}
+          />
+          <Segmented
+            label="Chart timeframe"
+            options={TIMEFRAMES.map((tf) => ({ id: tf, label: tf }))}
+            value={timeframe}
+            onChange={onTimeframeChange}
+            mono
+          />
+        </div>
 
-          <div className="flex items-center rounded-md border border-slate-800 bg-[#0b0f17] p-0.5">
-            {TIMEFRAMES.map((tf) => (
-              <button
-                key={tf}
-                onClick={() => onTimeframeChange(tf)}
-                className={`rounded px-1.5 py-1 font-mono text-[11px] font-medium transition ${
-                  timeframe === tf
-                    ? "bg-slate-700 text-slate-100"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                {tf}
-              </button>
-            ))}
-          </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={loading}
+          aria-label={refreshStepLabel || "Refresh market data"}
+          className="flex items-center gap-2 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-canvas transition hover:brightness-110 disabled:opacity-60"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          {refreshStepLabel || "Refresh"}
+        </button>
 
-          <button
-            onClick={onRefresh}
-            disabled={loading}
-            title="12-step refresh orchestration: verify providers, fetch delta bars, validate, update DB/indicators, recalculate ML & rankings"
-            className="flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>{refreshStepLabel || "Refresh Market"}</span>
-          </button>
-
-          {/* Infra Telemetry Pills */}
-          <div className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-[#0b0f17] px-2.5 py-1 text-[11px]">
+        <div
+          className="flex items-center gap-3 rounded-lg bg-panel px-3 py-1.5 text-xs ring-1 ring-line"
+          title={`Feed: ${FRESHNESS_LABEL[freshnessStatus] ?? freshnessStatus} via ${dataSource}${
+            lastUpdated ? `. Updated ${new Date(lastUpdated).toLocaleString("en-IN")}` : ""
+          }`}
+        >
+          <span className="flex items-center gap-1.5 font-medium text-ink">
             <span
-              title={`PostgreSQL: ${pgOk ? "Connected" : health?.postgres.detail || "Offline"}`}
-              className="flex items-center gap-1"
-            >
-              <Database className={`h-3 w-3 ${pgOk ? "text-emerald-400" : "text-red-400"}`} />
-              <span className="text-slate-400">PG</span>
-            </span>
-            <span className="text-slate-700">•</span>
-            <span
-              title={`Redis: ${redisOk ? "Connected" : health?.redis.detail || "Offline"}`}
-              className="flex items-center gap-1"
-            >
-              <ShieldCheck className={`h-3 w-3 ${redisOk ? "text-emerald-400" : "text-red-400"}`} />
-              <span className="text-slate-400">RD</span>
-            </span>
-            <span className="text-slate-700">•</span>
-            <span
-              title={
-                wsConnected
-                  ? `WebSocket connected · Feed: ${freshnessStatus} (${dataSource})`
-                  : "WebSocket disconnected"
-              }
-              className="flex items-center gap-1"
-            >
-              <Radio
-                className={`h-3 w-3 ${
-                  wsConnected
-                    ? freshnessStatus === "LIVE"
-                      ? "animate-pulse text-emerald-400"
-                      : "animate-pulse text-amber-300"
-                    : "text-slate-500"
-                }`}
-              />
-              <span className="text-slate-400">WS</span>
-            </span>
-          </div>
+              className={`h-2 w-2 rounded-full ${FRESHNESS_DOT[freshnessStatus] ?? "bg-loss"} ${
+                freshnessStatus === "LIVE" && wsConnected ? "animate-pulse" : ""
+              }`}
+            />
+            {FRESHNESS_LABEL[freshnessStatus] ?? freshnessStatus}
+          </span>
+          <span className="num hidden text-ink-3 xl:inline">{dataSource}</span>
+          <span className="h-3 w-px bg-line" />
+          <StatusDot
+            ok={pgOk}
+            label="Database"
+            title={`PostgreSQL: ${pgOk ? "connected" : health?.postgres.detail || "offline"}`}
+          />
+          <StatusDot
+            ok={redisOk}
+            label="Cache"
+            title={`Redis: ${redisOk ? "connected" : health?.redis.detail || "offline"}`}
+          />
+          <StatusDot
+            ok={wsConnected}
+            label="Stream"
+            title={wsConnected ? "WebSocket connected" : "WebSocket disconnected"}
+          />
         </div>
       </div>
-
-      {/* Primary Terminal Navigation Row */}
-      <nav className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2">
-        <div className="flex flex-wrap items-center gap-1">
-          {NAV_TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onTabChange(tab.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? "border border-sky-500/40 bg-sky-500/15 text-sky-300"
-                    : "border border-transparent text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
-                }`}
-              >
-                {tab.label}
-                {tab.id === "monitoring" && unackAlertsCount > 0 && (
-                  <span className="ml-1.5 rounded-full bg-amber-500/25 px-1.5 py-0.5 font-mono text-[9px] text-amber-300">
-                    {unackAlertsCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        <div className="hidden items-center gap-3 font-mono text-[10px] text-slate-500 md:flex">
-          <span>NSE/BSE REAL-DATA ENGINE</span>
-          <span>•</span>
-          <span>NO FABRICATED SIGNALS OR FICTIONAL RETURNS</span>
-        </div>
-      </nav>
     </header>
   );
 }

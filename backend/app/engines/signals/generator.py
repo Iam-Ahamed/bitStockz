@@ -90,8 +90,17 @@ class SignalGenerationEngine:
             bear_p = 1.0 - bull_p
             per_model = ml.get("per_model_metrics") or {}
             any_cal = bool(per_model) and any(bool(m.get("is_calibrated")) for m in per_model.values())
-            req_bull = float(self.settings.MIN_ML_BULLISH_PROB_FOR_BUY) if any_cal else 0.50
-            req_bear = float(self.settings.MIN_ML_BEARISH_PROB_FOR_SELL) if any_cal else 0.50
+            positive_rate = ml.get("positive_rate")
+            req_bull = (
+                float(positive_rate)
+                if positive_rate is not None
+                else (float(self.settings.MIN_ML_BULLISH_PROB_FOR_BUY) if any_cal else 0.50)
+            )
+            req_bear = (
+                1.0 - float(positive_rate)
+                if positive_rate is not None
+                else (float(self.settings.MIN_ML_BEARISH_PROB_FOR_SELL) if any_cal else 0.50)
+            )
             if proposed_action == SignalAction.BUY and bull_p < req_bull:
                 blocking_reasons.append(
                     f"ML veto: bullish probability {bull_p:.1%} < {req_bull:.1%} required threshold (bearish {bear_p:.1%})."
@@ -117,8 +126,18 @@ class SignalGenerationEngine:
                 if proposed_action == SignalAction.BUY
                 else meta_info.get("bearish_probability")
             )
-            min_meta = float(self.settings.MIN_META_LABEL_PROB)
-            if meta_prob is not None and float(meta_prob) < min_meta:
+            # Beat the candidate set's own hit rate, not a fixed 50% that a low base rate
+            # can never reach.
+            meta_side = "long" if proposed_action == SignalAction.BUY else "short"
+            side_meta = (meta_info.get("sides") or {}).get(meta_side) or {}
+            base_meta = side_meta.get("positive_rate", meta_info.get("positive_rate"))
+            min_meta = (
+                float(base_meta)
+                if base_meta is not None
+                else float(self.settings.MIN_META_LABEL_PROB)
+            )
+            side_validated = (not side_meta) or side_meta.get("status") == "validated"
+            if side_validated and meta_prob is not None and float(meta_prob) < min_meta:
                 side = "target before stop" if proposed_action == SignalAction.BUY else "target before stop (short)"
                 blocking_reasons.append(
                     f"Meta-label veto: P({side}) = {float(meta_prob):.1%} < {min_meta:.1%} required."
@@ -127,13 +146,6 @@ class SignalGenerationEngine:
 
         entry_price = float(technical["close"])
         atr_14 = float(technical["atr_14"])
-
-        # Require single confirmed strategy object when directional trade is proposed
-        if proposed_action != SignalAction.WAIT and best_setup is not None and not best_setup.get("confirmed"):
-            blocking_reasons.append(
-                f"Strategy {best_setup.get('strategy_name')} is unconfirmed Watch only (failed statistical edge gate)."
-            )
-            proposed_action = SignalAction.WAIT
 
         # Run Phase 2 Entry-Quality Gates (using pre-veto directional thesis so diagnostics are always visible)
         prov_risk_per_share = (

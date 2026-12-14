@@ -101,24 +101,31 @@ class EntryQualityEvaluator:
             and rel_vol >= req_rel_vol
         )
 
-        # Gate 1: Premium / Discount
+        # Gate 1: Premium / Discount is a warning; actual supply/demand overlap is
+        # handled as a hard block by the proximity gate below.
         if is_buy:
-            g1_pass = ict_zone != "PREMIUM" or has_bull_breakout
+            g1_pass = True
             g1_reason = (
                 f"SMC zone is {ict_zone}" + (" with confirmed high-volume breakout" if (ict_zone == "PREMIUM" and g1_pass) else "")
-                if g1_pass
-                else f"Long blocked in SMC PREMIUM zone ({ict.get('dealing_position_pct', '')}% of range) without confirmed daily breakout + RelVol>={req_rel_vol:.1f}x (RelVol={rel_vol:.2f}x)."
+                if ict_zone != "PREMIUM" or has_bull_breakout
+                else f"Warning: long entry is in SMC PREMIUM ({ict.get('dealing_position_pct', '')}% of range) without a high-volume breakout (RelVol={rel_vol:.2f}x)."
             )
         else:
-            g1_pass = ict_zone != "DISCOUNT" or has_bear_breakdown
+            g1_pass = True
             g1_reason = (
                 f"SMC zone is {ict_zone}"
-                if g1_pass
-                else f"Short blocked in SMC DISCOUNT zone without confirmed breakdown + RelVol>={req_rel_vol:.1f}x."
+                if ict_zone != "DISCOUNT" or has_bear_breakdown
+                else f"Warning: short entry is in SMC DISCOUNT without a high-volume breakdown (RelVol={rel_vol:.2f}x)."
             )
-        gates.append({"gate": "PREMIUM_DISCOUNT", "passed": g1_pass, "reason": g1_reason})
-        if not g1_pass:
-            blocking.append(g1_reason)
+        gates.append(
+            {
+                "gate": "PREMIUM_DISCOUNT",
+                "passed": g1_pass,
+                "warning": (is_buy and ict_zone == "PREMIUM" and not has_bull_breakout)
+                or (not is_buy and ict_zone == "DISCOUNT" and not has_bear_breakdown),
+                "reason": g1_reason,
+            }
+        )
 
         # Gate 2: Overextension ((close - EMA20)/ATR > 2.0 OR RSI overbought across the MTF ladder)
         max_ext = float(settings.ENTRY_MAX_EMA20_ATR_EXTENSION)
@@ -147,14 +154,14 @@ class EntryQualityEvaluator:
             )
         if is_buy:
             ext_fail = dist_ema20_atr > max_ext
-            g2_pass = not ext_fail and not ladder_overbought
+            g2_pass = True
             if ext_fail:
                 g2_reason = (
-                    f"Overextended above EMA20: (close - EMA20)/ATR = {dist_ema20_atr:.2f} > {max_ext:.1f}. {ladder_txt}"
+                    f"Warning: overextended above EMA20: (close - EMA20)/ATR = {dist_ema20_atr:.2f} > {max_ext:.1f}. {ladder_txt}"
                 )
             elif ladder_overbought:
                 g2_reason = (
-                    f"Multi-timeframe overbought: RSI(14) > {rsi_th:.0f} on {', '.join(overbought_tfs)}. {ladder_txt}"
+                    f"Warning: multi-timeframe overbought: RSI(14) > {rsi_th:.0f} on {', '.join(overbought_tfs)}. {ladder_txt}"
                 )
             else:
                 g2_reason = (
@@ -162,16 +169,17 @@ class EntryQualityEvaluator:
                 )
         else:
             ext_fail = dist_ema20_atr < -max_ext
-            g2_pass = not ext_fail and not ladder_overbought
+            g2_pass = True
             g2_reason = (
-                f"Overextended below EMA20 ({dist_ema20_atr:.2f} ATR) or multi-timeframe oversold. {ladder_txt}"
-                if not g2_pass
+                f"Warning: overextended below EMA20 ({dist_ema20_atr:.2f} ATR) or multi-timeframe oversold. {ladder_txt}"
+                if ext_fail or ladder_overbought
                 else f"Short extension normal ({dist_ema20_atr:.2f} ATR). {ladder_txt}"
             )
         gates.append(
             {
                 "gate": "OVEREXTENSION",
                 "passed": g2_pass,
+                "warning": ext_fail or ladder_overbought,
                 "reason": g2_reason,
                 "mtf_rsi_evaluable": evaluable,
                 "mtf_rsi_timeframes_evaluated": len(rsi_ladder),
@@ -259,49 +267,53 @@ class EntryQualityEvaluator:
         )
         if is_buy:
             ema_struct_ok = ema_20 > ema_50 and ema50_slope > 0
-            g4_pass = ema_struct_ok or has_bull_bos
+            struct_ok = ema_struct_ok or has_bull_bos
             g4_reason = (
                 "HTF bullish structure confirmed (EMA20>EMA50 & rising EMA50 or daily Bullish BOS)."
-                if g4_pass
-                else f"HTF structure unconfirmed (EMA20={ema_20:.2f} vs EMA50={ema_50:.2f}, slope={ema50_slope:+.2f}%, no daily BOS); WATCH only."
+                if struct_ok
+                else f"Warning: HTF structure unconfirmed (EMA20={ema_20:.2f} vs EMA50={ema_50:.2f}, slope={ema50_slope:+.2f}%, no daily BOS)."
             )
         else:
             ema_struct_ok = ema_20 < ema_50 and ema50_slope < 0
-            g4_pass = ema_struct_ok or has_bear_bos
+            struct_ok = ema_struct_ok or has_bear_bos
             g4_reason = (
                 "HTF bearish structure confirmed."
-                if g4_pass
-                else "HTF bearish structure unconfirmed; WATCH only."
+                if struct_ok
+                else "Warning: HTF bearish structure unconfirmed."
             )
-        gates.append({"gate": "HTF_STRUCTURE", "passed": g4_pass, "reason": g4_reason})
-        if not g4_pass:
-            blocking.append(g4_reason)
+        # Structure is advisory: the hard blocks live in supply proximity, event risk and
+        # the minimum reward-to-risk floor, not in a duplicate trend filter.
+        g4_pass = True
+        gates.append(
+            {"gate": "HTF_STRUCTURE", "passed": g4_pass, "warning": not struct_ok, "reason": g4_reason}
+        )
 
         # Gate 5: Market-Beta Adjustment under High Breadth (>75% advancing)
         breadth_th = float(settings.ENTRY_HIGH_BREADTH_PCT)
         min_alpha = float(settings.ENTRY_MIN_BETA_ALPHA_PCT)
         rs_is_beta_explained = False
+        beta_warning = False
         if market_breadth_pct > breadth_th:
             if is_buy and beta_alpha_pct < min_alpha:
-                g5_pass = False
+                beta_warning = True
                 rs_is_beta_explained = True
                 g5_reason = (
-                    f"High market breadth ({market_breadth_pct:.1f}% > {breadth_th:.0f}%): stock move lacks beta-adjusted alpha "
+                    f"Warning: high market breadth ({market_breadth_pct:.1f}% > {breadth_th:.0f}%): stock move lacks beta-adjusted alpha "
                     f"({beta_alpha_pct:+.2f}% < +{min_alpha:.2f}%, beta={beta_vs_nifty:.2f}); move explained by market rally."
                 )
             elif not is_buy and beta_alpha_pct > -min_alpha:
-                g5_pass = False
+                beta_warning = True
                 rs_is_beta_explained = True
-                g5_reason = f"High market breadth ({market_breadth_pct:.1f}%): short lacks negative beta-adjusted alpha ({beta_alpha_pct:+.2f}%)."
+                g5_reason = f"Warning: high market breadth ({market_breadth_pct:.1f}%): short lacks negative beta-adjusted alpha ({beta_alpha_pct:+.2f}%)."
             else:
-                g5_pass = True
                 g5_reason = f"Positive beta-adjusted alpha {beta_alpha_pct:+.2f}% (beta={beta_vs_nifty:.2f}) even under {market_breadth_pct:.1f}% breadth."
         else:
-            g5_pass = True
             g5_reason = f"Normal breadth ({market_breadth_pct:.1f}% <= {breadth_th:.0f}%); beta-adjusted alpha={beta_alpha_pct:+.2f}%."
-        gates.append({"gate": "MARKET_BETA_ALPHA", "passed": g5_pass, "reason": g5_reason})
-        if not g5_pass:
-            blocking.append(g5_reason)
+        # Beta-adjusted alpha stays a ranking input and a warning; it no longer vetoes a trade.
+        g5_pass = True
+        gates.append(
+            {"gate": "MARKET_BETA_ALPHA", "passed": g5_pass, "warning": beta_warning, "reason": g5_reason}
+        )
 
         # Gate 6: Entry Type (BREAKOUT vs PULLBACK vs WATCH — never buy now inside supply)
         bull_fvgs = [f for f in (smc.get("fvgs") or []) if f.get("direction") == "BULLISH" and not f.get("mitigated") and float(f.get("high", 0)) < close]
@@ -354,8 +366,20 @@ class EntryQualityEvaluator:
                     entry_type = "WATCH"
                     g6_reason = "No confirmed breakdown or rally pullback confluence."
 
-        g6_pass = entry_type in ("BREAKOUT", "PULLBACK")
-        gates.append({"gate": "ENTRY_TYPE_CLASSIFIER", "passed": g6_pass, "reason": g6_reason})
+        g6_pass = not in_supply if is_buy else not in_demand
+        g6_reason = (
+            f"Hard block: {g6_reason}"
+            if not g6_pass
+            else (g6_reason if entry_type in ("BREAKOUT", "PULLBACK") else f"Warning: {g6_reason}")
+        )
+        gates.append(
+            {
+                "gate": "ENTRY_TYPE_CLASSIFIER",
+                "passed": g6_pass,
+                "warning": entry_type not in ("BREAKOUT", "PULLBACK") and g6_pass,
+                "reason": g6_reason,
+            }
+        )
         if not g6_pass:
             blocking.append(g6_reason)
 

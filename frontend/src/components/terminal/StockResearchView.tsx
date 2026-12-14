@@ -84,6 +84,9 @@ export function StockResearchView({
           instrument={currentInst}
           symbol={symbol}
           exchange={exchange}
+          timeframe={timeframe}
+          dataBars={analysis?.data_bars ?? null}
+          freshnessStatus={freshnessStatus}
           lastPrice={livePulsePrice ?? analysis?.last_price ?? null}
           technical={analysis?.technical ?? null}
           historicalSignals={historicalSignals}

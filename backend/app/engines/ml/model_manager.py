@@ -20,6 +20,9 @@ MLRUNS_DIR = ARTIFACTS_DIR / "mlruns"
 MODELS_DIR = ARTIFACTS_DIR / "models"
 
 
+POOLED_SYMBOL = "__POOLED__"
+
+
 class ModelManager:
     """Manages MLflow runs, versioned artifacts, production readiness, rollback & drift checks."""
 
@@ -59,6 +62,8 @@ class ModelManager:
         baseline_features: pd.DataFrame,
         params: Dict[str, Any],
         production_ready: bool,
+        auto_promote_if_empty: bool = True,
+        promotion_report: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Log experiment to MLflow and persist a versioned disk bundle for rollback."""
         base_dir = self._model_dir(symbol, horizon)
@@ -96,35 +101,83 @@ class ModelManager:
         except Exception as exc:
             logger.warning("mlflow_log_warning", error=str(exc))
 
-        metadata = {
+        metadata: Dict[str, Any] = {
             "symbol": symbol.upper(),
             "horizon": horizon,
+            "model_scope": "pooled" if symbol.upper() == POOLED_SYMBOL else "symbol",
             "version": version,
             "trained_at_utc": datetime.now(timezone.utc).isoformat(),
-            "production_ready": production_ready,
+            "production_ready": bool(production_ready),
             "metrics": metrics,
             "feature_importance": feature_importance,
+            "params": params,
+            "promotion_report": promotion_report,
             "mlflow_run_id": mlflow_run_id,
         }
         meta_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
-        # Update active pointer when production_ready or if no active version exists yet
+        # Update active pointer when production_ready, or legacy fallback if auto_promote_if_empty=True.
         active_file = base_dir / "active.json"
-        if production_ready or not active_file.exists():
-            active_file.write_text(json.dumps({"active_version": version, **metadata}, indent=2), encoding="utf-8")
+        if production_ready or (auto_promote_if_empty and not active_file.exists()):
+            self.promote_version(
+                symbol=symbol,
+                horizon=horizon,
+                target_version=version,
+                reason="Auto-promoted on save (gates passed)" if production_ready else "Legacy initial active pointer",
+            )
 
         return metadata
+
+    def promote_version(
+        self,
+        symbol: str,
+        horizon: str,
+        target_version: str,
+        reason: str = "",
+    ) -> Dict[str, Any]:
+        """Promote a saved version to active, recording ``previous_active_version`` for rollback."""
+        base_dir = self._model_dir(symbol, horizon)
+        ver_dir = base_dir / target_version
+        meta_file = ver_dir / "metadata.json"
+        if not meta_file.exists():
+            raise FileNotFoundError(f"Version {target_version} not found for {symbol}/{horizon}.")
+        metadata = json.loads(meta_file.read_text(encoding="utf-8"))
+        active_file = base_dir / "active.json"
+        prev_ver: Optional[str] = None
+        if active_file.exists():
+            try:
+                prev_ver = json.loads(active_file.read_text(encoding="utf-8")).get("active_version")
+            except Exception:
+                prev_ver = None
+        payload = {
+            "active_version": target_version,
+            "previous_active_version": prev_ver if prev_ver != target_version else None,
+            "promoted_at_utc": datetime.now(timezone.utc).isoformat(),
+            "promotion_reason": reason,
+            **metadata,
+        }
+        active_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        return payload
 
     def list_versions(self, symbol: str, horizon: str) -> Dict[str, Any]:
         """List all persisted versions and active pointer for a symbol/horizon."""
         base_dir = self._model_dir(symbol, horizon)
         if not base_dir.exists():
-            return {"symbol": symbol.upper(), "horizon": horizon, "active_version": None, "versions": []}
+            return {
+                "symbol": symbol.upper(),
+                "horizon": horizon,
+                "active_version": None,
+                "previous_active_version": None,
+                "versions": [],
+            }
 
         active_file = base_dir / "active.json"
         active_ver = None
+        prev_ver = None
         if active_file.exists():
-            active_ver = json.loads(active_file.read_text(encoding="utf-8")).get("active_version")
+            active_data = json.loads(active_file.read_text(encoding="utf-8"))
+            active_ver = active_data.get("active_version")
+            prev_ver = active_data.get("previous_active_version")
 
         versions: List[Dict[str, Any]] = []
         for d in sorted(base_dir.glob("v*")):
@@ -136,22 +189,39 @@ class ModelManager:
             "symbol": symbol.upper(),
             "horizon": horizon,
             "active_version": active_ver,
+            "previous_active_version": prev_ver,
             "versions": versions,
         }
 
-    def load_active_bundle(self, symbol: str, horizon: str) -> Optional[Dict[str, Any]]:
-        """Load the currently active versioned model bundle."""
+    def get_active_version(self, symbol: str, horizon: str) -> Optional[str]:
+        """Return the active bundle version by reading the pointer only (no bundle load)."""
+        try:
+            active_file = self._model_dir(symbol, horizon) / "active.json"
+            if not active_file.exists():
+                return None
+            return json.loads(active_file.read_text(encoding="utf-8")).get("active_version")
+        except Exception:
+            return None
+
+    def load_active_bundle_with_meta(self, symbol: str, horizon: str) -> tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
+        """Load the currently active versioned model bundle together with its metadata."""
         base_dir = self._model_dir(symbol, horizon)
         active_file = base_dir / "active.json"
         if not active_file.exists():
-            return None
-        active_ver = json.loads(active_file.read_text(encoding="utf-8")).get("active_version")
+            return None, None
+        active_meta = json.loads(active_file.read_text(encoding="utf-8"))
+        active_ver = active_meta.get("active_version")
         if not active_ver:
-            return None
+            return None, None
         bundle_path = base_dir / active_ver / "ensemble_bundle.joblib"
         if not bundle_path.exists():
-            return None
-        return joblib.load(bundle_path)
+            return None, None
+        return joblib.load(bundle_path), active_meta
+
+    def load_active_bundle(self, symbol: str, horizon: str) -> Optional[Dict[str, Any]]:
+        """Load the currently active versioned model bundle."""
+        bundle, _ = self.load_active_bundle_with_meta(symbol, horizon)
+        return bundle
 
     def rollback_to_version(self, symbol: str, horizon: str, target_version: str) -> Dict[str, Any]:
         """Roll back active pointer to a previously validated version."""
@@ -160,10 +230,21 @@ class ModelManager:
         meta_file = ver_dir / "metadata.json"
         if not meta_file.exists():
             raise FileNotFoundError(f"Version {target_version} not found for {symbol}/{horizon}.")
-        metadata = json.loads(meta_file.read_text(encoding="utf-8"))
-        active_file = base_dir / "active.json"
-        active_file.write_text(json.dumps({"active_version": target_version, **metadata}, indent=2), encoding="utf-8")
-        return {"rolled_back_to": target_version, **metadata}
+        payload = self.promote_version(
+            symbol=symbol,
+            horizon=horizon,
+            target_version=target_version,
+            reason=f"Manual/automated rollback to {target_version}",
+        )
+        return {"rolled_back_to": target_version, **payload}
+
+    def rollback_to_previous(self, symbol: str, horizon: str) -> Dict[str, Any]:
+        """Roll back to the last known-good version recorded in ``active.json``."""
+        listing = self.list_versions(symbol, horizon)
+        prev_ver = listing.get("previous_active_version")
+        if not prev_ver:
+            raise ValueError(f"No previous active version available to roll back for {symbol}/{horizon}.")
+        return self.rollback_to_version(symbol, horizon, str(prev_ver))
 
     def check_drift(self, symbol: str, horizon: str, recent_features: pd.DataFrame) -> Dict[str, Any]:
         """Evaluate feature distribution PSI drift against active baseline."""

@@ -226,6 +226,7 @@ export default function StockDetailPage() {
                 side: sig.action === "SELL" ? "SELL" : "BUY",
                 horizon: sig.horizon,
                 strategy_name: sig.strategy_name || "MULTI_ENGINE",
+                signal_id: sig.signal_id,
                 entry_price: sig.risk_plan.entry_price,
                 quantity: qty,
                 stop_loss: sig.risk_plan.stop_loss,

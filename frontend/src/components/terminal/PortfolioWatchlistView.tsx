@@ -129,7 +129,7 @@ export function PortfolioWatchlistView({
       </div>
 
       {/* Personal Watchlists + Saved Stocks + Paper Order Entry */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-3">
         {/* Watchlists */}
         <div className="rounded-lg border border-slate-800 bg-[#0f1623] p-3.5">
           <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">

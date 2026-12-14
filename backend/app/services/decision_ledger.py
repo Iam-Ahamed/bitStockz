@@ -91,6 +91,8 @@ class SignalDecisionLedgerService:
             "horizon": signal.horizon.value,
             "timeframe": signal.timeframe,
             "action": signal.action.value,
+            "decision_tier": signal.decision_tier,
+            "idea_direction": signal.idea_direction,
             "strategy_id": signal.strategy_id or signal.strategy_name or "MULTI_ENGINE_CONFLUENCE",
             "strategy_name": signal.strategy_name or signal.strategy_id or "MULTI_ENGINE_CONFLUENCE",
             "entry_type": signal.entry_type,

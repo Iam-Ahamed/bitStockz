@@ -9,11 +9,14 @@ import {
   LineSeries,
   createChart,
   createSeriesMarkers,
+  type CandlestickData,
+  type HistogramData,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
   type LogicalRange,
+  type MouseEventParams,
   type SeriesMarker,
   type Time,
   type UTCTimestamp,
@@ -25,6 +28,7 @@ import type {
   FreshnessStatus,
   RiskPlan,
 } from "@/types/market";
+import { FRESHNESS_LABEL, fmtPct, fmtPrice, toneOf, toneText } from "@/lib/format";
 
 interface CandlestickChartProps {
   symbol: string;
@@ -37,6 +41,60 @@ interface CandlestickChartProps {
   quality?: DataQualityOut | null;
   loading: boolean;
   livePulsePrice?: number | null;
+}
+
+/** Chart palette. Mirrors the CSS tokens in globals.css (canvas can't read CSS variables). */
+const C = {
+  panel: "#12171d",
+  line: "#242c35",
+  grid: "rgba(255, 255, 255, 0.045)",
+  text: "#7d8896",
+  accent: "#8fa3ff",
+  gain: "#46d39a",
+  loss: "#f77d76",
+  ema9: "#8fa3ff",
+  ema21: "#f0b45a",
+  ema50: "#e58bb0",
+  vwap: "#7fd3d8",
+  avwap: "#c9a7ff",
+};
+
+type SubPane = "NONE" | "RSI" | "MACD" | "ADX" | "ATR";
+type Legend = { o: number; h: number; l: number; c: number; v: number | null };
+
+/**
+ * lightweight-charts draws on a <canvas>, which cannot resolve `var(--font-mono)`.
+ * Read the real font stack that next/font generated instead.
+ */
+function resolveMonoFont(el: HTMLElement): string {
+  const v = getComputedStyle(el).getPropertyValue("--font-num").trim();
+  return v || "ui-monospace, Menlo, monospace";
+}
+
+function baseOptions(el: HTMLElement) {
+  return {
+    autoSize: true,
+    layout: {
+      background: { type: ColorType.Solid, color: C.panel },
+      textColor: C.text,
+      fontFamily: resolveMonoFont(el),
+      fontSize: 11,
+    },
+    grid: {
+      vertLines: { color: C.grid },
+      horzLines: { color: C.grid },
+    },
+    rightPriceScale: { borderColor: C.line },
+    timeScale: { borderColor: C.line, timeVisible: true, secondsVisible: false },
+  };
+}
+
+function fmtVol(v: number | null): string {
+  if (v === null) return "—";
+  if (v >= 1e7) return `${(v / 1e7).toFixed(2)} Cr`;
+  if (v >= 1e5) return `${(v / 1e5).toFixed(2)} L`;
+  if (v >= 1e3) return `${(v / 1e3).toFixed(1)} K`;
+  return v.toFixed(0);
 }
 
 export function CandlestickChart({
@@ -64,6 +122,8 @@ export function CandlestickChart({
   const avwapRef = useRef<ISeriesApi<"Line"> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const markersApiRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  // Only re-fit the view when the dataset itself changes, not when an overlay is toggled.
+  const fitKeyRef = useRef<string>("");
 
   const [showEMA, setShowEMA] = useState(true);
   const [showVWAP, setShowVWAP] = useState(true);
@@ -72,56 +132,48 @@ export function CandlestickChart({
   const [showLiq, setShowLiq] = useState(true);
   const [showStructure, setShowStructure] = useState(true);
   const [showAvwap, setShowAvwap] = useState(true);
-  const [subPane, setSubPane] = useState<"NONE" | "RSI" | "MACD" | "ADX" | "ATR">("RSI");
+  const [subPane, setSubPane] = useState<SubPane>("RSI");
+  const [hover, setHover] = useState<Legend | null>(null);
 
-  // 1. Initialize main chart ONCE (no full teardown on overlay/candle updates)
+  // 1. Initialise the main chart once.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const chart = createChart(container, {
-      width: container.clientWidth,
-      height: 400,
-      layout: {
-        background: { type: ColorType.Solid, color: "#0b0f17" },
-        textColor: "#94a3b8",
-        fontFamily: "var(--font-mono), monospace",
-      },
-      grid: {
-        vertLines: { color: "rgba(30, 41, 59, 0.45)" },
-        horzLines: { color: "rgba(30, 41, 59, 0.45)" },
-      },
+      ...baseOptions(container),
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: "#38bdf8", width: 1, style: 2 },
-        horzLine: { color: "#38bdf8", width: 1, style: 2 },
+        vertLine: { color: C.accent, width: 1, style: 2, labelBackgroundColor: "#323c47" },
+        horzLine: { color: C.accent, width: 1, style: 2, labelBackgroundColor: "#323c47" },
       },
-      rightPriceScale: { borderColor: "#1e293b" },
-      timeScale: { borderColor: "#1e293b", timeVisible: true, secondsVisible: false },
     });
     chartRef.current = chart;
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: "#10b981",
-      downColor: "#ef4444",
+      upColor: C.gain,
+      downColor: C.loss,
       borderVisible: false,
-      wickUpColor: "#10b981",
-      wickDownColor: "#ef4444",
+      wickUpColor: C.gain,
+      wickDownColor: C.loss,
     });
     candleSeriesRef.current = candleSeries;
 
     const volumeSeries = chart.addSeries(HistogramSeries, {
       priceFormat: { type: "volume" },
       priceScaleId: "volume",
+      lastValueVisible: false,
+      priceLineVisible: false,
     });
-    chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
     volumeSeriesRef.current = volumeSeries;
 
-    ema9Ref.current = chart.addSeries(LineSeries, { color: "#38bdf8", lineWidth: 1, title: "EMA 9" });
-    ema21Ref.current = chart.addSeries(LineSeries, { color: "#f59e0b", lineWidth: 1, title: "EMA 21" });
-    ema50Ref.current = chart.addSeries(LineSeries, { color: "#fb7185", lineWidth: 1, lineStyle: 1, title: "EMA 50" });
-    vwapRef.current = chart.addSeries(LineSeries, { color: "#a78bfa", lineWidth: 1, lineStyle: 2, title: "VWAP" });
-    avwapRef.current = chart.addSeries(LineSeries, { color: "#ec4899", lineWidth: 1, lineStyle: 1, title: "AVWAP" });
+    const line = { lastValueVisible: false, priceLineVisible: false } as const;
+    ema9Ref.current = chart.addSeries(LineSeries, { ...line, color: C.ema9, lineWidth: 1, title: "EMA 9" });
+    ema21Ref.current = chart.addSeries(LineSeries, { ...line, color: C.ema21, lineWidth: 1, title: "EMA 21" });
+    ema50Ref.current = chart.addSeries(LineSeries, { ...line, color: C.ema50, lineWidth: 1, lineStyle: 1, title: "EMA 50" });
+    vwapRef.current = chart.addSeries(LineSeries, { ...line, color: C.vwap, lineWidth: 1, lineStyle: 2, title: "VWAP" });
+    avwapRef.current = chart.addSeries(LineSeries, { ...line, color: C.avwap, lineWidth: 1, lineStyle: 1, title: "AVWAP" });
     markersApiRef.current = createSeriesMarkers(candleSeries, []);
 
     const handleRangeSync = (range: LogicalRange | null) => {
@@ -135,32 +187,42 @@ export function CandlestickChart({
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(handleRangeSync);
 
-    const handleResize = () => {
-      if (containerRef.current && chartRef.current) {
-        chartRef.current.applyOptions({ width: containerRef.current.clientWidth });
+    const handleCrosshair = (param: MouseEventParams<Time>) => {
+      const cs = candleSeriesRef.current;
+      const vs = volumeSeriesRef.current;
+      if (!cs || !param.time || !param.seriesData) {
+        setHover(null);
+        return;
       }
+      const d = param.seriesData.get(cs) as CandlestickData<Time> | undefined;
+      if (!d || !("open" in d)) {
+        setHover(null);
+        return;
+      }
+      const vol = vs ? (param.seriesData.get(vs) as HistogramData<Time> | undefined) : undefined;
+      setHover({ o: d.open, h: d.high, l: d.low, c: d.close, v: vol?.value ?? null });
     };
-    window.addEventListener("resize", handleResize);
+    chart.subscribeCrosshairMove(handleCrosshair);
 
     return () => {
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRangeSync);
-      window.removeEventListener("resize", handleResize);
+      chart.unsubscribeCrosshairMove(handleCrosshair);
       chart.remove();
       chartRef.current = null;
       candleSeriesRef.current = null;
+      volumeSeriesRef.current = null;
       priceLinesRef.current = [];
       markersApiRef.current = null;
     };
   }, []);
 
-  // 2. Sync OHLCV candles, indicator curves, S/R, Liquidity Pools, and OB/FVG bounding zones without tearing down chart
+  // 2. Push candles, indicator curves and overlays without tearing the chart down.
   useEffect(() => {
     const chart = chartRef.current;
     const candleSeries = candleSeriesRef.current;
     const volumeSeries = volumeSeriesRef.current;
     if (!chart || !candleSeries || !volumeSeries) return;
 
-    // Clear previous horizontal price lines
     for (const pl of priceLinesRef.current) {
       try {
         candleSeries.removePriceLine(pl);
@@ -195,20 +257,27 @@ export function CandlestickChart({
       candles.map((c) => ({
         time: c.time as UTCTimestamp,
         value: c.volume,
-        color: c.close >= c.open ? "rgba(16, 185, 129, 0.28)" : "rgba(239, 68, 68, 0.28)",
+        color: c.close >= c.open ? "rgba(70, 211, 154, 0.22)" : "rgba(247, 125, 118, 0.22)",
       }))
     );
 
-    ema9Ref.current?.setData(showEMA ? candles.filter((c) => c.ema_9 !== null).map((c) => ({ time: c.time as UTCTimestamp, value: c.ema_9 as number })) : []);
-    ema21Ref.current?.setData(showEMA ? candles.filter((c) => c.ema_21 !== null).map((c) => ({ time: c.time as UTCTimestamp, value: c.ema_21 as number })) : []);
-    ema50Ref.current?.setData(showEMA ? candles.filter((c) => c.ema_50 !== null).map((c) => ({ time: c.time as UTCTimestamp, value: c.ema_50 as number })) : []);
-    vwapRef.current?.setData(showVWAP ? candles.filter((c) => c.vwap !== null).map((c) => ({ time: c.time as UTCTimestamp, value: c.vwap as number })) : []);
+    const toLine = (pick: (c: CandleBar) => number | null | undefined) =>
+      candles
+        .filter((c) => pick(c) !== null && pick(c) !== undefined)
+        .map((c) => ({ time: c.time as UTCTimestamp, value: pick(c) as number }));
+
+    ema9Ref.current?.setData(showEMA ? toLine((c) => c.ema_9) : []);
+    ema21Ref.current?.setData(showEMA ? toLine((c) => c.ema_21) : []);
+    ema50Ref.current?.setData(showEMA ? toLine((c) => c.ema_50) : []);
+    vwapRef.current?.setData(showVWAP ? toLine((c) => c.vwap) : []);
 
     const minTime = candles[0].time;
     const maxTime = candles[candles.length - 1].time;
     avwapRef.current?.setData(
       showAvwap && overlays?.anchored_vwap?.length
-        ? overlays.anchored_vwap.filter((p) => p.time >= minTime && p.time <= maxTime).map((p) => ({ time: p.time as UTCTimestamp, value: p.value }))
+        ? overlays.anchored_vwap
+            .filter((p) => p.time >= minTime && p.time <= maxTime)
+            .map((p) => ({ time: p.time as UTCTimestamp, value: p.value }))
         : []
     );
 
@@ -219,7 +288,7 @@ export function CandlestickChart({
         .map((m) => ({
           time: m.time as UTCTimestamp,
           position: m.direction === "BULLISH" ? "belowBar" : "aboveBar",
-          color: m.direction === "BULLISH" ? "#10b981" : "#ef4444",
+          color: m.direction === "BULLISH" ? C.gain : C.loss,
           shape: m.direction === "BULLISH" ? "arrowUp" : "arrowDown",
           text: m.label,
         }));
@@ -237,7 +306,7 @@ export function CandlestickChart({
         if (!lvl.confirmed) continue;
         addLine({
           price: lvl.price,
-          color: lvl.level_type === "SUPPORT" ? "rgba(16, 185, 129, 0.55)" : "rgba(239, 68, 68, 0.55)",
+          color: lvl.level_type === "SUPPORT" ? "rgba(70, 211, 154, 0.55)" : "rgba(247, 125, 118, 0.55)",
           lineWidth: 1,
           lineStyle: 3,
           axisLabelVisible: true,
@@ -251,7 +320,7 @@ export function CandlestickChart({
         if (!lq.confirmed) continue;
         addLine({
           price: lq.price,
-          color: "rgba(56, 189, 248, 0.5)",
+          color: "rgba(143, 163, 255, 0.5)",
           lineWidth: 1,
           lineStyle: 1,
           axisLabelVisible: true,
@@ -260,36 +329,39 @@ export function CandlestickChart({
       }
     }
 
-    // Confirmed Order Blocks & FVG Zone Upper/Lower Bounds + CE midpoint
     if (showOBFVG && overlays) {
       for (const ob of (overlays.order_blocks || []).slice(-2)) {
         if (!ob.confirmed) continue;
-        const color = ob.direction === "BULLISH" ? "rgba(34, 211, 238, 0.72)" : "rgba(244, 63, 94, 0.72)";
+        const color = ob.direction === "BULLISH" ? "rgba(127, 211, 216, 0.75)" : "rgba(229, 139, 176, 0.75)";
         addLine({ price: ob.high, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `${ob.label} HI` });
         addLine({ price: ob.low, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `${ob.label} LO` });
       }
       for (const fvg of (overlays.fvg_zones || []).slice(-2)) {
         if (!fvg.confirmed) continue;
-        addLine({ price: fvg.high, color: "rgba(168, 85, 247, 0.68)", lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: `${fvg.label} HI` });
-        addLine({ price: fvg.low, color: "rgba(168, 85, 247, 0.68)", lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: `${fvg.label} LO` });
+        addLine({ price: fvg.high, color: "rgba(201, 167, 255, 0.7)", lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: `${fvg.label} HI` });
+        addLine({ price: fvg.low, color: "rgba(201, 167, 255, 0.7)", lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: `${fvg.label} LO` });
         if (fvg.midpoint !== null) {
-          addLine({ price: fvg.midpoint, color: "rgba(192, 132, 252, 0.5)", lineWidth: 1, lineStyle: 4, axisLabelVisible: false, title: `${fvg.label} CE` });
+          addLine({ price: fvg.midpoint, color: "rgba(201, 167, 255, 0.45)", lineWidth: 1, lineStyle: 4, axisLabelVisible: false, title: `${fvg.label} CE` });
         }
       }
     }
 
     if (riskPlan && riskPlan.approved) {
-      addLine({ price: riskPlan.entry_price, color: "#e2e8f0", lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: "ENTRY" });
-      if (riskPlan.stop_loss) addLine({ price: riskPlan.stop_loss, color: "#ef4444", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "STOP" });
-      if (riskPlan.target_1) addLine({ price: riskPlan.target_1, color: "#10b981", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "T1" });
-      if (riskPlan.target_2) addLine({ price: riskPlan.target_2, color: "#38bdf8", lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: "T2" });
-      if (riskPlan.target_3) addLine({ price: riskPlan.target_3, color: "#818cf8", lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: "T3" });
+      addLine({ price: riskPlan.entry_price, color: "#e9edf1", lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: "Entry" });
+      if (riskPlan.stop_loss) addLine({ price: riskPlan.stop_loss, color: C.loss, lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "Stop" });
+      if (riskPlan.target_1) addLine({ price: riskPlan.target_1, color: C.gain, lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "T1" });
+      if (riskPlan.target_2) addLine({ price: riskPlan.target_2, color: C.accent, lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: "T2" });
+      if (riskPlan.target_3) addLine({ price: riskPlan.target_3, color: C.avwap, lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title: "T3" });
     }
 
-    chart.timeScale().fitContent();
-  }, [candles, riskPlan, overlays, showEMA, showVWAP, showSR, showOBFVG, showLiq, showStructure, showAvwap]);
+    const fitKey = `${symbol}|${timeframe}|${minTime}|${candles.length}`;
+    if (fitKeyRef.current !== fitKey) {
+      fitKeyRef.current = fitKey;
+      chart.timeScale().fitContent();
+    }
+  }, [candles, riskPlan, overlays, symbol, timeframe, showEMA, showVWAP, showSR, showOBFVG, showLiq, showStructure, showAvwap]);
 
-  // 3. Real-time last candle update when live WS quote arrives
+  // 3. Real-time last candle update when a live quote arrives.
   useEffect(() => {
     const cs = candleSeriesRef.current;
     if (!cs || livePulsePrice === null || livePulsePrice === undefined || candles.length === 0) return;
@@ -307,7 +379,7 @@ export function CandlestickChart({
     }
   }, [livePulsePrice, candles]);
 
-  // 4. Synchronized Sub-Pane Oscillator Chart (RSI / MACD / ADX / ATR)
+  // 4. Synchronised indicator pane (RSI / MACD / ADX / ATR).
   useEffect(() => {
     const subEl = subContainerRef.current;
     if (!subEl || subPane === "NONE" || candles.length === 0) {
@@ -315,28 +387,19 @@ export function CandlestickChart({
       return;
     }
 
-    const subChart = createChart(subEl, {
-      width: subEl.clientWidth,
-      height: 130,
-      layout: {
-        background: { type: ColorType.Solid, color: "#0b0f17" },
-        textColor: "#94a3b8",
-        fontFamily: "var(--font-mono), monospace",
-      },
-      grid: {
-        vertLines: { color: "rgba(30, 41, 59, 0.35)" },
-        horzLines: { color: "rgba(30, 41, 59, 0.35)" },
-      },
-      rightPriceScale: { borderColor: "#1e293b" },
-      timeScale: { borderColor: "#1e293b", timeVisible: true, secondsVisible: false },
-    });
+    const subChart = createChart(subEl, baseOptions(subEl));
     subChartRef.current = subChart;
 
+    const num = (pick: (c: CandleBar) => number | null | undefined) =>
+      candles
+        .filter((c) => pick(c) !== undefined && pick(c) !== null)
+        .map((c) => ({ time: c.time as UTCTimestamp, value: pick(c) as number }));
+
     if (subPane === "RSI") {
-      const s = subChart.addSeries(LineSeries, { color: "#38bdf8", lineWidth: 2, title: "RSI(14)" });
-      s.setData(candles.filter((c) => c.rsi_14 !== undefined && c.rsi_14 !== null).map((c) => ({ time: c.time as UTCTimestamp, value: c.rsi_14 as number })));
-      s.createPriceLine({ price: 70, color: "rgba(239,68,68,0.45)", lineWidth: 1, lineStyle: 2, title: "70" });
-      s.createPriceLine({ price: 30, color: "rgba(16,185,129,0.45)", lineWidth: 1, lineStyle: 2, title: "30" });
+      const s = subChart.addSeries(LineSeries, { color: C.accent, lineWidth: 2, title: "RSI 14" });
+      s.setData(num((c) => c.rsi_14));
+      s.createPriceLine({ price: 70, color: "rgba(247,125,118,0.45)", lineWidth: 1, lineStyle: 2, title: "70" });
+      s.createPriceLine({ price: 30, color: "rgba(70,211,154,0.45)", lineWidth: 1, lineStyle: 2, title: "30" });
     } else if (subPane === "MACD") {
       const hist = subChart.addSeries(HistogramSeries, { title: "Hist" });
       hist.setData(
@@ -345,20 +408,17 @@ export function CandlestickChart({
           .map((c) => ({
             time: c.time as UTCTimestamp,
             value: c.macd_hist as number,
-            color: (c.macd_hist as number) >= 0 ? "rgba(16,185,129,0.55)" : "rgba(239,68,68,0.55)",
+            color: (c.macd_hist as number) >= 0 ? "rgba(70,211,154,0.55)" : "rgba(247,125,118,0.55)",
           }))
       );
-      const macdLine = subChart.addSeries(LineSeries, { color: "#38bdf8", lineWidth: 1, title: "MACD" });
-      macdLine.setData(candles.filter((c) => c.macd !== undefined && c.macd !== null).map((c) => ({ time: c.time as UTCTimestamp, value: c.macd as number })));
-      const sigLine = subChart.addSeries(LineSeries, { color: "#f59e0b", lineWidth: 1, title: "Signal" });
-      sigLine.setData(candles.filter((c) => c.macd_signal !== undefined && c.macd_signal !== null).map((c) => ({ time: c.time as UTCTimestamp, value: c.macd_signal as number })));
+      subChart.addSeries(LineSeries, { color: C.accent, lineWidth: 1, title: "MACD" }).setData(num((c) => c.macd));
+      subChart.addSeries(LineSeries, { color: C.ema21, lineWidth: 1, title: "Signal" }).setData(num((c) => c.macd_signal));
     } else if (subPane === "ADX") {
-      const s = subChart.addSeries(LineSeries, { color: "#f59e0b", lineWidth: 2, title: "ADX(14)" });
-      s.setData(candles.filter((c) => c.adx_14 !== undefined && c.adx_14 !== null).map((c) => ({ time: c.time as UTCTimestamp, value: c.adx_14 as number })));
-      s.createPriceLine({ price: 25, color: "rgba(56,189,248,0.45)", lineWidth: 1, lineStyle: 2, title: "25 Trend" });
+      const s = subChart.addSeries(LineSeries, { color: C.ema21, lineWidth: 2, title: "ADX 14" });
+      s.setData(num((c) => c.adx_14));
+      s.createPriceLine({ price: 25, color: "rgba(143,163,255,0.45)", lineWidth: 1, lineStyle: 2, title: "25 trend" });
     } else if (subPane === "ATR") {
-      const s = subChart.addSeries(LineSeries, { color: "#a78bfa", lineWidth: 2, title: "ATR(14)" });
-      s.setData(candles.filter((c) => c.atr_14 !== undefined && c.atr_14 !== null).map((c) => ({ time: c.time as UTCTimestamp, value: c.atr_14 as number })));
+      subChart.addSeries(LineSeries, { color: C.avwap, lineWidth: 2, title: "ATR 14" }).setData(num((c) => c.atr_14));
     }
 
     const syncMainRange = chartRef.current?.timeScale().getVisibleLogicalRange();
@@ -378,13 +438,8 @@ export function CandlestickChart({
     };
     subChart.timeScale().subscribeVisibleLogicalRangeChange(handleSubRange);
 
-    const onResizeSub = () => {
-      if (subContainerRef.current) subChart.applyOptions({ width: subContainerRef.current.clientWidth });
-    };
-    window.addEventListener("resize", onResizeSub);
     return () => {
       subChart.timeScale().unsubscribeVisibleLogicalRangeChange(handleSubRange);
-      window.removeEventListener("resize", onResizeSub);
       subChart.remove();
       subChartRef.current = null;
     };
@@ -394,117 +449,142 @@ export function CandlestickChart({
   const prevBar = candles[candles.length - 2];
   const displayPrice = livePulsePrice ?? latestBar?.close ?? null;
   const chgPct =
-    displayPrice !== null && prevBar?.close
-      ? ((displayPrice / prevBar.close) - 1) * 100
-      : null;
+    displayPrice !== null && prevBar?.close ? (displayPrice / prevBar.close - 1) * 100 : null;
+  const legend: Legend | null =
+    hover ??
+    (latestBar
+      ? { o: latestBar.open, h: latestBar.high, l: latestBar.low, c: displayPrice ?? latestBar.close, v: latestBar.volume }
+      : null);
+
+  const overlayToggles = [
+    { label: "EMA", color: C.ema9, on: showEMA, toggle: () => setShowEMA((v) => !v), title: "Exponential moving averages 9, 21, 50" },
+    { label: "VWAP", color: C.vwap, on: showVWAP, toggle: () => setShowVWAP((v) => !v), title: "Volume-weighted average price" },
+    { label: "AVWAP", color: C.avwap, on: showAvwap, toggle: () => setShowAvwap((v) => !v), title: "Anchored VWAP" },
+    { label: "Structure", color: C.gain, on: showStructure, toggle: () => setShowStructure((v) => !v), title: "Break of structure and change of character" },
+    { label: "Support/Resistance", color: C.loss, on: showSR, toggle: () => setShowSR((v) => !v), title: "Confirmed support and resistance levels" },
+    { label: "Order blocks / FVG", color: C.ema50, on: showOBFVG, toggle: () => setShowOBFVG((v) => !v), title: "Order blocks and fair value gaps" },
+    { label: "Liquidity", color: C.accent, on: showLiq, toggle: () => setShowLiq((v) => !v), title: "Liquidity pools" },
+  ];
+
+  const freshDot =
+    freshnessStatus === "LIVE"
+      ? "bg-gain"
+      : freshnessStatus === "DELAYED"
+        ? "bg-warn"
+        : freshnessStatus === "HISTORICAL_EOD"
+          ? "bg-accent"
+          : "bg-loss";
 
   return (
-    <div className="rounded-lg border border-slate-800/90 bg-[#0f1623]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-4 py-2.5">
-        <div className="flex items-center gap-3">
-          <span className="font-mono text-sm font-bold text-slate-100">
-            {symbol}
-          </span>
-          <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
-            {timeframe}
-          </span>
-          <span
-            className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-              freshnessStatus === "LIVE"
-                ? "bg-emerald-500/15 text-emerald-400"
-                : freshnessStatus === "DELAYED"
-                  ? "bg-amber-500/15 text-amber-300"
-                  : freshnessStatus === "HISTORICAL_EOD"
-                    ? "bg-sky-500/15 text-sky-300"
-                    : "bg-red-500/15 text-red-400"
-            }`}
-          >
-            {freshnessStatus} • {dataSource}
-          </span>
+    <section className="overflow-hidden rounded-xl border border-line bg-panel">
+      {/* Title + live price */}
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pb-2 pt-3.5">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="num text-lg font-semibold tracking-tight text-ink">{symbol}</h2>
+          <span className="num rounded bg-raised px-1.5 py-px text-xs text-ink-2">{timeframe}</span>
           {displayPrice !== null && (
-            <div className="flex items-baseline gap-2 font-mono tabular-nums">
-              <span className="text-sm font-semibold text-slate-100">
-                ₹{displayPrice.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-              </span>
+            <span className="flex items-baseline gap-2">
+              <span className="num text-xl font-semibold text-ink">{fmtPrice(displayPrice)}</span>
               {chgPct !== null && (
-                <span
-                  className={`text-xs font-medium ${
-                    chgPct >= 0 ? "text-emerald-400" : "text-red-400"
-                  }`}
-                >
-                  {chgPct >= 0 ? "+" : ""}
-                  {chgPct.toFixed(2)}%
-                </span>
+                <span className={`num text-sm font-medium ${toneText[toneOf(chgPct)]}`}>{fmtPct(chgPct)}</span>
               )}
-            </div>
+            </span>
           )}
         </div>
+        <div className="flex items-center gap-2 text-xs text-ink-2">
+          <span className={`h-2 w-2 rounded-full ${freshDot}`} />
+          {FRESHNESS_LABEL[freshnessStatus] ?? freshnessStatus}
+          <span className="text-ink-3">via {dataSource}</span>
+          {loading && <span className="text-accent">Syncing…</span>}
+        </div>
+      </div>
 
-        {/* Confirmed Chart Overlay & Indicator Toggles */}
-        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-          {[
-            { label: "EMA", on: showEMA, toggle: () => setShowEMA((v) => !v) },
-            { label: "VWAP", on: showVWAP, toggle: () => setShowVWAP((v) => !v) },
-            { label: "BOS/CHoCH", on: showStructure, toggle: () => setShowStructure((v) => !v) },
-            { label: "S/R", on: showSR, toggle: () => setShowSR((v) => !v) },
-            { label: "OB/FVG", on: showOBFVG, toggle: () => setShowOBFVG((v) => !v) },
-            { label: "LIQ", on: showLiq, toggle: () => setShowLiq((v) => !v) },
-            { label: "AVWAP", on: showAvwap, toggle: () => setShowAvwap((v) => !v) },
-          ].map((btn) => (
+      {/* Crosshair legend */}
+      <div className="num flex min-h-5 flex-wrap gap-x-4 gap-y-0.5 px-4 pb-2 text-xs">
+        {legend ? (
+          <>
+            <span><span className="text-ink-3">O </span><span className="text-ink-2">{legend.o.toFixed(2)}</span></span>
+            <span><span className="text-ink-3">H </span><span className="text-ink-2">{legend.h.toFixed(2)}</span></span>
+            <span><span className="text-ink-3">L </span><span className="text-ink-2">{legend.l.toFixed(2)}</span></span>
+            <span><span className="text-ink-3">C </span><span className="text-ink-2">{legend.c.toFixed(2)}</span></span>
+            <span><span className="text-ink-3">Vol </span><span className="text-ink-2">{fmtVol(legend.v)}</span></span>
+          </>
+        ) : (
+          <span className="text-ink-3">&nbsp;</span>
+        )}
+      </div>
+
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-y border-line px-4 py-2">
+        <div role="group" aria-label="Chart overlays" className="flex flex-wrap items-center gap-1.5">
+          {overlayToggles.map((btn) => (
             <button
               key={btn.label}
               type="button"
+              title={btn.title}
+              aria-pressed={btn.on}
               onClick={btn.toggle}
-              className={`rounded border px-1.5 py-0.5 transition ${
-                btn.on
-                  ? "border-sky-500/40 bg-sky-500/15 text-sky-300"
-                  : "border-slate-800 bg-[#0b0f17] text-slate-500"
+              className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors ${
+                btn.on ? "bg-raised text-ink" : "text-ink-3 hover:text-ink-2"
               }`}
             >
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: btn.on ? btn.color : "transparent", boxShadow: `inset 0 0 0 1.5px ${btn.color}` }}
+              />
               {btn.label}
             </button>
           ))}
-          <span className="mx-1 text-slate-700">|</span>
+        </div>
+        <div role="group" aria-label="Indicator pane" className="flex items-center rounded-lg bg-canvas p-0.5">
           {(["RSI", "MACD", "ADX", "ATR", "NONE"] as const).map((pane) => (
             <button
               key={pane}
               type="button"
+              aria-pressed={subPane === pane}
               onClick={() => setSubPane(pane)}
-              className={`rounded border px-1.5 py-0.5 transition ${
-                subPane === pane
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  : "border-slate-800 bg-[#0b0f17] text-slate-500"
+              className={`rounded-md px-2 py-0.5 text-xs transition-colors ${
+                subPane === pane ? "bg-raised font-medium text-ink" : "text-ink-3 hover:text-ink-2"
               }`}
             >
-              {pane}
+              {pane === "NONE" ? "Off" : pane}
             </button>
           ))}
-          {loading && <span className="ml-1 text-sky-400">Syncing...</span>}
         </div>
       </div>
 
       {quality?.is_stale && (
-        <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-1.5 text-[11px] text-red-300">
-          STALE DATA WARNING: {quality.stale_reason || "Feed is stale; fresh directional signals blocked."}
+        <div role="alert" className="border-b border-loss/30 bg-loss/10 px-4 py-2 text-[13px] text-loss">
+          <strong className="font-semibold">This data is stale.</strong>{" "}
+          {quality.stale_reason || "New directional signals are blocked until the feed recovers."}
         </div>
       )}
 
-      <div className="relative p-2">
-        <div ref={containerRef} className="h-[400px] w-full" />
+      <div className="relative">
+        <div ref={containerRef} className="h-[360px] w-full md:h-[460px]" />
         {subPane !== "NONE" && candles.length > 0 && (
-          <div className="mt-1 border-t border-slate-800/80 pt-1">
-            <div className="px-2 font-mono text-[9px] uppercase text-slate-500">
-              Sub-Pane Indicator: {subPane}
-            </div>
-            <div ref={subContainerRef} className="h-[130px] w-full" />
+          <div className="border-t border-line">
+            <div ref={subContainerRef} className="h-[140px] w-full" />
           </div>
         )}
         {candles.length === 0 && !loading && (
-          <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-500">
-            Live/historical candles unavailable for {symbol} ({timeframe}).
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center">
+            <p className="text-sm font-medium text-ink">No candles for {symbol} on the {timeframe} timeframe</p>
+            <p className="text-[13px] text-ink-3">Try another timeframe, or use Refresh to pull the latest bars.</p>
+          </div>
+        )}
+        {candles.length === 0 && loading && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-accent" />
+            <p className="text-[13px] text-ink-3">Loading {symbol} candles on the {timeframe} timeframe…</p>
+          </div>
+        )}
+        {loading && candles.length > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-raised">
+            <div className="h-full w-1/3 animate-pulse bg-accent" />
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

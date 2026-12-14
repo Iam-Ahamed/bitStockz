@@ -24,8 +24,10 @@ STAGE_ORDER: tuple[str, ...] = (
     "LEVEL_SOURCE",
 )
 
-# Regimes in which no new directional risk may be taken.
-BLOCKING_REGIMES: frozenset[str] = frozenset({"UNUSUAL_MARKET_CONDITIONS"})
+# Regimes in which a directional trade may only be taken at reduced size and a raised R:R
+# floor.  They are handled by the risk engine (UNUSUAL_REGIME_SIZE_MULT / _MIN_RR) and the
+# RISK_GATE stage, not by a blanket block, so those policy settings stay reachable.
+CAUTION_REGIMES: frozenset[str] = frozenset({"UNUSUAL_MARKET_CONDITIONS"})
 
 # Entry types that represent an actual trigger rather than a pending watch level.
 TRIGGER_ENTRY_TYPES: frozenset[str] = frozenset({"BREAKOUT", "PULLBACK"})
@@ -73,6 +75,7 @@ class ArbitrationChain:
         direction = ctx.direction
         signal = ctx.signal
         plan = getattr(signal, "risk_plan", None)
+        rr = getattr(plan, "risk_reward_ratio", None)
 
         reasons_pass: List[str] = []
         reasons_block: List[str] = []
@@ -116,25 +119,33 @@ class ArbitrationChain:
             )
         )
 
-        # 2. Regime: no new directional risk in hostile regimes.
+        # 2. Regime: hostile regimes cut size and raise the R:R floor instead of blocking.
         regime = str(ctx.regime or "UNKNOWN").upper()
-        regime_ok = regime not in BLOCKING_REGIMES
-        stage_results.append(
-            (
-                "REGIME",
-                regime_ok,
-                f"Regime {regime} permits directional risk." if regime_ok else f"Regime {regime} blocks new directional risk.",
+        caution = regime in CAUTION_REGIMES
+        required_rr = float(settings.MIN_RISK_REWARD_RATIO)
+        if caution:
+            required_rr = max(
+                required_rr,
+                float(settings.UNUSUAL_REGIME_MIN_RR),
             )
-        )
+            regime_detail = (
+                f"Regime {regime} allows directional risk at "
+                f"{float(settings.UNUSUAL_REGIME_SIZE_MULT):.0%} size with a 1:{required_rr:.2f} R:R floor."
+            )
+        else:
+            regime_detail = f"Regime {regime} permits directional risk."
+        stage_results.append(("REGIME", True, regime_detail))
 
-        # 3. HTF bias: strict top-down agreement with the highest scoring timeframe.
+        # 3. HTF bias: neutral is no objection; an opposite directional bias blocks.
         htf = str(ctx.htf_bias or "NEUTRAL").upper()
-        htf_ok = htf == direction
+        htf_ok = htf in (direction, "NEUTRAL")
         stage_results.append(
             (
                 "HTF_BIAS",
                 htf_ok,
-                f"HTF bias {htf} agrees with {direction}." if htf_ok else f"HTF bias {htf} does not confirm {direction}.",
+                f"HTF bias {htf} {'does not oppose' if htf == 'NEUTRAL' else 'agrees with'} {direction}."
+                if htf_ok
+                else f"HTF bias {htf} opposes {direction}.",
             )
         )
 
@@ -155,17 +166,28 @@ class ArbitrationChain:
 
         # 5. Trigger: price actually reached an actionable entry, not a watch level.
         entry_type = str(getattr(signal, "entry_type", "") or "").upper()
-        trigger_ok = entry_type in TRIGGER_ENTRY_TYPES
+        watch_is_warning = (
+            entry_type == "WATCH"
+            and rr is not None
+            and float(rr) >= float(settings.MIN_RISK_REWARD_RATIO)
+            and all(bool(g.get("passed")) for g in (getattr(signal, "entry_quality_gates", []) or []))
+        )
+        trigger_ok = entry_type in TRIGGER_ENTRY_TYPES or watch_is_warning
         stage_results.append(
             (
                 "TRIGGER",
                 trigger_ok,
-                f"Entry trigger confirmed ({entry_type})." if trigger_ok else f"No confirmed trigger (entry_type={entry_type or 'NONE'}).",
+                (
+                    f"Entry trigger confirmed ({entry_type})."
+                    if entry_type in TRIGGER_ENTRY_TYPES
+                    else f"WATCH accepted as a warning; risk/reward is {float(rr):.2f} and no hard entry-quality gate failed."
+                    if watch_is_warning
+                    else f"No confirmed trigger (entry_type={entry_type or 'NONE'})."
+                ),
             )
         )
 
         # 6. Risk gate: approval, complete levels and the minimum R:R.
-        rr = getattr(plan, "risk_reward_ratio", None)
         approved = bool(getattr(plan, "approved", False))
         has_levels = bool(
             getattr(plan, "stop_loss", None)
@@ -176,17 +198,17 @@ class ArbitrationChain:
             approved
             and has_levels
             and rr is not None
-            and float(rr) >= float(settings.MIN_RISK_REWARD_RATIO)
+            and float(rr) >= required_rr
         )
         if risk_ok:
-            risk_detail = f"Risk gate approved; R:R {float(rr):.2f} >= {float(settings.MIN_RISK_REWARD_RATIO):.2f}."
+            risk_detail = f"Risk gate approved; R:R {float(rr):.2f} >= {required_rr:.2f}."
         elif not approved:
             risk_detail = str(getattr(plan, "rejection_reason", "") or "Risk gate not approved.")
         elif not has_levels:
             risk_detail = "Risk plan missing stop-loss, target or entry level."
         else:
             risk_detail = (
-                f"R:R {float(rr or 0.0):.2f} < {float(settings.MIN_RISK_REWARD_RATIO):.2f} minimum."
+                f"R:R {float(rr or 0.0):.2f} < {required_rr:.2f} minimum."
                 if rr is not None
                 else "R:R not computed."
             )
@@ -206,7 +228,7 @@ class ArbitrationChain:
             # through only when the plan clears a higher R:R bar - a conservative control.
             policy = str(getattr(settings, "ML_MISSING_POLICY", "veto") or "veto").strip().lower()
             if policy == "strict_rr":
-                buffer_mult = float(getattr(settings, "ML_MISSING_RR_BUFFER", 1.5) or 1.5)
+                buffer_mult = float(getattr(settings, "ML_MISSING_RR_BUFFER", 1.2) or 1.2)
                 required_rr = float(settings.MIN_RISK_REWARD_RATIO) * buffer_mult
                 have_rr = float(rr) if rr is not None else 0.0
                 ml_ok = have_rr >= required_rr
@@ -267,8 +289,22 @@ class ArbitrationChain:
                 if direction == "BULLISH"
                 else meta_info.get("bearish_probability")
             )
-            min_meta = float(settings.MIN_META_LABEL_PROB)
-            if meta_prob is None:
+            # Hurdle is the candidate set's own hit rate: a calibrated model on a 30% base
+            # rate cannot reach a fixed 50%, which used to veto nearly every trade.
+            side_key = "long" if direction == "BULLISH" else "short"
+            side_meta = (meta_info.get("sides") or {}).get(side_key) or {}
+            base = side_meta.get("positive_rate", meta_info.get("positive_rate"))
+            min_meta = (
+                float(base) if base is not None else float(settings.MIN_META_LABEL_PROB)
+            )
+            if side_meta and side_meta.get("status") != "validated":
+                # This side's meta-model showed no out-of-sample skill; it may not veto.
+                meta_ok = True
+                meta_detail = (
+                    f"Meta-label gate skipped for {side_key}: "
+                    f"{side_meta.get('reason') or side_meta.get('status')}."
+                )
+            elif meta_prob is None:
                 meta_ok = False
                 meta_detail = "Meta-labeler validated but returned no probability for this side."
             elif float(meta_prob) < min_meta:

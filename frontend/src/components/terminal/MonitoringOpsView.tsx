@@ -7,11 +7,14 @@ import type {
   MLOpsSummaryResponse,
   MonitoringAlertItem,
   MonitoringStatusResponse,
+  TrackedSignalItem,
 } from "@/types/market";
 
 interface MonitoringOpsViewProps {
   status: MonitoringStatusResponse | null;
   alerts: MonitoringAlertItem[];
+  trackedSignals?: TrackedSignalItem[];
+  compliance?: Record<string, unknown> | null;
   preferences: AlertPreferences | null;
   mlops: MLOpsSummaryResponse | null;
   symbol: string;
@@ -41,6 +44,8 @@ function fmtTs(ts: string | null | undefined): string {
 export function MonitoringOpsView({
   status,
   alerts,
+  trackedSignals = [],
+  compliance = null,
   preferences,
   mlops,
   symbol,
@@ -248,7 +253,7 @@ export function MonitoringOpsView({
       )}
 
       {/* C & D. Multi-Channel Alert Feed & Alert Preferences */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         {/* Alert Feed */}
         <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
           <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">
@@ -619,8 +624,217 @@ export function MonitoringOpsView({
               )}
             </div>
           </div>
+
+          {/* Universe Coverage, Pooled Model, Paper Trades & Breakdowns */}
+          <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-3 text-[11px]">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase text-slate-300">
+                Universe Coverage &amp; Labels
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+                <div className="text-slate-400">Symbols covered</div>
+                <div className="text-right text-slate-100">{mlops.coverage?.unique_symbols ?? 0}</div>
+                <div className="text-slate-400">Mature labels</div>
+                <div className="text-right text-emerald-400">{mlops.coverage?.mature_count ?? mlops.verified_outcomes_count}</div>
+                <div className="text-slate-400">Pending labels</div>
+                <div className="text-right text-amber-300">{mlops.coverage?.pending_count ?? mlops.pending_outcomes_count}</div>
+                <div className="text-slate-400">IDEA / WAIT rows</div>
+                <div className="text-right text-slate-200">{mlops.coverage?.idea_or_wait_count ?? 0}</div>
+                <div className="text-slate-400">Unavailable model</div>
+                <div className="text-right text-slate-400">{mlops.coverage?.unavailable_model_count ?? 0}</div>
+                <div className="text-slate-400">Pooled active</div>
+                <div className="text-right text-sky-300">{mlops.pooled_registry?.active_version || "None yet"}</div>
+                <div className="text-slate-400">Last training</div>
+                <div className="text-right text-slate-300">{fmtTs(mlops.last_successful_training_at)}</div>
+                <div className="text-slate-400">Last labeling</div>
+                <div className="text-right text-slate-300">{fmtTs(mlops.last_labeling_at)}</div>
+              </div>
+            </div>
+
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-3 text-[11px]">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase text-slate-300">
+                Performance by Regime (Net of Costs)
+              </div>
+              {Object.keys(mlops.breakdown_by_regime || {}).length === 0 ? (
+                <div className="py-2 text-xs text-slate-500">No durable predictions recorded yet.</div>
+              ) : (
+                <div className="max-h-36 space-y-1 overflow-y-auto font-mono text-[10px]">
+                  {Object.entries(mlops.breakdown_by_regime || {}).map(([reg, row]) => (
+                    <div key={reg} className="flex items-center justify-between rounded bg-slate-900 px-2 py-1">
+                      <span className="truncate text-slate-300">{reg}</span>
+                      <span className="text-slate-400">
+                        n={row.mature}/{row.total} ·{" "}
+                        {row.avg_net_return_pct !== null ? `${row.avg_net_return_pct >= 0 ? "+" : ""}${row.avg_net_return_pct.toFixed(2)}%` : "—"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded border border-slate-800 bg-[#0b0f17] p-3 text-[11px]">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase text-slate-300">
+                Paper-Trade Outcomes (Separate Ledger)
+              </div>
+              <p className="mb-1.5 text-[10px] text-slate-500">
+                {mlops.paper_trade_summary?.separation_note ||
+                  "Paper-trade fills & P&L are kept separate from market-prediction outcome labels."}
+              </p>
+              {mlops.paper_trade_summary?.available ? (
+                <div className="grid grid-cols-2 gap-1 font-mono text-[10px]">
+                  <div className="text-slate-400">Closed trades</div>
+                  <div className="text-right text-slate-100">{mlops.paper_trade_summary.total_closed_trades ?? 0}</div>
+                  <div className="text-slate-400">Win rate</div>
+                  <div className="text-right text-slate-100">{(mlops.paper_trade_summary.win_rate_pct ?? 0).toFixed(1)}%</div>
+                  <div className="text-slate-400">Net P&amp;L (INR)</div>
+                  <div className="text-right text-emerald-400">{(mlops.paper_trade_summary.total_net_pnl_inr ?? 0).toFixed(2)}</div>
+                  <div className="text-slate-400">Profit factor</div>
+                  <div className="text-right text-slate-100">{(mlops.paper_trade_summary.profit_factor ?? 0).toFixed(2)}</div>
+                </div>
+              ) : (
+                <div className="text-[10px] text-amber-300">
+                  {mlops.paper_trade_summary?.error || "Unavailable"}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {mlops.shadow_candidates && mlops.shadow_candidates.length > 0 && (
+            <div className="mt-3 rounded border border-slate-800 bg-[#0b0f17] p-3 text-[11px]">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase text-slate-300">
+                Shadow Candidates &amp; Promotion Decisions
+              </div>
+              <div className="max-h-32 space-y-1 overflow-y-auto font-mono text-[10px]">
+                {mlops.shadow_candidates.slice(0, 6).map((sc, idx) => (
+                  <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-900 px-2 py-1">
+                    <span className="text-slate-200">
+                      {sc.horizon} · {sc.version}
+                    </span>
+                    <span className={sc.deployed ? "text-emerald-400" : "text-amber-300"}>
+                      {sc.deployed ? "PROMOTED" : "SHADOW_REJECTED"}
+                    </span>
+                    <span className="w-full text-slate-400">{sc.reason}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {mlops.last_errors && mlops.last_errors.length > 0 && (
+            <div className="mt-3 rounded border border-rose-500/30 bg-rose-950/20 p-3 text-[11px]">
+              <div className="mb-1 text-[10px] font-semibold uppercase text-rose-300">
+                Recent MLOps Pipeline Errors ({mlops.last_errors.length})
+              </div>
+              <div className="max-h-24 space-y-1 overflow-y-auto font-mono text-[10px] text-rose-200">
+                {mlops.last_errors.slice(0, 5).map((err, idx) => (
+                  <div key={idx}>
+                    [{err.operation}] {err.error}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      {/* Active tracked signals + regulatory posture (previously not shown) */}
+      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-3">
+        <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-4 xl:col-span-2">
+          <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                Tracked Signals ({trackedSignals.length})
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Signals under duplicate control: active, expired or invalidated.
+              </p>
+            </div>
+          </div>
+          {trackedSignals.length === 0 ? (
+            <div className="py-4 text-center text-xs text-slate-500">No tracked signals yet.</div>
+          ) : (
+            <div className="max-h-64 overflow-auto">
+              <table className="w-full text-left font-mono text-[11px] tabular-nums">
+                <thead className="sticky top-0 bg-[#0f1623] text-[10px] text-slate-500">
+                  <tr>
+                    <th className="py-1.5 pr-3">Symbol</th>
+                    <th className="py-1.5 pr-3">Direction</th>
+                    <th className="py-1.5 pr-3 text-right">Entry</th>
+                    <th className="py-1.5 pr-3 text-right">Stop</th>
+                    <th className="py-1.5 pr-3">Status</th>
+                    <th className="py-1.5 pr-3">Created</th>
+                    <th className="py-1.5">Expires</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {trackedSignals.slice(0, 20).map((s) => (
+                    <tr key={s.signal_id}>
+                      <td className="py-1.5 pr-3 font-semibold text-slate-100">{s.symbol}</td>
+                      <td
+                        className={`py-1.5 pr-3 ${
+                          s.direction === "BUY"
+                            ? "text-emerald-400"
+                            : s.direction === "SELL"
+                              ? "text-rose-400"
+                              : "text-amber-300"
+                        }`}
+                      >
+                        {s.direction || "—"}
+                      </td>
+                      <td className="py-1.5 pr-3 text-right text-slate-200">
+                        {s.entry_price !== null ? s.entry_price.toFixed(2) : "—"}
+                      </td>
+                      <td className="py-1.5 pr-3 text-right text-rose-400">
+                        {s.stop_loss !== null ? s.stop_loss.toFixed(2) : "—"}
+                      </td>
+                      <td className="py-1.5 pr-3 text-slate-300">{s.status}</td>
+                      <td className="py-1.5 pr-3 text-slate-400">{fmtTs(s.created_at)}</td>
+                      <td className="py-1.5 text-slate-400">{fmtTs(s.expires_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
+          <h3 className="mb-2 border-b border-slate-800 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-200">
+            Regulatory Posture
+          </h3>
+          {!compliance ? (
+            <div className="py-4 text-center text-xs text-slate-500">Compliance data unavailable.</div>
+          ) : (
+            <div className="space-y-2 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500">Auto trading</span>
+                <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                  {compliance.auto_trading_enabled ? "ENABLED" : "DISABLED"}
+                </span>
+              </div>
+              <div>
+                <div className="text-slate-500">Advisory status</div>
+                <div className="mt-0.5 font-mono text-[10px] text-slate-200">
+                  {String(compliance.advisory_status ?? "—")}
+                </div>
+              </div>
+              <p className="rounded border border-amber-500/25 bg-amber-500/10 p-2 text-[10px] leading-relaxed text-amber-300">
+                {String(compliance.sebi_notice ?? "")}
+              </p>
+              {typeof compliance.exchange_data_licensing === "object" &&
+                compliance.exchange_data_licensing !== null &&
+                Object.entries(compliance.exchange_data_licensing as Record<string, unknown>)
+                  .slice(0, 4)
+                  .map(([key, value]) => (
+                    <div key={key}>
+                      <div className="text-slate-500 capitalize">{key.replace(/_/g, " ")}</div>
+                      <div className="text-slate-300">{String(value)}</div>
+                    </div>
+                  ))}
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Complete Worker & Refresh Execution Logs */}
       {status && (

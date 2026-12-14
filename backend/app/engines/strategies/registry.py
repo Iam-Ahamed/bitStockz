@@ -107,6 +107,7 @@ class StrategyRegistry:
         """Run matching strategies and strictly segregate confirmed vs unconfirmed setups."""
         confirmed: List[StrategySetup] = []
         unconfirmed: List[StrategySetup] = []
+        ideas: List[StrategySetup] = []
 
         settings = get_settings()
         min_atr_mult = float(settings.MIN_STOP_ATR_MULT)
@@ -144,10 +145,14 @@ class StrategyRegistry:
                 setup.risk_reward_ratio = rr
                 setup.stop_loss_distance_pct = sl_dist
 
-            # Strict statistical edge confirmation gate (N>=30, PF>=1.3, E>0, Wilson CI > BE)
+            # Statistical edge gate: the confidence interval must not sit wholly below
+            # breakeven; thin but otherwise viable samples remain visible as ideas.
+            strategy_confirmed = setup.confirmed
             assessed_perf = assess_historical_edge(setup.historical_performance)
             setup.historical_performance = assessed_perf
-            if not assessed_perf.get("statistically_valid", False):
+            setup.confirmed = strategy_confirmed and bool(assessed_perf.get("statistically_valid"))
+            idea_candidate = strategy_confirmed and bool(assessed_perf.get("idea_eligible"))
+            if not setup.confirmed:
                 setup.confirmed = False
 
             # Daily rolling 30-trade live monitor: auto-disable strategies with rolling PF < 1.0
@@ -157,6 +162,7 @@ class StrategyRegistry:
                 disable_reason = get_shared_decision_ledger().is_strategy_disabled(strat.strategy_name)
                 if disable_reason:
                     setup.confirmed = False
+                    idea_candidate = False
                     assessed_perf["auto_disabled"] = True
                     assessed_perf.setdefault("edge_failures", []).append(f"Auto-disabled: {disable_reason}")
             except Exception:
@@ -164,6 +170,7 @@ class StrategyRegistry:
 
             if setup.stop_loss_distance_pct > max_stop_pct:
                 setup.confirmed = False
+                idea_candidate = False
                 assessed_perf["edge_failures"].append(
                     f"Stop distance {setup.stop_loss_distance_pct:.1f}% > max {max_stop_pct:.1f}%"
                 )
@@ -172,11 +179,16 @@ class StrategyRegistry:
                 confirmed.append(setup)
             else:
                 unconfirmed.append(setup)
+                if idea_candidate:
+                    setup.historical_performance["idea_eligible"] = True
+                    ideas.append(setup)
 
         confirmed.sort(key=lambda s: s.confidence_score, reverse=True)
         unconfirmed.sort(key=lambda s: s.confidence_score, reverse=True)
+        ideas.sort(key=lambda s: s.confidence_score, reverse=True)
 
         return {
             "confirmed": confirmed,
             "unconfirmed": unconfirmed,
+            "ideas": ideas,
         }

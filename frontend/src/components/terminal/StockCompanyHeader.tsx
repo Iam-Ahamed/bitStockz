@@ -1,163 +1,170 @@
 "use client";
 
 import Link from "next/link";
-import type { InstrumentItem, SignalOut } from "@/types/market";
+import type { FreshnessStatus, InstrumentItem, SignalOut } from "@/types/market";
+import { FRESHNESS_LABEL, fmtPrice, fmtTime, humanize, toneOf, toneText } from "@/lib/format";
 
 interface StockCompanyHeaderProps {
   instrument: InstrumentItem | null;
   symbol: string;
   exchange: string;
+  timeframe: string;
+  dataBars: number | null;
+  freshnessStatus: FreshnessStatus;
   lastPrice: number | null;
   technical: Record<string, number | string | null> | null;
   historicalSignals: SignalOut[];
   onSaveToWatchlist?: (symbol: string, exchange: string) => void;
 }
 
+function Metric({ label, value, tone = "" }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="rounded-md bg-canvas/60 px-2.5 py-1.5">
+      <div className="text-[10px] uppercase tracking-wide text-ink-3">{label}</div>
+      <div className={`num text-[13px] ${tone || "text-ink"}`}>{value}</div>
+    </div>
+  );
+}
+
 export function StockCompanyHeader({
   instrument,
   symbol,
   exchange,
+  timeframe,
+  dataBars,
+  freshnessStatus,
   lastPrice,
   technical,
   historicalSignals,
   onSaveToWatchlist,
 }: StockCompanyHeaderProps) {
+  const rsi = Number(technical?.rsi_14 ?? NaN);
+  const adx = Number(technical?.adx_14 ?? NaN);
+  const atrPct = Number(technical?.atr_pct ?? NaN);
+  const macdHist = Number(technical?.macd_hist ?? NaN);
+
   return (
     <div className="space-y-3">
-      {/* Company Identity & Technical Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800/90 bg-[#0f1623] px-4 py-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-mono text-base font-bold text-slate-100">{symbol}</h2>
-            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-              {exchange}
-            </span>
-            {instrument?.sector && (
-              <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300">
-                {instrument.sector}
+      <div className="rounded-xl border border-line bg-panel p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="num text-lg font-semibold tracking-tight text-ink">{symbol}</h2>
+              <span className="rounded bg-raised px-1.5 py-0.5 text-[11px] text-ink-2">{exchange}</span>
+              {instrument?.sector && (
+                <span className="rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-2">
+                  {instrument.sector}
+                </span>
+              )}
+              {instrument?.fno_ban_active && (
+                <span className="rounded bg-loss/15 px-1.5 py-0.5 text-[11px] font-medium text-loss">
+                  F&amp;O ban
+                </span>
+              )}
+              <span className="text-[11px] text-ink-3">
+                {timeframe} · {dataBars !== null ? `${dataBars} bars` : "no bars"} ·{" "}
+                {FRESHNESS_LABEL[freshnessStatus] ?? freshnessStatus}
               </span>
-            )}
-            {instrument?.isin && (
-              <span className="font-mono text-[10px] text-slate-500">ISIN: {instrument.isin}</span>
-            )}
-            {instrument?.fno_ban_active && (
-              <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] text-rose-300">
-                F&amp;O BAN
-              </span>
-            )}
-          </div>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {instrument?.name || symbol} · Tick ₹{instrument?.tick_size ?? 0.05} · Lot {instrument?.lot_size ?? 1}
-            {instrument?.index_memberships?.length ? ` · ${instrument.index_memberships.slice(0, 3).join(", ")}` : ""}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {technical && (
-            <div className="grid grid-cols-4 gap-2 font-mono text-[10px] tabular-nums">
-              <div className="rounded border border-slate-800 bg-[#0b0f17] px-2 py-1">
-                <div className="text-slate-500">RSI(14)</div>
-                <div className="text-slate-200">{Number(technical.rsi_14 ?? 0).toFixed(1)}</div>
-              </div>
-              <div className="rounded border border-slate-800 bg-[#0b0f17] px-2 py-1">
-                <div className="text-slate-500">ADX(14)</div>
-                <div className="text-slate-200">{Number(technical.adx_14 ?? 0).toFixed(1)}</div>
-              </div>
-              <div className="rounded border border-slate-800 bg-[#0b0f17] px-2 py-1">
-                <div className="text-slate-500">ATR %</div>
-                <div className="text-slate-200">{Number(technical.atr_pct ?? 0).toFixed(2)}%</div>
-              </div>
-              <div className="rounded border border-slate-800 bg-[#0b0f17] px-2 py-1">
-                <div className="text-slate-500">MACD Hist</div>
-                <div
-                  className={
-                    Number(technical.macd_hist ?? 0) >= 0 ? "text-emerald-400" : "text-rose-400"
-                  }
-                >
-                  {Number(technical.macd_hist ?? 0).toFixed(2)}
-                </div>
-              </div>
             </div>
-          )}
+            <p className="mt-1 truncate text-xs text-ink-2">
+              {instrument?.name || symbol}
+              {instrument?.isin ? ` · ISIN ${instrument.isin}` : ""}
+            </p>
+            <p className="mt-0.5 text-[11px] text-ink-3">
+              Tick ₹{instrument?.tick_size ?? "—"} · Lot {instrument?.lot_size ?? "—"}
+              {instrument?.index_memberships?.length
+                ? ` · ${instrument.index_memberships.slice(0, 3).join(", ")}`
+                : ""}
+              {instrument?.surveillance_tier ? ` · ${instrument.surveillance_tier}` : ""}
+            </p>
+          </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {lastPrice !== null && (
-              <span className="font-mono text-sm font-bold text-slate-100">
-                ₹{lastPrice.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-              </span>
+              <span className="num text-lg font-semibold text-ink">{fmtPrice(lastPrice)}</span>
             )}
             {onSaveToWatchlist && (
               <button
                 type="button"
                 onClick={() => onSaveToWatchlist(symbol, exchange)}
-                className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300 hover:border-sky-500/60 hover:text-sky-300"
+                className="rounded-md border border-line bg-raised/60 px-2.5 py-1 text-xs text-ink-2 hover:text-gain"
               >
                 + Watchlist
               </button>
             )}
             <Link
               href={`/stock/${encodeURIComponent(symbol)}`}
-              className="rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] text-sky-300 hover:bg-sky-500/20"
+              className="rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1 text-xs text-accent hover:bg-accent/20"
             >
-              Dedicated Page ↗
+              Full page ↗
             </Link>
           </div>
         </div>
+
+        {technical && (
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Metric
+              label="RSI 14"
+              value={Number.isFinite(rsi) ? rsi.toFixed(1) : "—"}
+              tone={rsi >= 70 ? "text-warn" : rsi <= 30 && Number.isFinite(rsi) ? "text-accent" : ""}
+            />
+            <Metric label="ADX 14" value={Number.isFinite(adx) ? adx.toFixed(1) : "—"} />
+            <Metric label="ATR" value={Number.isFinite(atrPct) ? `${atrPct.toFixed(2)}%` : "—"} />
+            <Metric
+              label="MACD histogram"
+              value={Number.isFinite(macdHist) ? macdHist.toFixed(2) : "—"}
+              tone={toneText[toneOf(macdHist)]}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Historical Signals for Stock */}
       {historicalSignals.length > 0 && (
-        <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-3.5">
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Historical Signals ({symbol})
-            </h3>
-            <span className="font-mono text-[10px] text-slate-500">
-              {historicalSignals.length} records
-            </span>
+        <div className="rounded-xl border border-line bg-panel">
+          <div className="flex items-center justify-between gap-2 px-4 pt-3">
+            <h3 className="text-sm font-semibold text-ink">Recent signals for {symbol}</h3>
+            <span className="text-[11px] text-ink-3">{historicalSignals.length} records</span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left font-mono text-[11px] tabular-nums">
-              <thead className="border-b border-slate-800 text-[10px] text-slate-500">
+          <div className="overflow-x-auto p-4 pt-2">
+            <table className="w-full text-left text-xs">
+              <thead className="text-[11px] text-ink-3">
                 <tr>
-                  <th className="py-1.5 pr-3">Generated</th>
-                  <th className="py-1.5 pr-3">Action</th>
-                  <th className="py-1.5 pr-3">Horizon</th>
-                  <th className="py-1.5 pr-3">Strategy</th>
-                  <th className="py-1.5 pr-3 text-right">Entry</th>
-                  <th className="py-1.5 pr-3 text-right">Stop</th>
-                  <th className="py-1.5 text-right">Status</th>
+                  <th className="py-1.5 pr-3 font-medium">Generated</th>
+                  <th className="py-1.5 pr-3 font-medium">Action</th>
+                  <th className="py-1.5 pr-3 font-medium">Horizon</th>
+                  <th className="py-1.5 pr-3 font-medium">Strategy</th>
+                  <th className="py-1.5 pr-3 text-right font-medium">Entry</th>
+                  <th className="py-1.5 pr-3 text-right font-medium">Stop</th>
+                  <th className="py-1.5 text-right font-medium">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-line/60">
                 {historicalSignals.slice(0, 8).map((hs, idx) => (
                   <tr key={`${hs.signal_id || hs.generated_at}-${idx}`}>
-                    <td className="py-1.5 pr-3 text-slate-400">
-                      {new Date(hs.generated_at).toLocaleString()}
-                    </td>
+                    <td className="num py-1.5 pr-3 text-ink-3">{fmtTime(hs.generated_at)}</td>
                     <td
-                      className={`py-1.5 pr-3 font-semibold ${
+                      className={`py-1.5 pr-3 font-medium ${
                         hs.action === "BUY"
-                          ? "text-emerald-400"
+                          ? "text-gain"
                           : hs.action === "SELL"
-                            ? "text-rose-400"
-                            : "text-amber-300"
+                            ? "text-loss"
+                            : "text-warn"
                       }`}
                     >
                       {hs.action}
                     </td>
-                    <td className="py-1.5 pr-3 text-slate-300">{hs.horizon}</td>
-                    <td className="py-1.5 pr-3 font-sans text-slate-300">
+                    <td className="py-1.5 pr-3 text-ink-2">{humanize(hs.horizon)}</td>
+                    <td className="max-w-[180px] truncate py-1.5 pr-3 text-ink-2">
                       {hs.strategy_name || "Confluence"}
                     </td>
-                    <td className="py-1.5 pr-3 text-right text-slate-200">
-                      ₹{hs.risk_plan.entry_price.toFixed(2)}
+                    <td className="num py-1.5 pr-3 text-right text-ink">
+                      {fmtPrice(hs.risk_plan.entry_price)}
                     </td>
-                    <td className="py-1.5 pr-3 text-right text-rose-400">
-                      {hs.risk_plan.stop_loss ? `₹${hs.risk_plan.stop_loss.toFixed(2)}` : "—"}
+                    <td className="num py-1.5 pr-3 text-right text-loss">
+                      {fmtPrice(hs.risk_plan.stop_loss)}
                     </td>
-                    <td className="py-1.5 text-right text-slate-400">
-                      {hs.signal_status || hs.regime}
+                    <td className="py-1.5 text-right text-ink-3">
+                      {humanize(hs.signal_status || hs.regime)}
                     </td>
                   </tr>
                 ))}

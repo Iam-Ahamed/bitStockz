@@ -66,6 +66,7 @@ class AlertNotificationEngine:
                     "SIGNAL_INVALIDATION",
                     "REGIME_CHANGE",
                     "UNUSUAL_VOLATILITY",
+                    "GATE_CLEARED",
                 ],
             },
             "alerts": [],
@@ -130,6 +131,20 @@ class AlertNotificationEngine:
         if found:
             self._save(state)
         return found
+
+    def record_in_app_event(self, event: Dict[str, Any]) -> bool:
+        """Record a local alert event without network delivery."""
+        state = self._load()
+        enabled_types = set(state["preferences"].get("enabled_event_types", []))
+        if not state["preferences"].get("in_app_enabled", True):
+            return False
+        if enabled_types and event.get("event_type") not in enabled_types:
+            return False
+        if any(a.get("alert_id") == event.get("alert_id") for a in state["alerts"]):
+            return False
+        state["alerts"].insert(0, event)
+        self._save(state)
+        return True
 
     def should_notify(self, signal: SignalOut) -> bool:
         return (

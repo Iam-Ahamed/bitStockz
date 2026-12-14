@@ -78,6 +78,8 @@ class SignalOut(BaseModel):
     horizon: HorizonType
     timeframe: str
     action: SignalAction
+    decision_tier: str = "WAIT"  # BUY | SELL | IDEA | WAIT
+    idea_direction: Optional[str] = None
     strategy_id: Optional[str] = None
     strategy_name: Optional[str] = None
     blocking_reasons: List[str] = Field(default_factory=list)

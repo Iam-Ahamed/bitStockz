@@ -48,6 +48,9 @@ class ScreenerItem(BaseModel):
     last_price: float
     change_pct: float
     action: SignalAction
+    decision_tier: str = "WAIT"  # BUY | SELL | IDEA | WAIT
+    near_miss_score: int = 0
+    failed_gate: Optional[str] = None
     horizon: HorizonType
     strategy_name: str
     quality_level: str
@@ -133,6 +136,8 @@ class ScreenerResponse(BaseModel):
     excluded_count: int = 0
     excluded_stocks: List[ExcludedStockOut] = Field(default_factory=list)
     category_counts: Dict[str, int] = Field(default_factory=dict)
+    gate_histogram: Dict[str, int] = Field(default_factory=dict)
     generated_at_iso: str
     items: List[ScreenerItem]
+    near_misses: List[ScreenerItem] = Field(default_factory=list)
     validation: Optional[ScreenerValidationOut] = None

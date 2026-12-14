@@ -130,13 +130,28 @@ def test_chain_is_strict_top_down_and_stops_at_the_first_block() -> None:
     assert "STALE_BLOCKED" in res.reasons_block[0]
 
 
-def test_regime_and_htf_bias_block_directional_risk_before_setup_is_considered() -> None:
+def test_unusual_regime_cuts_size_and_raises_rr_instead_of_blocking() -> None:
+    """UNUSUAL_MARKET_CONDITIONS is a caution regime: size cut + higher R:R, not a veto."""
     res = ArbitrationChain().evaluate(_ctx(_signal(), regime="UNUSUAL_MARKET_CONDITIONS"))
-    assert (res.action, res.blocked_at) == (SignalAction.WAIT, "REGIME")
+    assert (res.action, res.blocked_at) == (SignalAction.BUY, None)
+    regime_stage = next(t for t in res.stage_trace if t["stage"] == "REGIME")
+    assert regime_stage["passed"] is True
+    assert "R:R floor" in regime_stage["detail"]
 
+    # A plan below the raised unusual-regime floor is blocked by the risk gate, not the regime.
+    res = ArbitrationChain().evaluate(
+        _ctx(_signal(plan=_plan(rr=1.6)), regime="UNUSUAL_MARKET_CONDITIONS")
+    )
+    assert (res.action, res.blocked_at) == (SignalAction.WAIT, "RISK_GATE")
+
+
+def test_htf_bias_blocks_directional_risk_before_setup_is_considered() -> None:
     res = ArbitrationChain().evaluate(_ctx(_signal(), htf_bias="BEARISH"))
     assert (res.action, res.blocked_at) == (SignalAction.WAIT, "HTF_BIAS")
     assert any("HTF_BIAS" in r for r in res.reasons_block)
+
+    neutral = ArbitrationChain().evaluate(_ctx(_signal(), htf_bias="NEUTRAL"))
+    assert (neutral.action, neutral.blocked_at) == (SignalAction.BUY, None)
 
 
 def test_unconfirmed_or_opposing_setup_blocks() -> None:
@@ -147,8 +162,17 @@ def test_unconfirmed_or_opposing_setup_blocks() -> None:
     assert (res.action, res.blocked_at) == (SignalAction.WAIT, "SETUP")
 
 
-def test_watch_entry_type_is_not_a_trigger() -> None:
-    res = ArbitrationChain().evaluate(_ctx(_signal(entry_type="WATCH")))
+def test_watch_entry_type_is_warning_when_hard_gates_and_rr_pass() -> None:
+    signal = _signal(entry_type="WATCH")
+    signal.entry_quality_gates = [{"gate": "ENTRY_TYPE_CLASSIFIER", "passed": True}]
+    res = ArbitrationChain().evaluate(_ctx(signal))
+    assert (res.action, res.blocked_at) == (SignalAction.BUY, None)
+    trigger = next(t for t in res.stage_trace if t["stage"] == "TRIGGER")
+    assert trigger["passed"] is True
+    assert "accepted as a warning" in trigger["detail"]
+
+    signal.entry_quality_gates = [{"gate": "SUPPLY_RESISTANCE_PROXIMITY", "passed": False}]
+    res = ArbitrationChain().evaluate(_ctx(signal))
     assert (res.action, res.blocked_at) == (SignalAction.WAIT, "TRIGGER")
 
 
@@ -159,9 +183,14 @@ def test_ml_veto_blocks_the_doms_style_bullish_candidate() -> None:
     assert any("ML veto" in r for r in res.reasons_block)
 
 
-def test_ml_probability_absent_can_never_clear_the_veto() -> None:
-    res = ArbitrationChain().evaluate(_ctx(_signal(), ml={}))
-    assert (res.action, res.blocked_at) == (SignalAction.WAIT, "ML_VETO")
+def test_ml_probability_absent_must_clear_the_conservative_rr_hurdle() -> None:
+    """Absent ML is not a bearish verdict, but it may only pass a plan that clears
+    the stricter 1.8 R:R bar (1.5 floor x 1.2 buffer)."""
+    passed = ArbitrationChain().evaluate(_ctx(_signal(), ml={}))
+    assert (passed.action, passed.blocked_at) == (SignalAction.BUY, None)
+
+    thin = ArbitrationChain().evaluate(_ctx(_signal(plan=_plan(rr=1.6)), ml={}))
+    assert (thin.action, thin.blocked_at) == (SignalAction.WAIT, "ML_VETO")
 
 
 def test_level_ownership_conflict_blocks_the_signal() -> None:

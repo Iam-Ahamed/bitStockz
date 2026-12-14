@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     # Configurable Signal Quality, Strategy Confirmation, ML Veto & Risk Gate Policy
     MIN_ML_BULLISH_PROB_FOR_BUY: float = 0.55
     MIN_ML_BEARISH_PROB_FOR_SELL: float = 0.55
-    MIN_STRATEGY_TRADES: int = 30
+    MIN_STRATEGY_TRADES: int = 12
     MIN_STRATEGY_PROFIT_FACTOR: float = 1.30
     MIN_STRATEGY_EXPECTANCY_PCT: float = 0.0
     WILSON_Z_SCORE: float = 1.96
@@ -99,7 +99,7 @@ class Settings(BaseSettings):
     # Minimum number of distinct timeframes that must simultaneously exceed the RSI
     # threshold before the cross-timeframe overbought gate can fire.
     ENTRY_MTF_RSI_MIN_TIMEFRAMES: int = 2
-    ENTRY_MIN_HTF_RR: float = 2.00
+    ENTRY_MIN_HTF_RR: float = 1.50
     ENTRY_HTF_EMA50_SLOPE_BARS: int = 5
     ENTRY_HIGH_BREADTH_PCT: float = 75.0
     ENTRY_MIN_BETA_ALPHA_PCT: float = 0.25
@@ -122,10 +122,23 @@ class Settings(BaseSettings):
     # historical behaviour.  "strict_rr" records the signal as ML-unavailable (never as a
     # bearish model verdict) and passes it only when the risk plan clears a higher R:R bar,
     # which is a conservative control rather than an absence of one.
-    ML_MISSING_POLICY: str = "veto"
-    ML_MISSING_RR_BUFFER: float = 1.5
+    ML_MISSING_POLICY: str = "strict_rr"
+    # A missing model probability must raise the R:R bar, not veto every scan.  The
+    # screener runs inference only, so a missing bundle is common; 1.2 x the 1.5 floor
+    # (1.8) matches the strategy target-1 geometry instead of demanding an unreachable 2.25.
+    ML_MISSING_RR_BUFFER: float = 1.2
+    # One model rule for every path: infer from a promoted saved bundle, and treat a missing
+    # bundle as missing evidence.  When True, the stock-detail path trains a throwaway
+    # per-symbol model, which lets the detail page veto a signal that the scan cannot see.
+    # The scan and the detail page then disagree on the same symbol.  Keep it False so both
+    # paths apply ML_MISSING_POLICY to the same inputs.
+    ML_ON_DEMAND_TRAINING: bool = False
     MIN_META_CANDIDATES: int = 25
     MIN_META_LABEL_PROB: float = 0.50
+    # Minimum out-of-sample ROC AUC for the meta-labeler's probability to be allowed to veto
+    # a trade.  Below this the model has no demonstrable skill and its probability is
+    # reported for information only, so a noisy meta-model cannot block every signal.
+    META_LABEL_MIN_AUC: float = 0.55
 
     # Configurable Phase 4 Decision Ledger & Rolling Auto-Disable Policy
     STRATEGY_ROLLING_OUTCOME_WINDOW: int = 30
@@ -137,6 +150,14 @@ class Settings(BaseSettings):
     HYSTERESIS_MIN_HOLD_SECONDS: float = 1800.0
     HYSTERESIS_FLIP_CONFIDENCE_MARGIN: float = 8.0
     ARBITER_STATE_BACKEND: str = "json"  # json | postgres | off
+
+    # Two-stage screener funnel: how many eligible stocks get the full AI/ML evaluation.
+    # Small values make a BUY signal rare because most eligible stocks are never scored.
+    # Raise it to widen coverage; lower it to make a broad-universe scan finish faster.
+    SCREENER_MAX_DEEP_CANDIDATES: int = 400
+    SCREENER_FETCH_WORKERS: int = 16
+    SCREENER_STAGE1_WORKERS: int = 12
+    SCREENER_STAGE2_WORKERS: int = 12
 
     # Configurable Phase 5 Portfolio Constraints for the tiered scanner
     PORTFOLIO_MAX_CONCURRENT_SIGNALS: int = 25
@@ -213,6 +234,22 @@ class Settings(BaseSettings):
     # Scheduled Celery Background Scan Scope
     CELERY_INTRADAY_SCAN_UNIVERSE: str = "NIFTY50"
     CELERY_EOD_SCAN_UNIVERSE: str = "NIFTY200"
+
+    # Continuous-Learning Pipeline (Pooled Horizon Models, Mature Labels & Challenger Gates)
+    MLOPS_UNIVERSE: str = "NIFTY200"
+    MLOPS_HORIZONS: str = "short_term,swing"
+    MLOPS_MIN_PROMOTION_SAMPLES: int = 120
+    MLOPS_MIN_OOF_AUC: float = 0.52
+    MLOPS_MAX_BRIER: float = 0.26
+    MLOPS_MAX_ECE: float = 0.15
+    MLOPS_MIN_NET_EXPECTANCY_PCT: float = 0.0
+    MLOPS_MAX_DRAWDOWN_PCT: float = 25.0
+    MLOPS_MAX_PSI_DRIFT: float = 0.25
+    MLOPS_SHADOW_ENABLED: bool = True
+    MLOPS_POOLED_MIN_SYMBOLS: int = 3
+    MLOPS_POOLED_MAX_SYMBOLS: int = 40
+    MLOPS_HOLDOUT_RATIO: float = 0.15
+    MLOPS_LABEL_DATABASE_URL: str = ""  # Optional override; defaults to DATABASE_SYNC_URL
 
     ENABLE_DELAYED_FALLBACK: bool = True
     STALE_INTRADAY_THRESHOLD_SECONDS: int = 300

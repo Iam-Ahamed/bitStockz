@@ -192,7 +192,10 @@ def test_doms_full_contradiction_regression_suite() -> None:
     assert any("ML veto" in r for r in sig.blocking_reasons)
 
     failed_eq = {g["gate"] for g in sig.entry_quality_gates if not g["passed"]}
-    assert {"OVEREXTENSION", "SUPPLY_RESISTANCE_PROXIMITY", "PREMIUM_DISCOUNT"}.issubset(failed_eq)
+    # Supply is still a hard block; premium and extension are advisory warnings.
+    assert "SUPPLY_RESISTANCE_PROXIMITY" in failed_eq
+    warn_eq = {g["gate"] for g in sig.entry_quality_gates if g.get("warning")}
+    assert {"OVEREXTENSION", "PREMIUM_DISCOUNT"}.issubset(warn_eq)
 
     # 3. Ranking must stay consistent (Avoid / high risk) and Explainer must NEVER print "ML validated bullish" or "0/3 bullish"
     rank_res = RiskAdjustedRankingEngine().score(

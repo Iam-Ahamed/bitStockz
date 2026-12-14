@@ -33,6 +33,7 @@ async def analyze_symbol(
     timeframe: Optional[str] = Query(None, pattern="^(1m|3m|5m|15m|30m|1h|1d|1wk)$"),
     exchange: str = Query("NSE", pattern="^(NSE|BSE)$"),
     include_backtest: bool = Query(True),
+    include_diagnostics: bool = Query(False),
     db: AsyncSession = Depends(get_db),
 ) -> StockAnalysisResponse:
     """Run Technical, Price Action, SMC, ICT, MTF, ML (SHAP), Risk, and Backtest engines."""
@@ -45,6 +46,7 @@ async def analyze_symbol(
             timeframe=timeframe,
             exchange=exchange,
             include_backtest=include_backtest,
+            include_diagnostics=include_diagnostics,
             persist_signal=True,
         )
     except ValueError as exc:

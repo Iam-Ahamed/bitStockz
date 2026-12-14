@@ -5,13 +5,12 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
+from app.core.config import get_settings
 from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategySetup
 
 
 def _htf_ok(direction: str, htf_bias: str) -> bool:
-    return (direction == "BULLISH" and htf_bias == "BULLISH") or (
-        direction == "BEARISH" and htf_bias == "BEARISH"
-    )
+    return htf_bias == "NEUTRAL" or htf_bias == direction
 
 
 class ShortTermOpportunityEvaluator:
@@ -26,6 +25,7 @@ class ShortTermOpportunityEvaluator:
         t1: float,
         hist_perf: Dict[str, Any],
     ) -> Dict[str, Any]:
+        settings = get_settings()
         df = ctx.enriched_df
         avg_daily_val_cr = (
             float((df["close"].tail(20) * df["volume"].tail(20)).mean()) / 1e7
@@ -47,38 +47,66 @@ class ShortTermOpportunityEvaluator:
         else:
             prob_target = hist_wr
 
-        # Regime & event-risk validation
+        # Regime & event-risk validation.  UNUSUAL_MARKET_CONDITIONS is a caution regime,
+        # not a veto: it raises the required R:R and cuts position size instead.
         adverse_regime = (
-            direction == "BULLISH" and ctx.market_regime in ("STRONG_BEARISH_TREND", "UNUSUAL_MARKET_CONDITIONS")
+            direction == "BULLISH" and ctx.market_regime == "STRONG_BEARISH_TREND"
         ) or (
-            direction == "BEARISH" and ctx.market_regime in ("STRONG_BULLISH_TREND", "UNUSUAL_MARKET_CONDITIONS")
+            direction == "BEARISH" and ctx.market_regime == "STRONG_BULLISH_TREND"
+        )
+        caution_regime = ctx.market_regime == "UNUSUAL_MARKET_CONDITIONS"
+        # The probability hurdle is this setup's own breakeven win rate. A fixed 0.42 floor
+        # vetoed every setup whose base rate sits below it, the same calibration bias the
+        # ML veto used to carry. 0.42 stays as the fallback when no sample exists yet.
+        be_pct = hist_perf.get("breakeven_win_rate_pct")
+        prob_hurdle = (
+            float(be_pct) / 100.0
+            if be_pct is not None and int(hist_perf.get("trades", 0) or 0) >= 3
+            else 0.42
+        )
+        # A measured edge that clears costs and profit factor outranks a model probability
+        # that was trained on a different barrier pair. The arbitration ML stage still
+        # judges the model with the label base rate as its hurdle.
+        edge_ok = (
+            int(hist_perf.get("trades", 0) or 0) >= 3
+            and float(hist_perf.get("profit_factor", 0.0) or 0.0)
+            >= float(settings.MIN_STRATEGY_PROFIT_FACTOR)
+            and float(hist_perf.get("expectancy_pct", 0.0) or 0.0)
+            > float(settings.MIN_STRATEGY_EXPECTANCY_PCT)
+        )
+        prob_ok = prob_target >= prob_hurdle or edge_ok
+        min_rr = (
+            max(1.5, float(settings.UNUSUAL_REGIME_MIN_RR)) if caution_regime else 1.5
         )
         has_event_risk = len(ctx.event_risk_flags) > 0
 
         validated = (
-            rr >= 1.5
+            rr >= min_rr
             and potential_ret_pct >= 1.8
             and sl_dist_pct <= 6.5
             and liquidity_ok
             and not adverse_regime
             and not has_event_risk
-            and prob_target >= 0.42
+            and prob_ok
         )
 
         reasons: List[str] = []
-        if rr < 1.5:
-            reasons.append(f"R:R {rr:.2f} < 1.5")
+        if rr < min_rr:
+            reasons.append(f"R:R {rr:.2f} < {min_rr:.2f}")
         if not liquidity_ok:
             reasons.append(f"Low liquidity ({avg_daily_val_cr:.2f} Cr/day)")
         if adverse_regime:
             reasons.append(f"Adverse market regime ({ctx.market_regime})")
         if has_event_risk:
             reasons.append(f"Event risk ({', '.join(ctx.event_risk_flags)})")
-        if prob_target < 0.42:
-            reasons.append(f"Low target probability ({prob_target:.1%})")
+        if not prob_ok:
+            reasons.append(
+                f"Low target probability ({prob_target:.1%} < {prob_hurdle:.1%} breakeven)"
+            )
 
         return {
             "validated": validated,
+            "probability_hurdle": round(prob_hurdle, 4),
             "potential_return_pct": round(potential_ret_pct, 2),
             "target_probability": round(prob_target, 4),
             "stop_loss_distance_pct": round(sl_dist_pct, 2),
@@ -110,6 +138,13 @@ class _BaseShortTermStrategy(BaseStrategy):
     ) -> StrategySetup:
         t = ctx.technical
         entry = float(t["close"])
+        # Targets must clear the R:R floor of the current regime. A fixed 1.8 target can
+        # never pass the 2.0 unusual-regime floor, which blocked every short-term setup
+        # in that regime before any gate was reached.
+        required_rr = 1.5
+        if ctx.market_regime == "UNUSUAL_MARKET_CONDITIONS":
+            required_rr = max(required_rr, float(get_settings().UNUSUAL_REGIME_MIN_RR))
+        target_rr = max(1.8, required_rr)
         sl, t1, t2 = self._build_levels(
             direction,
             entry,
@@ -117,8 +152,8 @@ class _BaseShortTermStrategy(BaseStrategy):
             ctx.price_action.get("nearest_support"),
             ctx.price_action.get("nearest_resistance"),
             atr_mult=1.8,
-            rr_t1=1.8,
-            rr_t2=2.8,
+            rr_t1=target_rr,
+            rr_t2=max(2.8, target_rr + 1.0),
         )
         # Align Target 1 toward 2-3% short-term objective while strictly preserving R:R >= 1.6 and ordering t1 < t2 (or > for short)
         risk_d = max(abs(entry - sl), entry * 0.003)

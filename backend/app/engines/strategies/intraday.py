@@ -9,9 +9,7 @@ from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategyS
 
 
 def _htf_ok(direction: str, htf_bias: str) -> bool:
-    return (direction == "BULLISH" and htf_bias == "BULLISH") or (
-        direction == "BEARISH" and htf_bias == "BEARISH"
-    )
+    return htf_bias == "NEUTRAL" or htf_bias == direction
 
 
 class _BaseIntradayStrategy(BaseStrategy):

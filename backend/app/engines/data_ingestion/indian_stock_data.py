@@ -157,6 +157,10 @@ class IndianStockDataEngine:
             enforce_freshness=enforce_freshness,
         )
         report.warnings = res.warnings + report.warnings
+        report.source_provider = str(res.provider_name or "")
+        report.freshness_status = str(
+            getattr(res.freshness_status, "value", res.freshness_status) or ""
+        )
 
         self.last_fetch_meta = {
             "provider_name": res.provider_name,
@@ -266,6 +270,8 @@ class IndianStockDataEngine:
                     )
                     if report.passed and not report.is_stale:
                         report.warnings = ["Served fast from synced NSE UDiFF EOD Bhavcopy archive."] + report.warnings
+                        report.source_provider = "nse_bhavcopy_udiff"
+                        report.freshness_status = "DELAYED_EOD"
                         results[(sym, exch)] = report
                         continue
                 missing_insts.append(inst)
@@ -293,6 +299,8 @@ class IndianStockDataEngine:
                         is_stale=True,
                         stale_reason="Provider returned no candles.",
                         allow_signal_generation=False,
+                        source_provider=str(getattr(res, "provider_name", "") or ""),
+                        freshness_status="UNAVAILABLE",
                     )
                 else:
                     report = self.validator.validate(
@@ -303,6 +311,10 @@ class IndianStockDataEngine:
                         enforce_freshness=enforce_freshness,
                     )
                     report.warnings = res.warnings + report.warnings
+                    report.source_provider = str(res.provider_name or "")
+                    report.freshness_status = str(
+                        getattr(res.freshness_status, "value", res.freshness_status) or ""
+                    )
                     results[(sym, exch)] = report
             return results
 

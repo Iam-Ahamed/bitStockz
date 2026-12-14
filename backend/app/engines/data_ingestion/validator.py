@@ -29,6 +29,11 @@ class ValidationReport:
     stale_reason: Optional[str] = None
     data_age_seconds: Optional[float] = None
     allow_signal_generation: bool = True
+    # Which provider served these bars and what freshness class it declares.
+    # Batch scans carry per-symbol provenance here so the screener can label
+    # delayed EOD data exactly like the single-symbol path does.
+    source_provider: str = ""
+    freshness_status: str = ""
 
 
 class MarketDataValidator:

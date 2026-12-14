@@ -54,6 +54,9 @@ services:
       # Bhavcopy dataset + research experiment/governance state. Excluded from the
       # image by .dockerignore, so it must live on the host to survive recreation.
       - ./backend/data:/app/data
+      # Versioned ML bundles promoted by scripts/train_promote_universe.py. Without
+      # this volume every rebuilt container loses the promoted models.
+      - ./backend/artifacts:/app/artifacts
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -77,6 +80,7 @@ services:
       CELERY_RESULT_BACKEND: redis://redis:6379/2
     volumes:
       - ./backend/data:/app/data
+      - ./backend/artifacts:/app/artifacts
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -106,6 +110,7 @@ services:
       CELERY_RESULT_BACKEND: redis://redis:6379/2
     volumes:
       - ./backend/data:/app/data
+      - ./backend/artifacts:/app/artifacts
     depends_on:
       timescaledb:
         condition: service_healthy

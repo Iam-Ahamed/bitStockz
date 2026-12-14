@@ -160,12 +160,18 @@ async def send_test_alert(_: str = Depends(require_auth)) -> Dict[str, Any]:
     return {"event": event, "delivery": delivery}
 
 
+class RollbackModelRequest(BaseModel):
+    symbol: str = "__POOLED__"
+    horizon: HorizonType = HorizonType.SHORT_TERM
+    target_version: Optional[str] = None
+
+
 @router.get("/mlops")
 async def get_mlops_monitoring(
     symbol: str = Query("RELIANCE"),
     horizon: HorizonType = Query(HorizonType.SHORT_TERM),
 ) -> Dict[str, Any]:
-    """Return live model accuracy, calibration ECE, Brier score, precision/recall, PSI drift & versions."""
+    """Return live model accuracy, calibration ECE, Brier score, precision/recall, PSI drift, coverage & versions."""
     clean_sym = validate_symbol_input(symbol)
     return await asyncio.to_thread(
         get_shared_mlops_service().get_monitoring_summary, clean_sym, horizon.value
@@ -184,6 +190,41 @@ async def run_controlled_learning_cycle(
         req.horizon,
         req.force_retrain,
     )
+
+
+@router.post("/mlops/label")
+async def trigger_mature_labeling(_: str = Depends(require_auth)) -> Dict[str, Any]:
+    """Run the mature cost-adjusted prediction labeling pipeline on demand."""
+    return await asyncio.to_thread(get_shared_mlops_service().label_mature_predictions)
+
+
+@router.post("/mlops/universe/run")
+async def run_universe_learning_cycle(
+    force_retrain: bool = Query(False),
+    _: str = Depends(require_auth),
+) -> Dict[str, Any]:
+    """Run universe-wide mature labeling and pooled challenger evaluation off the scan path."""
+    return await asyncio.to_thread(
+        get_shared_mlops_service().run_universe_learning_cycle,
+        None,
+        None,
+        force_retrain,
+    )
+
+
+@router.post("/mlops/rollback")
+async def rollback_model_version(
+    req: RollbackModelRequest, _: str = Depends(require_auth)
+) -> Dict[str, Any]:
+    """Roll back an active symbol or pooled horizon model to a prior known-good version."""
+    mm = get_shared_mlops_service().model_manager
+    sym = req.symbol.upper().strip()
+    try:
+        if req.target_version:
+            return await asyncio.to_thread(mm.rollback_to_version, sym, req.horizon.value, req.target_version)
+        return await asyncio.to_thread(mm.rollback_to_previous, sym, req.horizon.value)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/logs")

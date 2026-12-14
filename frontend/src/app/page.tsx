@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MainDashboardView } from "@/components/terminal/MainDashboardView";
 import { MarketIntelligenceStrip } from "@/components/terminal/MarketIntelligenceStrip";
+import { MobileNav, NavRail } from "@/components/terminal/NavRail";
+import { Notices } from "@/components/terminal/Notices";
 import { MonitoringOpsView } from "@/components/terminal/MonitoringOpsView";
 import { PerformanceDashboardView } from "@/components/terminal/PerformanceDashboardView";
 import { PortfolioWatchlistView } from "@/components/terminal/PortfolioWatchlistView";
@@ -35,6 +37,7 @@ import type {
   SignalOut,
   StockAnalysisResponse,
   TerminalTab,
+  TrackedSignalItem,
 } from "@/types/market";
 
 const DEFAULT_TF_BY_HORIZON: Record<HorizonType, string> = {
@@ -83,6 +86,8 @@ export default function QuantTerminalPage() {
   const [performanceData, setPerformanceData] = useState<PerformanceSummaryResponse | null>(null);
   const [monitoringStatus, setMonitoringStatus] = useState<MonitoringStatusResponse | null>(null);
   const [monitoringAlerts, setMonitoringAlerts] = useState<MonitoringAlertItem[]>([]);
+  const [trackedSignals, setTrackedSignals] = useState<TrackedSignalItem[]>([]);
+  const [compliance, setCompliance] = useState<Record<string, unknown> | null>(null);
   const [alertPreferences, setAlertPreferences] = useState<AlertPreferences | null>(null);
   const [mlopsSummary, setMlopsSummary] = useState<MLOpsSummaryResponse | null>(null);
 
@@ -100,9 +105,14 @@ export default function QuantTerminalPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashToast = useCallback((msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 4000);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToastMsg(null), 4000);
+  }, []);
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
   }, []);
 
   const loadBootstrap = useCallback(async () => {
@@ -256,16 +266,20 @@ export default function QuantTerminalPage() {
   const loadMonitoring = useCallback(async (sym: string, hor: HorizonType) => {
     setLoadingMonitoring(true);
     try {
-      const [st, al, pr, ml] = await Promise.allSettled([
+      const [st, al, pr, ml, tr, cp] = await Promise.allSettled([
         quantApi.getMonitoringStatus(),
         quantApi.listMonitoringAlerts(60),
         quantApi.getAlertPreferences(),
         quantApi.getMLOpsMonitoring(sym, hor),
+        quantApi.getTrackedSignals(),
+        quantApi.getRegulatoryCompliance(),
       ]);
       if (st.status === "fulfilled") setMonitoringStatus(st.value);
       if (al.status === "fulfilled") setMonitoringAlerts(al.value);
       if (pr.status === "fulfilled") setAlertPreferences(pr.value);
       if (ml.status === "fulfilled") setMlopsSummary(ml.value);
+      if (tr.status === "fulfilled") setTrackedSignals(tr.value);
+      if (cp.status === "fulfilled") setCompliance(cp.value);
     } finally {
       setLoadingMonitoring(false);
     }
@@ -430,6 +444,7 @@ export default function QuantTerminalPage() {
           side: sig.action === "SELL" ? "SELL" : "BUY",
           horizon: sig.horizon,
           strategy_name: sig.strategy_name || "MULTI_ENGINE",
+          signal_id: sig.signal_id,
           entry_price: sig.risk_plan.entry_price,
           quantity: qty,
           stop_loss: sig.risk_plan.stop_loss,
@@ -446,7 +461,19 @@ export default function QuantTerminalPage() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0b0f17] text-slate-200">
+    <div className="flex min-h-screen bg-canvas text-ink">
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-md bg-accent px-3 py-2 font-medium text-canvas focus:fixed focus:left-4 focus:top-4 focus:not-sr-only"
+      >
+        Skip to content
+      </a>
+      <NavRail
+        activeTab={activeTab}
+        unackAlertsCount={monitoringStatus?.unacknowledged_alerts_count ?? 0}
+        onTabChange={setActiveTab}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
       <TopBar
         overview={overview}
         health={health}
@@ -466,31 +493,26 @@ export default function QuantTerminalPage() {
         onRefresh={handleIncrementalRefresh}
       />
 
+      <MobileNav
+        activeTab={activeTab}
+        unackAlertsCount={monitoringStatus?.unacknowledged_alerts_count ?? 0}
+        onTabChange={setActiveTab}
+      />
+
       <MarketIntelligenceStrip
         overview={overview}
         lastUpdated={lastUpdated}
-        dataAgeSeconds={quality?.data_age_seconds ?? null}
+        dataAgeSeconds={
+          quality?.data_age_seconds ??
+          (lastUpdated
+            ? Math.max(0, Math.round((Date.now() - new Date(lastUpdated).getTime()) / 1000))
+            : null)
+        }
       />
 
-      {errorMsg && (
-        <div className="flex items-center justify-between border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-300">
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={() => setErrorMsg(null)}
-            className="ml-4 rounded border border-red-500/40 px-1.5 py-0.5 text-[10px] hover:bg-red-500/20"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-      {toastMsg && (
-        <div className="border-b border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 font-mono text-xs text-emerald-300">
-          {toastMsg}
-        </div>
-      )}
+      <Notices errorMsg={errorMsg} toastMsg={toastMsg} onDismissError={() => setErrorMsg(null)} />
 
-      <main className="mx-auto w-full max-w-[1920px] flex-1 p-3">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1920px] flex-1 p-4 lg:p-5">
         {activeTab === "dashboard" && (
           <MainDashboardView
             dashboard={dashboardData}
@@ -498,6 +520,7 @@ export default function QuantTerminalPage() {
             horizonsLoading={loadingHorizons}
             onSelectStock={handleSelectSymbolAndResearch}
             onNavigateTab={setActiveTab}
+            onRefresh={() => void handleIncrementalRefresh()}
           />
         )}
 
@@ -681,6 +704,8 @@ export default function QuantTerminalPage() {
           <MonitoringOpsView
             status={monitoringStatus}
             alerts={monitoringAlerts}
+            trackedSignals={trackedSignals}
+            compliance={compliance}
             preferences={alertPreferences}
             mlops={mlopsSummary}
             symbol={symbol}
@@ -772,6 +797,7 @@ export default function QuantTerminalPage() {
           />
         )}
       </main>
+      </div>
     </div>
   );
 }

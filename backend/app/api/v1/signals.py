@@ -23,6 +23,7 @@ async def generate_signal(
     symbol: str,
     horizon: HorizonType = Query(HorizonType.SHORT_TERM),
     exchange: str = Query("NSE", pattern="^(NSE|BSE)$"),
+    include_diagnostics: bool = Query(False),
     db: AsyncSession = Depends(get_db),
 ) -> SignalOut:
     """Compute and persist a fresh explainable signal for a stock."""
@@ -35,6 +36,7 @@ async def generate_signal(
             exchange=exchange,
             include_backtest=False,
             persist_signal=True,
+            include_diagnostics=include_diagnostics,
         )
         return analysis.signal
     except ValueError as exc:

@@ -134,25 +134,60 @@ class AlertEvent(Base):
 
 
 class MLOpsPredictionRecord(Base):
-    """Continuous learning prediction ledger tracking predicted prob vs mature actual outcome."""
+    """Durable universe-wide prediction & mature-label ledger.
+
+    Persists every scored opportunity (including IDEA, WAIT and unavailable-model rows)
+    with idempotency keys and keeps market-prediction outcomes strictly separate from
+    paper-trade execution fills/P&L in ``paper_trades``.
+    """
 
     __tablename__ = "mlops_predictions"
-    __table_args__ = (Index("ix_mlops_pred_sym_status", "symbol", "horizon", "status"),)
+    __table_args__ = (
+        Index("ix_mlops_pred_sym_status", "symbol", "horizon", "status"),
+        Index("ix_mlops_pred_bar_ts", "bar_timestamp"),
+        Index("ix_mlops_pred_horizon_regime", "horizon", "regime"),
+        Index("ix_mlops_pred_sector_status", "sector", "status"),
+        Index("ix_mlops_pred_outcome_status", "outcome_status"),
+    )
 
     prediction_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    idempotency_key: Mapped[Optional[str]] = mapped_column(String(180), unique=True, index=True, nullable=True)
     symbol: Mapped[str] = mapped_column(String(32), nullable=False)
     exchange: Mapped[str] = mapped_column(String(10), nullable=False, default="NSE")
+    sector: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     horizon: Mapped[str] = mapped_column(String(24), nullable=False)
     timeframe: Mapped[str] = mapped_column(String(10), nullable=False, default="1d")
-    predicted_direction: Mapped[str] = mapped_column(String(8), nullable=False)
-    predicted_prob: Mapped[float] = mapped_column(Float, nullable=False)
+    bar_timestamp: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    model_version: Mapped[str] = mapped_column(String(64), nullable=False, default="unavailable")
+    model_scope: Mapped[str] = mapped_column(String(24), nullable=False, default="unavailable")
+    predicted_direction: Mapped[str] = mapped_column(String(16), nullable=False, default="UNAVAILABLE")
+    predicted_prob: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    base_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     entry_price: Mapped[float] = mapped_column(Float, nullable=False)
+    stop_loss: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    target_1: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    target_2: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     regime: Mapped[str] = mapped_column(String(32), nullable=False, default="UNKNOWN")
+    decision_tier: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    action: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
     strategy_name: Mapped[str] = mapped_column(String(80), nullable=False, default="ML_ENSEMBLE")
-    model_agreement: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
+    model_agreement: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    gate_results: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    feature_snapshot: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    feature_ref: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     horizon_bars: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="PENDING_HORIZON")
+    outcome_status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
+    exit_price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    exit_bar_timestamp: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    exit_reason: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    gross_return_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    cost_bps: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    net_return_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     actual_return_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     actual_up: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    net_expectancy_label: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    paper_trade_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    error_detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     predicted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

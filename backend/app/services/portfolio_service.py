@@ -219,6 +219,19 @@ class PortfolioStateService:
             res.append(WatchlistStockItem(**snap, added_at=st["added_at"]))
         return res
 
+    def is_watched(self, symbol: str, exchange: str = "NSE") -> bool:
+        """Check saved/watchlist membership without fetching quotes."""
+        state = self._load()
+        key = (symbol.strip().upper(), exchange.strip().upper())
+        return any(
+            (str(stock.get("symbol", "")).upper(), str(stock.get("exchange", "NSE")).upper()) == key
+            for stock in state.get("saved_stocks", [])
+        ) or any(
+            (str(stock.get("symbol", "")).upper(), str(stock.get("exchange", "NSE")).upper()) == key
+            for watchlist in state.get("watchlists", [])
+            for stock in watchlist.get("stocks", [])
+        )
+
     # --- Saved Screeners ---
 
     def list_saved_screeners(self) -> List[SavedScreenerOut]:
@@ -293,6 +306,7 @@ class PortfolioStateService:
             "side": req.side,
             "horizon": req.horizon.value,
             "strategy_name": req.strategy_name,
+            "signal_id": req.signal_id,
             "regime_at_entry": regime,
             "entry_price": round(req.entry_price, 2),
             "exit_price": None,

@@ -59,6 +59,7 @@ class StockScreeningEngine:
             filtered,
             key=lambda x: (
                 0 if x.action == SignalAction.WAIT else 1,
+                x.near_miss_score,
                 x.ranking_score,
                 x.confidence_score,
             ),

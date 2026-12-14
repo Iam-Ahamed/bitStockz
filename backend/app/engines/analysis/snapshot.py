@@ -43,14 +43,14 @@ HORIZON_PROFILES: Dict[str, Dict[str, Any]] = {
     },
     "short_term": {
         "timeframe": "1d",
-        "period": "1y",
+        "period": "2y",
         "min_bars": 60,
         "scoring_timeframes": ("1d", "1wk"),
         "resample_from": {"1wk": "1d"},
     },
     "swing": {
         "timeframe": "1d",
-        "period": "1y",
+        "period": "2y",
         "min_bars": 60,
         "scoring_timeframes": ("1d", "1wk"),
         "resample_from": {"1wk": "1d"},
@@ -175,6 +175,7 @@ def build_analysis_snapshot(
     benchmark_df: Optional[pd.DataFrame] = None,
     sector_momentum_pct: float = 0.0,
     timeframe_override: Optional[str] = None,
+    preloaded_enriched: Optional[pd.DataFrame] = None,
 ) -> AnalysisSnapshot:
     """Build the one canonical snapshot used by both the screener and the detail page.
 
@@ -203,7 +204,13 @@ def build_analysis_snapshot(
     df = report.cleaned_df
     inst_meta = data_engine.get_instrument_meta(sym, exchange)
 
-    enriched = _tech_engine.compute_dataframe(df, benchmark_df=benchmark_df)
+    enriched = (
+        preloaded_enriched
+        if preloaded_enriched is not None
+        and len(preloaded_enriched) == len(df)
+        and preloaded_enriched.index.equals(df.index)
+        else _tech_engine.compute_dataframe(df, benchmark_df=benchmark_df)
+    )
     technical = _tech_engine.summarize(enriched)
     price_action = _pa_engine.analyze(enriched)
     smc = _smc_engine.analyze(enriched)

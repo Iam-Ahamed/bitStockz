@@ -65,8 +65,8 @@ def assess_historical_edge(hist_perf: Dict[str, Any]) -> Dict[str, Any]:
         failures.append(f"Profit factor {pf:.2f} < {min_pf:.2f}")
     if expectancy <= min_exp:
         failures.append(f"Expectancy {expectancy:+.2f}% <= {min_exp:.2f}% after costs")
-    if trades > 0 and w_lo <= be_wr:
-        failures.append(f"95% Wilson lower bound {w_lo:.1f}% <= breakeven {be_wr:.1f}%")
+    if trades > 0 and w_hi < be_wr:
+        failures.append(f"95% Wilson interval {w_lo:.1f}–{w_hi:.1f}% is below breakeven {be_wr:.1f}%")
 
     hp["trades"] = trades
     hp["win_rate_pct"] = round(win_rate, 2)
@@ -76,8 +76,16 @@ def assess_historical_edge(hist_perf: Dict[str, Any]) -> Dict[str, Any]:
     hp["avg_return_pct"] = round(avg_ret, 2)
     hp["expectancy_pct"] = round(expectancy, 2)
     hp["profit_factor"] = round(pf, 2)
+    # A setup is a candidate only when the point estimate clears costs and profit factor.
+    # Its sample then either confirms it (enough trades and an interval that is not wholly
+    # below breakeven) or leaves it an IDEA.  Thin or uncertain samples must stay visible
+    # instead of collapsing into an indistinguishable WAIT row.
+    core_edge_ok = trades > 0 and pf >= min_pf and expectancy > min_exp
+    wilson_ok = trades <= 0 or w_hi >= be_wr
     hp["sample_adequate"] = trades >= min_trades
-    hp["statistically_valid"] = len(failures) == 0
+    hp["edge_valid"] = core_edge_ok and wilson_ok
+    hp["statistically_valid"] = core_edge_ok and trades >= min_trades and wilson_ok
+    hp["idea_eligible"] = core_edge_ok and not hp["statistically_valid"]
     hp["edge_failures"] = failures
     return hp
 
@@ -167,37 +175,56 @@ class BaseStrategy(ABC):
 
         trade_mode = "INTRADAY" if self.horizon in ("scalping", "intraday") else "DELIVERY"
         cost_calc = ExecutionCostCalculator(ExecutionCostConfig(mode=trade_mode))
-        returns: List[float] = []
+        eligible = np.flatnonzero((sigs != 0) & (np.arange(n) >= 20) & (np.arange(n) + 1 + holding_bars < n))
+        chosen: List[int] = []
+        next_allowed = 20
+        for idx in eligible:
+            if idx >= next_allowed:
+                chosen.append(int(idx))
+                next_allowed = int(idx) + holding_bars + 1
 
-        i = 20
-        while i + 1 + holding_bars < n:
-            if sigs[i] != 0:
-                entry = opens[i + 1] if opens[i + 1] > 0 else closes[i]
-                exit_p = closes[i + 1 + holding_bars]
-                if entry <= 0:
-                    i += 1
-                    continue
-                avg_turn = float(np.mean(closes[max(0, i - 19) : i + 1] * vols[max(0, i - 19) : i + 1]))
-                side_open = "BUY" if sigs[i] > 0 else "SELL"
-                side_close = "SELL" if sigs[i] > 0 else "BUY"
-                ref_qty = max(1, int(100_000.0 // entry))
-                leg_in = cost_calc.calculate_leg(side_open, entry, ref_qty, avg_turn, is_opening=True, mode=trade_mode)
-                leg_out = cost_calc.calculate_leg(side_close, exit_p, ref_qty, avg_turn, is_opening=False, mode=trade_mode)
-                if sigs[i] > 0:
-                    net_pnl = (leg_out.effective_price - leg_in.effective_price) * ref_qty - (
-                        leg_in.brokerage_inr + leg_in.stt_inr + leg_in.exchange_charges_inr + leg_in.sebi_charges_inr + leg_in.stamp_duty_inr + leg_in.gst_inr
-                        + leg_out.brokerage_inr + leg_out.stt_inr + leg_out.exchange_charges_inr + leg_out.sebi_charges_inr + leg_out.gst_inr + leg_out.dp_charges_inr
-                    )
+        if chosen:
+            idx = np.asarray(chosen, dtype=int)
+            entry = opens[idx + 1].copy()
+            entry = np.where(entry > 0, entry, closes[idx])
+            exit_p = closes[idx + 1 + holding_bars]
+            valid = entry > 0
+            idx, entry, exit_p = idx[valid], entry[valid], exit_p[valid]
+            sides = sigs[idx]
+            qty = np.maximum(1, (100_000.0 // entry).astype(int))
+            turnover = pd.Series(closes * vols).rolling(20, min_periods=1).mean().to_numpy()[idx]
+
+            def leg_cost(prices: np.ndarray, quantities: np.ndarray, side: np.ndarray, opening: bool) -> tuple[np.ndarray, np.ndarray]:
+                notional = prices * quantities
+                participation = notional / np.maximum(turnover, 100_000.0)
+                impact_bps = np.minimum(45.0, cost_calc.cfg.market_impact_coeff * np.sqrt(np.maximum(participation, 0.0)))
+                slip_bps = cost_calc.cfg.half_spread_bps + cost_calc.cfg.base_slippage_bps + impact_bps
+                buy = side
+                effective = np.round(prices * np.where(buy, 1.0 + slip_bps / 10_000.0, 1.0 - slip_bps / 10_000.0), 4)
+                is_delivery = trade_mode != "INTRADAY"
+                if is_delivery:
+                    brokerage = np.zeros_like(notional) if cost_calc.cfg.delivery_brokerage_zero else np.minimum(cost_calc.cfg.brokerage_cap_inr, notional * cost_calc.cfg.brokerage_pct)
+                    stt = notional * cost_calc.cfg.stt_delivery_pct
+                    stamp = np.where(buy, notional * cost_calc.cfg.stamp_duty_delivery_buy_pct, 0.0)
+                    dp = np.where((~buy) & (not opening), cost_calc.cfg.dp_charge_inr, 0.0)
                 else:
-                    net_pnl = (leg_in.effective_price - leg_out.effective_price) * ref_qty - (
-                        leg_in.brokerage_inr + leg_in.stt_inr + leg_in.exchange_charges_inr + leg_in.sebi_charges_inr + leg_in.gst_inr
-                        + leg_out.brokerage_inr + leg_out.stt_inr + leg_out.exchange_charges_inr + leg_out.sebi_charges_inr + leg_out.stamp_duty_inr + leg_out.gst_inr
-                    )
-                ret = (net_pnl / max(entry * ref_qty, 1.0)) * 100.0
-                returns.append(ret)
-                i += holding_bars + 1
-            else:
-                i += 1
+                    brokerage = np.minimum(cost_calc.cfg.brokerage_cap_inr, notional * cost_calc.cfg.brokerage_pct)
+                    stt = np.where(~buy, notional * cost_calc.cfg.stt_intraday_sell_pct, 0.0)
+                    stamp = np.where(buy, notional * cost_calc.cfg.stamp_duty_intraday_buy_pct, 0.0)
+                    dp = np.zeros_like(notional)
+                exchange = notional * cost_calc.cfg.exchange_txn_pct
+                sebi = notional * cost_calc.cfg.sebi_turnover_pct
+                gst = (brokerage + exchange + sebi) * cost_calc.cfg.gst_rate
+                statutory = sum(np.round(part, 2) for part in (brokerage, stt, exchange, sebi, stamp, gst, dp))
+                return effective, statutory
+
+            entry_buy = sides > 0
+            entry_eff, entry_cost = leg_cost(entry, qty, entry_buy, opening=True)
+            exit_eff, exit_cost = leg_cost(exit_p, qty, ~entry_buy, opening=False)
+            pnl = np.where(entry_buy, (exit_eff - entry_eff) * qty, (entry_eff - exit_eff) * qty) - entry_cost - exit_cost
+            returns = ((pnl / np.maximum(entry * qty, 1.0)) * 100.0).tolist()
+        else:
+            returns = []
 
         if not returns:
             return assess_historical_edge({"trades": 0, "win_rate_pct": 0.0, "avg_return_pct": 0.0, "profit_factor": 0.0})

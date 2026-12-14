@@ -54,6 +54,7 @@ class PaperTradeOpenRequest(BaseModel):
     side: str = Field("BUY", pattern="^(BUY|SELL)$")
     horizon: HorizonType = HorizonType.SHORT_TERM
     strategy_name: str = Field("MANUAL_PAPER_ENTRY", max_length=80)
+    signal_id: Optional[str] = Field(None, max_length=100)
     entry_price: float = Field(..., gt=0, le=10_000_000)
     quantity: int = Field(..., ge=1, le=1_000_000)
     stop_loss: Optional[float] = Field(None, gt=0, le=10_000_000)
@@ -68,6 +69,7 @@ class PaperTradeCloseRequest(BaseModel):
 
 class PaperTradeOut(BaseModel):
     trade_id: str
+    signal_id: Optional[str] = None
     symbol: str
     exchange: str
     side: str

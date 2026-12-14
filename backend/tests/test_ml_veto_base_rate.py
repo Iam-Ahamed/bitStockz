@@ -7,17 +7,22 @@ signals and 2 BUY signals over the same window: the veto was biased by direction
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+from app.engines.arbitration import chain as chain_mod
 from app.engines.arbitration.chain import ArbitrationChain, ArbitrationContext
 from app.schemas.signal import RiskPlanOut, SignalAction, SignalOut
 
 
-def _signal(action: SignalAction, *, entry: float, stop: float, target: float) -> SignalOut:
+def _signal(
+    action: SignalAction, *, entry: float, stop: float, target: float, rr: float = 2.0
+) -> SignalOut:
     plan = RiskPlanOut(
         approved=True,
         entry_price=entry,
         stop_loss=stop,
         target_1=target,
-        risk_reward_ratio=2.0,
+        risk_reward_ratio=rr,
         strategy_id="STRAT_A",
     )
     return SignalOut(
@@ -95,10 +100,32 @@ def test_veto_still_blocks_a_probability_below_the_base_rate() -> None:
     assert any("base rate" in r for r in res.reasons_block)
 
 
-def test_missing_probability_still_blocks() -> None:
+def test_missing_probability_follows_the_configured_policy(monkeypatch) -> None:
+    """No probability is missing evidence: the default policy demands a higher R:R,
+    while the strict policy still blocks outright."""
     chain = ArbitrationChain()
-    res = chain.evaluate(_ctx(SignalAction.BUY, {"positive_rate": 0.28}))
-    assert res.blocked_at == "ML_VETO"
+
+    def _ns(policy: str, buffer: float) -> SimpleNamespace:
+        return SimpleNamespace(
+            MIN_RISK_REWARD_RATIO=1.5,
+            UNUSUAL_REGIME_MIN_RR=2.0,
+            UNUSUAL_REGIME_SIZE_MULT=0.5,
+            META_LABEL_ENABLED=False,
+            MIN_META_LABEL_PROB=0.5,
+            ML_MISSING_POLICY=policy,
+            ML_MISSING_RR_BUFFER=buffer,
+            MIN_ML_BULLISH_PROB_FOR_BUY=0.55,
+            MIN_ML_BEARISH_PROB_FOR_SELL=0.55,
+        )
+
+    monkeypatch.setattr(chain_mod, "get_settings", lambda: _ns("veto", 1.5))
+    assert chain.evaluate(_ctx(SignalAction.BUY, {"positive_rate": 0.28})).blocked_at == "ML_VETO"
+
+    monkeypatch.setattr(chain_mod, "get_settings", lambda: _ns("strict_rr", 1.2))
+    assert chain.evaluate(_ctx(SignalAction.BUY, {"positive_rate": 0.28})).blocked_at is None
+    thin = _ctx(SignalAction.BUY, {"positive_rate": 0.28})
+    thin.signal = _signal(SignalAction.BUY, entry=100.0, stop=95.0, target=108.0, rr=1.6)
+    assert chain.evaluate(thin).blocked_at == "ML_VETO"
 
 
 def test_without_a_base_rate_the_legacy_hurdle_is_kept() -> None:

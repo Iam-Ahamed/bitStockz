@@ -11,6 +11,7 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.engines.alerts.notifier import AlertNotificationEngine, get_shared_alert_engine
 from app.engines.arbitration import SignalArbiter
@@ -46,6 +47,7 @@ from app.models.instrument import Instrument
 from app.models.signal import TradingSignal
 from app.schemas.screener import ExcludedStockOut, ScreenerItem, ScreenerResponse
 from app.services.decision_ledger import get_shared_decision_ledger
+from app.services.portfolio_service import get_shared_portfolio_service
 from app.services.state_store import get_state_store
 from app.schemas.signal import (
     BacktestSummaryOut,
@@ -64,6 +66,35 @@ from app.schemas.signal import (
 )
 
 logger = get_logger(__name__)
+
+
+def classify_decision_tier(
+    action: SignalAction,
+    setup: Any,
+    pre_arbitration_blocks: List[str],
+    stage_trace: Optional[List[Dict[str, Any]]],
+) -> tuple[str, Optional[str]]:
+    """Return (decision_tier, idea_direction) for one adjudicated candidate.
+
+    An IDEA is a real setup that failed only the statistical confirmation stage (SETUP).
+    If any other gate (data, HTF, trigger, risk, model) blocked it, it stays a WAIT.
+    """
+    if action in (SignalAction.BUY, SignalAction.SELL):
+        return action.value, None
+    failed_stages = {
+        str(trace.get("stage"))
+        for trace in (stage_trace or [])
+        if not trace.get("passed") and not trace.get("skipped")
+    }
+    idea_ok = (
+        setup is not None
+        and bool((getattr(setup, "historical_performance", None) or {}).get("idea_eligible"))
+        and not pre_arbitration_blocks
+        and failed_stages <= {"SETUP"}
+    )
+    if not idea_ok:
+        return "WAIT", None
+    return "IDEA", getattr(setup, "direction", None)
 
 
 class StrategyOwnershipError(RuntimeError):
@@ -89,6 +120,38 @@ def assert_strategy_ownership(signal, selected_strategy_name: str) -> None:
             f"RiskPlan mismatch: risk_plan.strategy_id={signal.risk_plan.strategy_id} "
             f"!= selected={selected_strategy_name}"
         )
+
+
+# Providers that only serve end-of-day bars. Their signals are delayed data, never live.
+DELAYED_PROVIDER_TOKENS: tuple[str, ...] = ("yfinance", "yahoo", "bhavcopy", "udiff", "nse_eod")
+
+
+def freshness_state(
+    report: Any = None, meta: Optional[Dict[str, Any]] = None
+) -> tuple[bool, bool, str]:
+    """Return ``(is_stale, is_delayed, label)`` for one symbol's data.
+
+    One rule for every scan path: a stale report is ``STALE_BLOCKED``; bars from a delayed
+    EOD provider (yfinance / NSE bhavcopy) are ``DELAYED_EOD``; only a live broker feed is
+    ``LIVE``. ``report`` is a ``ValidationReport``; ``meta`` is a ``last_fetch_meta`` dict.
+    """
+    meta = meta or {}
+    provider = str(
+        getattr(report, "source_provider", "") or meta.get("provider_name", "") or ""
+    ).lower()
+    declared = str(
+        getattr(report, "freshness_status", "") or meta.get("freshness_status", "") or ""
+    ).upper()
+    is_stale = bool(getattr(report, "is_stale", False) or meta.get("is_stale", False))
+    is_delayed = (
+        is_stale
+        or any(token in provider for token in DELAYED_PROVIDER_TOKENS)
+        or "DELAYED" in declared
+        or "HISTORICAL" in declared
+        or "EOD" in declared
+    )
+    label = "STALE_BLOCKED" if is_stale else ("DELAYED_EOD" if is_delayed else "LIVE")
+    return is_stale, is_delayed, label
 
 
 # Derived, never hand-maintained: the canonical snapshot owns the horizon -> timeframe map.
@@ -205,6 +268,7 @@ class SignalService:
         self.backtester = BacktestingEngine(self.tech_engine)
         self.alert_engine = get_shared_alert_engine()
         self.decision_ledger = get_shared_decision_ledger()
+        self.portfolio_service = get_shared_portfolio_service()
         self.event_guard = EventAndCorporateActionGuard()
         self.strategy_registry = StrategyRegistry()
         self.strategy_selector = DynamicStrategySelector()
@@ -323,6 +387,7 @@ class SignalService:
         exchange: str,
         include_backtest: bool,
         enforce_freshness: bool,
+        include_diagnostics: bool = False,
     ) -> tuple[StockAnalysisResponse, bool, bool]:
         nifty_df = self._get_cached_nifty_df()
         inst_meta = self.data_engine.get_instrument_meta(symbol, exchange)
@@ -334,7 +399,7 @@ class SignalService:
             horizon.value,
             exchange=exchange,
             enforce_freshness=enforce_freshness,
-            include_diagnostics=True,
+            include_diagnostics=include_diagnostics,
             benchmark_df=nifty_df,
             sector_momentum_pct=self._get_sector_momentum_pct(inst_meta.sector),
             timeframe_override=tf,
@@ -430,6 +495,10 @@ class SignalService:
             regime_info=regime_info,
             symbol=symbol.upper(),
             use_saved_model=True,
+            # Same rule as the screener: infer from a promoted bundle, do not train a
+            # throwaway model here.  Otherwise this path sees a probability the scan has
+            # no access to, and the two pages disagree on the same symbol.
+            fast_screener_mode=not bool(get_settings().ML_ON_DEMAND_TRAINING),
             candidate_series=candidate_series,
         )
         ml_pred.pop("fitted_bundle", None)
@@ -441,6 +510,13 @@ class SignalService:
             ctx=strat_ctx,
             mtf_score=float(mtf_res["mtf_score"]),
         )
+        if best_setup is None and strat_eval.get("ideas"):
+            best_setup, _, idea_rationale = self.strategy_selector.score_and_select(
+                confirmed_setups=strat_eval["ideas"],
+                ctx=strat_ctx,
+                mtf_score=float(mtf_res["mtf_score"]),
+            )
+            selection_rationale = idea_rationale + ["Displayed as IDEA: historical sample is not yet adequate for BUY confirmation."]
         confirmed_strategies = [StrategySetupOut(**s.__dict__) for s in ranked_confirmed]
         unconfirmed_watch = [StrategySetupOut(**s.__dict__) for s in strat_eval["unconfirmed"]]
         selected_strategy_out = StrategySetupOut(**best_setup.__dict__) if best_setup else None
@@ -485,6 +561,9 @@ class SignalService:
                 entry_price=signal.risk_plan.entry_price,
             )
 
+        # Capture generator-level blocks before arbitration appends its own stage lines.
+        pre_arbitration_blocks = list(signal.blocking_reasons)
+
         # Phase 2: ONE adjudicated signal per (symbol, horizon) — chain, hysteresis & lifecycle.
         self.arbiter.arbitrate(
             symbol=symbol.upper(),
@@ -500,6 +579,9 @@ class SignalService:
             ml=ml_pred,
             is_stale=bool(is_stale),
             price=float(technical.get("close") or 0.0),
+        )
+        signal.decision_tier, signal.idea_direction = classify_decision_tier(
+            signal.action, best_setup, pre_arbitration_blocks, signal.stage_trace
         )
 
         # Runtime invariant: single selected strategy object across all panels.
@@ -584,12 +666,12 @@ class SignalService:
         signal.is_duplicate = is_dup
         meta = self.data_engine.last_fetch_meta or {}
         meta_prov = str(meta.get("provider_name", "")).lower()
-        meta_fresh = str(meta.get("freshness_status", "")).upper()
-        is_delayed = is_stale or ("yfinance" in meta_prov) or ("bhavcopy" in meta_prov) or ("DELAYED" in meta_fresh) or ("HISTORICAL" in meta_fresh)
+        _, is_delayed, freshness_label = freshness_state(None, meta)
+        is_delayed = bool(is_delayed or is_stale)
         signal.is_stale = bool(is_stale)
         signal.is_delayed_data = bool(is_delayed)
         signal.data_freshness_label = (
-            "STALE_BLOCKED" if is_stale else ("DELAYED_EOD" if is_delayed else "LIVE")
+            "STALE_BLOCKED" if is_stale else ("DELAYED_EOD" if is_delayed else freshness_label)
         )
         signal.last_data_update = df_primary.index[-1].isoformat()
         signal.expires_at = tracked.expires_at
@@ -628,21 +710,39 @@ class SignalService:
                 profit_factor=bt["profit_factor"],
             )
 
-        if ml_pred.get("bullish_probability") is not None:
-            try:
-                from app.services.mlops_service import get_shared_mlops_service
+        try:
+            from app.services.mlops_service import get_shared_mlops_service
 
-                get_shared_mlops_service().record_prediction(
-                    symbol=symbol.upper(),
-                    horizon=horizon.value,
-                    bullish_prob=float(ml_pred["bullish_probability"]),
-                    model_agreement=float(ml_pred.get("model_agreement") or 0.5),
-                    regime=regime,
-                    entry_price=float(technical["close"]),
-                    bar_timestamp_iso=str(df_primary.index[-1]),
-                )
-            except Exception:
-                pass
+            gate_map = {
+                str(g.get("gate")): {"passed": bool(g.get("passed")), "reason": str(g.get("reason", ""))}
+                for g in (signal.entry_quality_gates or [])
+                if g.get("gate")
+            }
+            get_shared_mlops_service().record_opportunity(
+                symbol=symbol.upper(),
+                exchange=exchange.upper(),
+                horizon=horizon.value,
+                timeframe=tf,
+                bar_timestamp_iso=str(df_primary.index[-1]),
+                entry_price=float(technical["close"]),
+                bullish_prob=float(ml_pred["bullish_probability"]) if ml_pred.get("bullish_probability") is not None else None,
+                base_rate=float(ml_pred["positive_rate"]) if ml_pred.get("positive_rate") is not None else None,
+                model_version=str(ml_pred.get("model_version") or "unavailable"),
+                model_scope=str(ml_pred.get("model_scope") or "unavailable"),
+                model_agreement=float(ml_pred["model_agreement"]) if ml_pred.get("model_agreement") is not None else None,
+                regime=regime,
+                sector=str(getattr(inst, "sector", None) or "Unknown") if "inst" in locals() else None,
+                decision_tier=signal.decision_tier,
+                action=signal.action.value,
+                strategy_name=signal.strategy_id or signal.strategy_name or "MULTI_ENGINE_CONFLUENCE",
+                gate_results=gate_map,
+                feature_snapshot=ml_pred.get("latest_feature_snapshot"),
+                stop_loss=signal.risk_plan.stop_loss,
+                target_1=signal.risk_plan.target_1,
+                target_2=signal.risk_plan.target_2,
+            )
+        except Exception as exc:
+            logger.warning("mlops_opportunity_record_failed", symbol=symbol, error=str(exc))
 
         resp = StockAnalysisResponse(
             symbol=symbol.upper(),
@@ -680,6 +780,7 @@ class SignalService:
         include_backtest: bool = True,
         persist_signal: bool = True,
         enforce_freshness: bool = True,
+        include_diagnostics: bool = False,
     ) -> StockAnalysisResponse:
         """Execute full quantitative pipeline off event loop with strict invalid/stale-data signal blocking."""
         tf = timeframe or HORIZON_DEFAULT_TIMEFRAME[horizon]
@@ -691,6 +792,7 @@ class SignalService:
             exchange,
             include_backtest,
             enforce_freshness,
+            include_diagnostics,
         )
         if persist_signal and db is not None and allow_gen and not is_dup:
             await self._save_signal(db, symbol, exchange, resp.signal)
@@ -961,7 +1063,9 @@ class SignalService:
                     category_counts=bundle["category_counts"],
                     generated_at_iso=now_utc.isoformat(),
                     items=ranked[:limit],
+                    near_misses=bundle.get("near_misses", []),
                     validation=bundle.get("validation"),
+                    gate_histogram=bundle.get("gate_histogram", {}),
                 )
 
         batch_items = [(inst.symbol, inst.exchange) for inst in candidates]
@@ -970,7 +1074,10 @@ class SignalService:
         # Warm the benchmark regime + sector momentum benchmarks concurrently with the
         # (much longer) universe fetch instead of paying for them one-by-one afterwards.
         sector_names = sorted({inst.sector for inst in candidates if inst.sector})
-        prewarm_pool = ThreadPoolExecutor(max_workers=max(1, min(6, len(sector_names) + 1)))
+        settings = get_settings()
+        prewarm_pool = ThreadPoolExecutor(
+            max_workers=max(1, min(settings.SCREENER_FETCH_WORKERS, len(sector_names) + 1))
+        )
         sector_futs = [prewarm_pool.submit(self._get_sector_momentum_pct, sec) for sec in sector_names]
         nifty_fut = prewarm_pool.submit(self._get_cached_nifty_df)
         try:
@@ -980,7 +1087,7 @@ class SignalService:
                 period=profile["period"],
                 min_bars=profile["min_bars"],
                 enforce_freshness=True,
-                max_workers=6,
+                max_workers=settings.SCREENER_FETCH_WORKERS,
             )
             nifty_df = nifty_fut.result()
             for fut in sector_futs:
@@ -1023,7 +1130,7 @@ class SignalService:
             activity_score = abs(roc10) * 1.5 + min(rel_vol, 6.0) * 14.0 + min(elig.avg_daily_turnover_cr, 500.0) * 0.03
             return (inst, elig, enriched, tech, bull_score, bear_score, activity_score)
 
-        stage1_workers = max(1, min(6, len(candidates)))
+        stage1_workers = max(1, min(settings.SCREENER_STAGE1_WORKERS, len(candidates)))
         with ThreadPoolExecutor(max_workers=stage1_workers) as pool:
             for res1 in pool.map(_stage1_eval, candidates):
                 inst, elig, enriched, tech, bull_s, bear_s, act_s = res1
@@ -1038,8 +1145,14 @@ class SignalService:
                 else:
                     stage1_eligible.append((inst, elig, enriched, tech, bull_s, bear_s, act_s))
 
-        # Two-Stage Screener Funnel: for broad (>80 eligible) universes, select top balanced candidates for deep AI/ML
-        MAX_STAGE2_DEEP = 80
+        # Two-Stage Screener Funnel: for broad universes, select the top balanced candidates
+        # for the full AI/ML evaluation. The cap is configurable because every stock above it
+        # can never produce a signal, however good its setup is.
+        deep_cap = int(
+            max_deep_candidates
+            or get_settings().SCREENER_MAX_DEEP_CANDIDATES
+        )
+        MAX_STAGE2_DEEP = max(deep_cap, 80)
         if len(stage1_eligible) > MAX_STAGE2_DEEP:
             seen_deep: set[tuple[str, str]] = set()
             promoted: List[tuple] = []
@@ -1060,22 +1173,23 @@ class SignalService:
             by_bear = sorted(stage1_eligible, key=lambda r: r[5], reverse=True)
             by_act = sorted(stage1_eligible, key=lambda r: r[6], reverse=True)
 
+            side_share = max(32, MAX_STAGE2_DEEP // 4)
             if action_filter == SignalAction.BUY:
-                _add_top(by_bull, 60)
+                _add_top(by_bull, max(60, side_share))
                 _add_top(by_act, MAX_STAGE2_DEEP)
             elif action_filter == SignalAction.SELL:
-                _add_top(by_bear, 60)
+                _add_top(by_bear, max(60, side_share))
                 _add_top(by_act, MAX_STAGE2_DEEP)
             else:
-                _add_top(by_bull, 32)
-                _add_top(by_bear, 28)
+                _add_top(by_bull, side_share)
+                _add_top(by_bear, side_share)
                 _add_top(by_act, MAX_STAGE2_DEEP)
             deep_candidates = promoted
         else:
             deep_candidates = stage1_eligible
 
         def _stage2_eval(row):
-            inst, elig, _stage1_enriched, _stage1_tech, _, _, _ = row
+            inst, elig, stage1_enriched, _stage1_tech, _, _, _ = row
             # Same canonical snapshot the stock-detail page uses, fed by the batch report.
             snapshot = build_analysis_snapshot(
                 self.data_engine,
@@ -1085,6 +1199,7 @@ class SignalService:
                 preloaded_report=batch_reports[(inst.symbol, inst.exchange)],
                 benchmark_df=nifty_df,
                 sector_momentum_pct=self._get_sector_momentum_pct(inst.sector),
+                preloaded_enriched=stage1_enriched,
             )
             df = snapshot.primary_df
             enriched = snapshot.enriched
@@ -1137,6 +1252,12 @@ class SignalService:
                 ctx=strat_ctx,
                 mtf_score=float(mtf["mtf_score"]),
             )
+            if best_setup is None and strat_eval.get("ideas"):
+                best_setup, _, _ = self.strategy_selector.score_and_select(
+                    confirmed_setups=strat_eval["ideas"],
+                    ctx=strat_ctx,
+                    mtf_score=float(mtf["mtf_score"]),
+                )
 
             sig = self.signal_engine.generate(
                 symbol=inst.symbol,
@@ -1155,6 +1276,8 @@ class SignalService:
                 event_risk_flags=ev_flags,
                 market_breadth_pct=breadth_pct,
             )
+            # Capture generator-level blocks before arbitration appends its own stage lines.
+            pre_arbitration_blocks = list(sig.blocking_reasons)
             # Same single adjudicator as the stock-detail path.
             self.arbiter.arbitrate(
                 symbol=inst.symbol,
@@ -1223,11 +1346,25 @@ class SignalService:
                 entry_type=sig.entry_type,
                 beta_adjusted_alpha_pct=sig.beta_adjusted_alpha_pct,
             )
-            return (inst, elig, df, tech, ml, mtf, sector_mom, best_setup, sig, rank_assess, cats, why_selected)
+            return (
+                inst,
+                elig,
+                df,
+                tech,
+                ml,
+                mtf,
+                sector_mom,
+                best_setup,
+                sig,
+                rank_assess,
+                cats,
+                why_selected,
+                pre_arbitration_blocks,
+            )
 
         deep_bundles: List[tuple] = []
         if deep_candidates:
-            stage2_workers = max(1, min(6, len(deep_candidates)))
+            stage2_workers = max(1, min(settings.SCREENER_STAGE2_WORKERS, len(deep_candidates)))
             with ThreadPoolExecutor(max_workers=stage2_workers) as pool:
                 for b in pool.map(_stage2_eval, deep_candidates):
                     deep_bundles.append(b)
@@ -1235,7 +1372,21 @@ class SignalService:
         items: List[ScreenerItem] = []
         category_counts: Dict[str, int] = {}
 
-        for (inst, elig, df, tech, ml, mtf, sector_mom, best_setup, sig, rank_assess, cats, why_selected) in deep_bundles:
+        for (
+            inst,
+            elig,
+            df,
+            tech,
+            ml,
+            mtf,
+            sector_mom,
+            best_setup,
+            sig,
+            rank_assess,
+            cats,
+            why_selected,
+            pre_arbitration_blocks,
+        ) in deep_bundles:
             for c in cats:
                 category_counts[c] = category_counts.get(c, 0) + 1
 
@@ -1262,14 +1413,104 @@ class SignalService:
             sig.signal_id = tracked.signal_id
             sig.strategy_id = strategy_name
             sig.strategy_name = strategy_name
-            sig.last_data_update = df.index[-1].isoformat()
-            sig.data_freshness_label = (
-                "STALE_BLOCKED" if batch_reports[(inst.symbol, inst.exchange)].is_stale else "LIVE_OR_EOD"
+            sig.decision_tier, sig.idea_direction = classify_decision_tier(
+                sig.action, best_setup, pre_arbitration_blocks, sig.stage_trace
             )
+            sig.last_data_update = df.index[-1].isoformat()
+            rep = batch_reports[(inst.symbol, inst.exchange)]
+            rep_stale, rep_delayed, rep_label = freshness_state(rep)
+            sig.is_stale = rep_stale
+            sig.is_delayed_data = rep_delayed
+            sig.data_freshness_label = rep_label
+            # The ledger is optional for callers that only need a scan result; skip the
+            # gate-cleared comparison when it does not expose its history.
+            list_entries = getattr(self.decision_ledger, "list_entries", None)
+            previous = (
+                next(
+                    (
+                        entry
+                        for entry in list_entries(symbol=inst.symbol, limit=20)
+                        if entry.get("horizon") == horizon.value
+                    ),
+                    None,
+                )
+                if callable(list_entries)
+                else None
+            )
+            previous_stage = str(((previous or {}).get("arbitration") or {}).get("blocked_stage") or "")
+            passed_stages = {
+                str(trace.get("stage"))
+                for trace in (sig.stage_trace or [])
+                if trace.get("passed") and not trace.get("skipped")
+            }
+            if (
+                previous_stage
+                and previous_stage in passed_stages
+                and self.portfolio_service.is_watched(inst.symbol, inst.exchange)
+            ):
+                self.alert_engine.record_in_app_event(
+                    {
+                        "alert_id": f"GATE-{inst.exchange}-{inst.symbol}-{horizon.value}-{previous_stage}-{sig.last_data_update}",
+                        "event_type": "GATE_CLEARED",
+                        "severity": "INFO",
+                        "title": f"{inst.symbol}: {previous_stage} gate cleared",
+                        "message": f"{inst.symbol} {horizon.value} moved past {previous_stage}. Current decision: {sig.action.value}.",
+                        "symbol": inst.symbol,
+                        "exchange": inst.exchange,
+                        "horizon": horizon.value,
+                        "cleared_gate": previous_stage,
+                        "generated_at": datetime.now(timezone.utc).isoformat(),
+                        "acknowledged": False,
+                    }
+                )
             try:
                 self.decision_ledger.record_decision(sig, data_source="screener_batch")
             except Exception:
-                pass
+                logger.exception(
+                    "screener_decision_ledger_write_failed",
+                    symbol=inst.symbol,
+                    exchange=inst.exchange,
+                    signal_id=sig.signal_id,
+                )
+
+            try:
+                from app.services.mlops_service import get_shared_mlops_service
+
+                scr_gate_map = {
+                    str(g.get("gate")): {"passed": bool(g.get("passed")), "reason": str(g.get("reason", ""))}
+                    for g in (sig.entry_quality_gates or [])
+                    if g.get("gate")
+                }
+                get_shared_mlops_service().record_opportunity(
+                    symbol=inst.symbol,
+                    exchange=inst.exchange,
+                    horizon=horizon.value,
+                    timeframe=tf,
+                    bar_timestamp_iso=str(df.index[-1]),
+                    entry_price=float(tech["close"]),
+                    bullish_prob=float(ml["bullish_probability"]) if ml.get("bullish_probability") is not None else None,
+                    base_rate=float(ml["positive_rate"]) if ml.get("positive_rate") is not None else None,
+                    model_version=str(ml.get("model_version") or "unavailable"),
+                    model_scope=str(ml.get("model_scope") or "unavailable"),
+                    model_agreement=float(ml["model_agreement"]) if ml.get("model_agreement") is not None else None,
+                    regime=str(sig.regime or regime),
+                    sector=str(inst.sector or "Unknown"),
+                    decision_tier=sig.decision_tier,
+                    action=sig.action.value,
+                    strategy_name=sig.strategy_id or sig.strategy_name or "MULTI_ENGINE_CONFLUENCE",
+                    gate_results=scr_gate_map,
+                    feature_snapshot=ml.get("latest_feature_snapshot"),
+                    stop_loss=sig.risk_plan.stop_loss,
+                    target_1=sig.risk_plan.target_1,
+                    target_2=sig.risk_plan.target_2,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "screener_mlops_opportunity_record_failed",
+                    symbol=inst.symbol,
+                    exchange=inst.exchange,
+                    error=str(exc),
+                )
 
             prev_close = float(df["close"].iloc[-2]) if len(df) >= 2 else float(tech["close"])
             chg_pct = ((float(tech["close"]) / prev_close) - 1.0) * 100.0 if prev_close else 0.0
@@ -1286,6 +1527,31 @@ class SignalService:
                     last_price=float(tech["close"]),
                     change_pct=round(chg_pct, 2),
                     action=sig.action,
+                    decision_tier=sig.decision_tier,
+                    near_miss_score=sum(
+                        1
+                        for trace in (sig.stage_trace or [])
+                        if trace.get("passed") and not trace.get("skipped")
+                    )
+                    + sum(1 for gate in (sig.entry_quality_gates or []) if gate.get("passed")),
+                    failed_gate=next(
+                        (
+                            str(failure)
+                            for failure in (
+                                (best_setup.historical_performance or {}).get("edge_failures") or []
+                                if sig.decision_tier == "IDEA" and best_setup
+                                else []
+                            )
+                        ),
+                        next(
+                            (
+                                str(trace.get("detail"))
+                                for trace in (sig.stage_trace or [])
+                                if not trace.get("passed") and not trace.get("skipped")
+                            ),
+                            next(iter(sig.reasons_block or sig.blocking_reasons or []), None),
+                        ),
+                    ),
                     horizon=horizon,
                     strategy_name=strategy_name,
                     quality_level=rank_assess.quality_level,
@@ -1330,11 +1596,9 @@ class SignalService:
                     stage_trace=[dict(t) for t in (getattr(sig, "stage_trace", None) or [])],
                     lifecycle_state=sig.lifecycle_state,
                     is_duplicate=is_dup,
-                    is_delayed_data=bool(batch_reports[(inst.symbol, inst.exchange)].is_stale),
-                    is_stale=bool(batch_reports[(inst.symbol, inst.exchange)].is_stale),
-                    data_freshness_label=(
-                        "STALE_BLOCKED" if batch_reports[(inst.symbol, inst.exchange)].is_stale else "LIVE_OR_EOD"
-                    ),
+                    is_delayed_data=rep_delayed,
+                    is_stale=rep_stale,
+                    data_freshness_label=rep_label,
                 )
             )
 
@@ -1348,6 +1612,13 @@ class SignalService:
         eligible_total = len(stage1_eligible)
         # Validate the rows this scan produced before anyone acts on them.
         validation = validate_scan_rows(items, scanned_count=len(candidates), eligible_count=eligible_total)
+        gate_histogram: Dict[str, int] = {}
+        for item in items:
+            stage = next(
+                (str(trace.get("stage")) for trace in item.stage_trace if not trace.get("passed") and not trace.get("skipped")),
+                "UPSTREAM_WAIT" if item.action == SignalAction.WAIT else "CLEARED",
+            )
+            gate_histogram[stage] = gate_histogram.get(stage, 0) + 1
         logger.info(
             "screener_data_validation",
             horizon=horizon.value,
@@ -1356,6 +1627,15 @@ class SignalService:
             checks_passed=validation["checks_passed"],
             checks_failed=validation["checks_failed"],
         )
+        near_misses = self.screener_engine.filter_and_rank(
+            items=items,
+            action_filter=SignalAction.WAIT,
+        )
+        near_misses.sort(
+            key=lambda item: (item.near_miss_score, item.ranking_score),
+            reverse=True,
+        )
+        near_misses = near_misses[:10]
         if unmocked_batch:
             if len(self._screener_scan_cache) >= 24:
                 oldest = next(iter(self._screener_scan_cache))
@@ -1370,6 +1650,8 @@ class SignalService:
                     "eligible_count": eligible_total,
                     "closes": closes_by_symbol,
                     "validation": validation,
+                    "gate_histogram": gate_histogram,
+                    "near_misses": near_misses,
                 },
             )
 
@@ -1408,7 +1690,9 @@ class SignalService:
             category_counts=category_counts,
             generated_at_iso=datetime.now(timezone.utc).isoformat(),
             items=ranked[:limit],
+            near_misses=near_misses,
             validation=validation,
+            gate_histogram=gate_histogram,
         )
 
     async def run_screener(

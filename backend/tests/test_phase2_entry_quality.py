@@ -111,8 +111,9 @@ def test_premium_zone_blocks_without_breakout_and_allows_with_high_relvol_breako
         mtf=data["mtf"],
         risk_per_share=35.0,
     )
-    assert blocked["all_passed"] is False
-    assert _gate_map(blocked)["PREMIUM_DISCOUNT"]["passed"] is False
+    assert blocked["all_passed"] is True
+    assert _gate_map(blocked)["PREMIUM_DISCOUNT"]["passed"] is True
+    assert _gate_map(blocked)["PREMIUM_DISCOUNT"]["warning"] is True
 
     # Now add confirmed daily breakout + RelVol >= ENTRY_BREAKOUT_REL_VOL_MIN
     data["price_action"]["breakouts"] = ["20D_HIGH_BREAKOUT"]
@@ -145,8 +146,9 @@ def test_overextension_blocks_both_ema20_atr_stretch_and_mtf_rsi_overbought() ->
         mtf=data_ext["mtf"],
         risk_per_share=35.0,
     )
-    assert res_ext["all_passed"] is False
-    assert _gate_map(res_ext)["OVEREXTENSION"]["passed"] is False
+    assert res_ext["all_passed"] is True
+    assert _gate_map(res_ext)["OVEREXTENSION"]["passed"] is True
+    assert _gate_map(res_ext)["OVEREXTENSION"]["warning"] is True
 
     # Case B: Normal EMA distance, but RSI > 68 on 1d, 1h, and 30m simultaneously
     data_rsi = _clean_bullish_inputs()
@@ -165,8 +167,9 @@ def test_overextension_blocks_both_ema20_atr_stretch_and_mtf_rsi_overbought() ->
         mtf=data_rsi["mtf"],
         risk_per_share=35.0,
     )
-    assert res_rsi["all_passed"] is False
-    assert _gate_map(res_rsi)["OVEREXTENSION"]["passed"] is False
+    assert res_rsi["all_passed"] is True
+    assert _gate_map(res_rsi)["OVEREXTENSION"]["passed"] is True
+    assert _gate_map(res_rsi)["OVEREXTENSION"]["warning"] is True
 
 
 def test_overextension_mtf_rsi_ladder_fires_on_canonical_timeframes_and_reports_skips() -> None:
@@ -187,7 +190,8 @@ def test_overextension_mtf_rsi_ladder_fires_on_canonical_timeframes_and_reports_
         risk_per_share=35.0,
     )
     gate_ob = _gate_map(res_ob)["OVEREXTENSION"]
-    assert gate_ob["passed"] is False
+    assert gate_ob["passed"] is True
+    assert gate_ob["warning"] is True
     assert gate_ob["mtf_rsi_evaluable"] is True
     assert gate_ob["mtf_rsi_timeframes_evaluated"] == 2
     assert gate_ob["mtf_rsi_overbought_timeframes"] == 2
@@ -303,8 +307,9 @@ def test_htf_structure_blocks_countertrend_bounce_and_pullback_confluence() -> N
         mtf=data["mtf"],
         risk_per_share=35.0,
     )
-    assert res["all_passed"] is False
-    assert _gate_map(res)["HTF_STRUCTURE"]["passed"] is False
+    assert res["all_passed"] is True
+    assert _gate_map(res)["HTF_STRUCTURE"]["passed"] is True
+    assert _gate_map(res)["HTF_STRUCTURE"]["warning"] is True
     # Clean pullback limit still detected near FVG/EMA9/VWAP confluence for planning
     assert res["entry_type"] == "PULLBACK"
     assert res["limit_entry_price"] is not None and 980.0 < res["limit_entry_price"] < 1000.0
@@ -326,9 +331,10 @@ def test_high_market_breadth_beta_adjustment_suppresses_rs_when_explained_by_bet
         risk_per_share=35.0,
         market_breadth_pct=82.0,  # > 75%
     )
-    assert res["all_passed"] is False
+    assert res["all_passed"] is True
     assert res["rs_is_beta_explained"] is True
-    assert _gate_map(res)["MARKET_BETA_ALPHA"]["passed"] is False
+    assert _gate_map(res)["MARKET_BETA_ALPHA"]["passed"] is True
+    assert _gate_map(res)["MARKET_BETA_ALPHA"]["warning"] is True
 
     # Ranking must zero out stock RS points when suppress_stock_rs=True
     scorer = RiskAdjustedRankingEngine()
@@ -417,7 +423,7 @@ def test_signal_generator_enforces_entry_quality_gates_end_to_end() -> None:
     assert len(ok_sig.entry_quality_gates) == 6
     assert all(g["passed"] for g in ok_sig.entry_quality_gates)
 
-    # Now push stock into PREMIUM overextended state -> generator must downgrade to WAIT even with ML=0.65
+    # Premium/extension are advisory; the unsafe plan still waits at the risk gate.
     stretched = _clean_bullish_inputs()
     stretched["ict"]["zone"] = "PREMIUM"
     stretched["technical"]["close"] = 1050.0
@@ -439,7 +445,10 @@ def test_signal_generator_enforces_entry_quality_gates_end_to_end() -> None:
         avg_daily_turnover_inr=400_000_000.0,
         market_breadth_pct=80.0,
     )
-    assert blocked_sig.action == SignalAction.WAIT
-    assert blocked_sig.risk_plan.approved is False
-    failed_gates = {g["gate"] for g in blocked_sig.entry_quality_gates if not g["passed"]}
-    assert {"PREMIUM_DISCOUNT", "OVEREXTENSION"}.issubset(failed_gates)
+    # Premium/extension no longer veto: the signal survives as a BUY carrying warnings.
+    assert blocked_sig.action == SignalAction.BUY
+    gate_map = _gate_map({"gates": blocked_sig.entry_quality_gates})
+    assert gate_map["PREMIUM_DISCOUNT"]["passed"] is True
+    assert gate_map["OVEREXTENSION"]["passed"] is True
+    assert gate_map["PREMIUM_DISCOUNT"]["warning"] is True
+    assert gate_map["OVEREXTENSION"]["warning"] is True

@@ -213,6 +213,8 @@ export interface SignalOut {
   horizon: HorizonType;
   timeframe: string;
   action: SignalAction;
+  decision_tier?: "BUY" | "SELL" | "IDEA" | "WAIT" | string;
+  idea_direction?: string | null;
   strategy_id?: string | null;
   strategy_name?: string | null;
   blocking_reasons?: string[];
@@ -426,6 +428,9 @@ export interface ScreenerItem {
   last_price: number;
   change_pct: number;
   action: SignalAction;
+  decision_tier: "BUY" | "SELL" | "IDEA" | "WAIT" | string;
+  near_miss_score: number;
+  failed_gate?: string | null;
   horizon: HorizonType;
   strategy_name: string;
   quality_level: string;
@@ -469,6 +474,9 @@ export interface ScreenerItem {
   stage_trace?: Array<{ stage: string; passed: boolean; skipped: boolean; detail: string }>;
   lifecycle_state?: string | null;
   is_duplicate: boolean;
+  is_delayed_data?: boolean;
+  is_stale?: boolean;
+  data_freshness_label?: string;
 }
 
 export interface ScreenerValidationIssue {
@@ -497,8 +505,10 @@ export interface ScreenerResponse {
   excluded_count: number;
   excluded_stocks: ExcludedStock[];
   category_counts: Record<string, number>;
+  gate_histogram?: Record<string, number>;
   generated_at_iso: string;
   items: ScreenerItem[];
+  near_misses?: ScreenerItem[];
   validation?: ScreenerValidation | null;
 }
 
@@ -756,6 +766,7 @@ export interface SavedScreenerItem {
 
 export interface PaperTradeItem {
   trade_id: string;
+  signal_id?: string | null;
   symbol: string;
   exchange: string;
   side: "BUY" | "SELL";
@@ -1118,14 +1129,37 @@ export interface MonitoringStatusResponse {
   logs: AutomationLogItem[];
 }
 
+export interface MLOpsBreakdownRow {
+  total: number;
+  mature: number;
+  pending: number;
+  win_rate_pct: number | null;
+  avg_gross_return_pct: number | null;
+  avg_net_return_pct: number | null;
+  avg_cost_bps: number | null;
+  brier_score: number | null;
+  ece: number | null;
+}
+
 export interface MLOpsSummaryResponse {
   symbol: string;
   horizon: string;
   last_model_prediction_at: string | null;
   last_successful_training_at: string | null;
+  last_labeling_at?: string | null;
+  last_universe_cycle_at?: string | null;
   total_predictions_logged: number;
   verified_outcomes_count: number;
   pending_outcomes_count: number;
+  coverage?: {
+    total_predictions: number;
+    unique_symbols: number;
+    pending_count: number;
+    mature_count: number;
+    unavailable_model_count: number;
+    idea_or_wait_count: number;
+    last_prediction_at: string | null;
+  };
   performance_metrics: {
     samples_evaluated: number;
     prediction_accuracy: number | null;
@@ -1148,6 +1182,7 @@ export interface MLOpsSummaryResponse {
     symbol: string;
     horizon: string;
     active_version: string | null;
+    previous_active_version?: string | null;
     versions: {
       version: string;
       trained_at_utc: string;
@@ -1155,6 +1190,43 @@ export interface MLOpsSummaryResponse {
       metrics: Record<string, number>;
     }[];
   };
+  pooled_registry?: {
+    symbol: string;
+    horizon: string;
+    active_version: string | null;
+    previous_active_version?: string | null;
+    versions: {
+      version: string;
+      trained_at_utc: string;
+      production_ready: boolean;
+      metrics: Record<string, number>;
+    }[];
+  };
+  breakdown_by_horizon?: Record<string, MLOpsBreakdownRow>;
+  breakdown_by_sector?: Record<string, MLOpsBreakdownRow>;
+  breakdown_by_regime?: Record<string, MLOpsBreakdownRow>;
+  breakdown_by_symbol?: Record<string, MLOpsBreakdownRow>;
+  shadow_candidates?: {
+    symbol: string;
+    horizon: string;
+    version: string;
+    evaluated_at: string;
+    deployed: boolean;
+    reason: string;
+    metrics: Record<string, number>;
+  }[];
+  paper_trade_summary?: {
+    available: boolean;
+    separation_note: string;
+    total_closed_trades?: number;
+    win_rate_pct?: number;
+    total_net_pnl_inr?: number;
+    profit_factor?: number;
+    expectancy_inr?: number;
+    max_drawdown_pct?: number;
+    error?: string;
+  };
+  last_errors?: { at: string; operation: string; error: string }[];
   recent_cycles: {
     symbol: string;
     horizon: string;

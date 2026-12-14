@@ -1,21 +1,31 @@
-import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+// Interface type: Instrument Sans (compact, slightly condensed, reads well at 12-13px).
+const ui = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-ui",
+  display: "swap",
 });
 
-const jetbrainsMono = JetBrains_Mono({
+// Numbers and tickers: IBM Plex Mono (tabular, clear zero, good at small sizes).
+const num = IBM_Plex_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  weight: ["400", "500", "600"],
+  variable: "--font-num",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "bitStockz | Indian Equity Quantitative Intelligence Terminal",
+  title: "bitStockz | Indian equity intelligence terminal",
   description:
-    "AI-powered NSE & BSE multi-engine market intelligence, Smart Money Concepts, ICT killzones, and risk-managed trading signals.",
+    "NSE and BSE market intelligence: ranked signals, Smart Money Concepts, ICT killzones and risk-managed trade plans.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0c1014",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({
@@ -24,10 +34,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} dark`}>
-      <body className="min-h-screen bg-[#0b0f17] text-slate-200 antialiased selection:bg-sky-500/30">
-        {children}
-      </body>
+    <html lang="en" className={`${ui.variable} ${num.variable} dark`}>
+      <body className="min-h-screen bg-canvas text-ink antialiased">{children}</body>
     </html>
   );
 }
