@@ -7,7 +7,7 @@ from app.engines.market_intelligence.breadth import (
 )
 from app.engines.market_intelligence.sector_rankings import compute_sector_group_rankings
 from app.engines.screener.minervini import evaluate_minervini_trend_template
-from app.schemas.common import HorizonType
+from app.schemas.signal import HorizonType
 from app.services.signal_service import SCANNER_PRESETS, resolve_scanner_preset
 
 

@@ -1,8 +1,7 @@
 from datetime import datetime, timezone
 
-from app.schemas.common import HorizonType, SignalAction
+from app.schemas.signal import HorizonType, RiskPlanOut, SignalAction, SignalOut
 from app.schemas.screener import ScreenerItem
-from app.schemas.signal import RiskPlanOut, SignalOut
 from app.services.decision_ledger import SignalDecisionLedgerService
 
 

@@ -10,8 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import get_logger
 from app.models.instrument import Instrument
 from app.models.signal import TradingSignal
-from app.schemas.common import SignalAction
-from app.schemas.signal import SignalOut
+from app.schemas.signal import SignalAction, SignalOut
 from app.services.state_store import StateStore
 
 logger = get_logger(__name__)

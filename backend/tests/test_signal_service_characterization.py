@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from app.engines.signals.generator import SignalGenerationEngine
-from app.schemas.common import HorizonType, SignalAction
+from app.schemas.signal import HorizonType, SignalAction
 from app.services.signal_service import (
     classify_decision_tier,
     freshness_state,
