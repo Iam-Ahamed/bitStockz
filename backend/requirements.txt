@@ -18,7 +18,7 @@ celery==5.4.0
 # Quantitative Data & Market Ingestion
 pandas==2.2.0
 polars==1.10.0
-numpy==2.0.0
+numpy==1.26.4
 yfinance==0.2.50
 
 # Deep sequence models (LSTM/Transformer/TFT). CPU-only wheel index in Dockerfile/CI:
