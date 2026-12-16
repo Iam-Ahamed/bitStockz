@@ -101,10 +101,16 @@ class ResearchAnalyst:
             return str(resp.json().get("response", ""))
 
     def _call_openai_compatible(self, prompt: str) -> str:
-        url = f"{self.settings.RESEARCH_LLM_BASE_URL.rstrip('/')}/v1/chat/completions"
+        base = self.settings.RESEARCH_LLM_BASE_URL.rstrip("/")
+        url = f"{base}/chat/completions" if base.endswith("/v1") or base.endswith("/openai") else f"{base}/v1/chat/completions"
+        headers: Dict[str, str] = {}
+        api_key = str(getattr(self.settings, "RESEARCH_LLM_API_KEY", "") or "").strip()
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
         with httpx.Client(timeout=float(self.settings.RESEARCH_LLM_TIMEOUT_SECONDS)) as client:
             resp = client.post(
                 url,
+                headers=headers,
                 json={
                     "model": self.settings.RESEARCH_LLM_MODEL,
                     "messages": [

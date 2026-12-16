@@ -59,12 +59,12 @@ class EntryQualityEvaluator:
         htf_res_levels = [
             float(item["nearest_resistance"])
             for item in mtf_items
-            if item.get("timeframe") in ("1d", "1wk") and item.get("nearest_resistance")
+            if item.get("timeframe") == "1wk" and item.get("nearest_resistance")
         ]
         htf_sup_levels = [
             float(item["nearest_support"])
             for item in mtf_items
-            if item.get("timeframe") in ("1d", "1wk") and item.get("nearest_support")
+            if item.get("timeframe") == "1wk" and item.get("nearest_support")
         ]
 
         gates: List[Dict[str, Any]] = []
@@ -206,7 +206,6 @@ class EntryQualityEvaluator:
             cand_barriers = [
                 float(r)
                 for r in [
-                    price_action.get("nearest_resistance"),
                     *htf_res_levels,
                     *[sz.get("low") for sz in supply_zones],
                 ]
@@ -234,7 +233,6 @@ class EntryQualityEvaluator:
             cand_barriers = [
                 float(s)
                 for s in [
-                    price_action.get("nearest_support"),
                     *htf_sup_levels,
                     *[dz.get("high") for dz in demand_zones],
                 ]

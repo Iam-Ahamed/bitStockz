@@ -29,6 +29,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -538,6 +539,43 @@ def simulate_all(
 # --------------------------------------------------------------------------------------
 # ML audit
 # --------------------------------------------------------------------------------------
+def compute_causal_base_rates(y_masked: np.ndarray) -> np.ndarray:
+    """Expanding mean of strictly prior OOF labels (no bar-i lookahead)."""
+    n = len(y_masked)
+    if n == 0:
+        return np.array([], dtype=float)
+    cum = np.cumsum(y_masked, dtype=float)
+    prior_sum = np.concatenate(([0.0], cum[:-1]))
+    counts = np.arange(n, dtype=float)
+    return np.where(counts > 0, prior_sum / np.maximum(counts, 1.0), 0.5)
+
+
+def compute_ohlcv_snapshot_hash(datasets: Dict[str, pd.DataFrame]) -> str:
+    """Return a deterministic SHA-256 fingerprint of an OHLCV dataset dict."""
+    h = hashlib.sha256()
+    for sym in sorted(datasets):
+        df = datasets[sym]
+        if df.empty:
+            h.update(f"{sym}:0\n".encode("utf-8"))
+            continue
+        close_sum = round(float(df["close"].sum()), 6) if "close" in df.columns else 0.0
+        h.update(f"{sym}:{len(df)}:{df.index[0]}:{df.index[-1]}:{close_sum}\n".encode("utf-8"))
+    return h.hexdigest()
+
+
+def verify_cache_snapshot_hash(cached: Dict[str, Any], datasets: Dict[str, pd.DataFrame]) -> None:
+    """Fail if a candidate cache carries an OHLCV snapshot hash that mismatches datasets."""
+    expected = cached.get("ohlcv_snapshot_hash")
+    if not expected:
+        return
+    actual = compute_ohlcv_snapshot_hash(datasets)
+    if actual != expected:
+        raise ValueError(
+            f"Candidate cache OHLCV snapshot hash mismatch (expected {expected[:12]}, got {actual[:12]}). "
+            "Refetch or regenerate the cache before replaying positional bar indices."
+        )
+
+
 def _ml_fit(
     enriched: pd.DataFrame, ml_splits: int = ML_SPLITS
 ) -> Tuple[Dict[pd.Timestamp, float], Dict[pd.Timestamp, float], Dict[pd.Timestamp, int], Dict[str, Any]]:
@@ -587,7 +625,7 @@ def _ml_fit(
     y_masked = y_arr[mask]
     probs_by_ts = {idx[i]: float(ensemble[i]) for i in mask_idx}
     labels_by_ts = {idx[i]: int(y_masked[k]) for k, i in enumerate(mask_idx)}
-    running = np.cumsum(y_masked) / np.arange(1, len(y_masked) + 1)
+    running = compute_causal_base_rates(y_masked)
     base_by_ts = {idx[i]: float(r) for i, r in zip(mask_idx, running)}
 
     from sklearn.metrics import (  # local import: heavy optional dependency
@@ -930,6 +968,11 @@ def main() -> int:
 
     if args.reuse and Path(args.reuse).exists():
         cached = json.loads(Path(args.reuse).read_text(encoding="utf-8"))
+        try:
+            verify_cache_snapshot_hash(cached, datasets)
+        except ValueError as exc:
+            print(f"FATAL: {exc}")
+            return 2
         all_entries = [Entry(**e) for e in cached["entries"]]
         run_meta = cached.get("runs", [])
         ml_audit = cached.get("ml", {})
@@ -959,7 +1002,14 @@ def main() -> int:
         if args.cache:
             write_cache(
                 args.cache,
-                {"entries": [asdict(e) for e in all_entries], "runs": run_meta, "ml": ml_audit, "drift": drift},
+                {
+                    "schema_version": 2,
+                    "ohlcv_snapshot_hash": compute_ohlcv_snapshot_hash(datasets),
+                    "entries": [asdict(e) for e in all_entries],
+                    "runs": run_meta,
+                    "ml": ml_audit,
+                    "drift": drift,
+                },
             )
 
     if not all_entries:

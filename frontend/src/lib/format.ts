@@ -98,11 +98,11 @@ export function friendlyAdxLabel(adx: number): string {
   return "Weak / choppy";
 }
 
-/** Friendly label for signal action badges. */
+/** Non-advisory label for signal action badges (keeps API enum values unchanged). */
 export function friendlyAction(action: string | null | undefined): string {
   const a = (action || "").toUpperCase();
-  if (a === "BUY") return "BUY IDEA";
-  if (a === "SELL") return "AVOID / SELL";
-  if (a === "WAIT") return "WAIT";
+  if (a === "BUY") return "Bullish setup (research)";
+  if (a === "SELL") return "Bearish setup (research)";
+  if (a === "WAIT") return "Wait / no setup";
   return humanize(action);
 }

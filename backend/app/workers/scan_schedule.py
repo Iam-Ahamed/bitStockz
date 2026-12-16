@@ -91,6 +91,15 @@ AUXILIARY_JOBS: Dict[str, Dict[str, Any]] = {
         "cron": {"minute": "15", "hour": "17", "day_of_week": "1-5"},
         "task": "research",
     },
+    # Daily NSE UDiFF Bhavcopy + MTO delivery sync after exchange EOD publication (18:15 IST).
+    "bhavcopy-sync-daily": {
+        "cron": {"minute": "15", "hour": "18", "day_of_week": "1-5"},
+        "task": "bhavcopy_sync",
+    },
+    "outcome-evaluation-daily": {
+        "cron": {"minute": "30", "hour": "18", "day_of_week": "1-5"},
+        "task": "outcome_eval",
+    },
 }
 
 INTERVAL_SECONDS: Dict[str, int] = {k: int(v["seconds"]) for k, v in SCAN_INTERVALS.items()}
@@ -129,6 +138,16 @@ def build_beat_schedule() -> Dict[str, Dict[str, Any]]:
         elif cfg["task"] == "research":
             schedule[name] = {
                 "task": "app.workers.tasks.scheduled_research_cycle",
+                "schedule": crontab(**cfg["cron"]),
+            }
+        elif cfg["task"] == "bhavcopy_sync":
+            schedule[name] = {
+                "task": "app.workers.tasks.scheduled_bhavcopy_sync",
+                "schedule": crontab(**cfg["cron"]),
+            }
+        elif cfg["task"] == "outcome_eval":
+            schedule[name] = {
+                "task": "app.workers.tasks.scheduled_outcome_evaluation",
                 "schedule": crontab(**cfg["cron"]),
             }
     return schedule

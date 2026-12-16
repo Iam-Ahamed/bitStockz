@@ -86,6 +86,32 @@ export const quantApi = {
   },
   getInstruments: () => requestJson<InstrumentItem[]>("/market/instruments"),
   getOverview: () => requestJson<MarketOverview>("/market/overview"),
+  getMarketBreadth: (universe = "NIFTY50") =>
+    requestJson<{
+      universe: string;
+      universe_count: number;
+      pct_above_sma20: number;
+      pct_above_sma50: number;
+      pct_above_sma200: number;
+      up_4pct_count: number;
+      down_4pct_count: number;
+      up_down_4pct_ratio: number;
+    }>(`/market/breadth?universe=${encodeURIComponent(universe)}`),
+  getSectorRankings: (universe = "NIFTY100") =>
+    requestJson<{
+      universe: string;
+      rankings: Array<{
+        rank: number;
+        sector: string;
+        stock_count: number;
+        avg_return_5d_pct: number;
+        avg_return_20d_pct: number;
+        avg_return_60d_pct: number;
+        rs_vs_benchmark_20d_pct: number;
+        pct_above_sma50: number;
+        composite_score: number;
+      }>;
+    }>(`/market/sector-rankings?universe=${encodeURIComponent(universe)}`),
   getProviders: () => requestJson<ProviderCapability[]>("/market/providers"),
   refreshMarketData: (symbols: string[], timeframes: string[], exchange = "NSE") =>
     requestJson<RefreshResponse>("/market/refresh", {
@@ -348,4 +374,18 @@ export const quantApi = {
   getResearchPaperMonitor: () => requestJson<ResearchPaperMonitor>("/research/paper-monitor"),
   getResearchModelHealth: () => requestJson<Record<string, unknown>>("/research/model-health"),
   getResearchReports: () => requestJson<ResearchReportsResponse>("/research/reports"),
+  getResearchPatternMatch: (symbol: string, windowBars = 20, forwardBars = 5, topK = 5) =>
+    requestJson<{
+      symbol: string;
+      window_bars: number;
+      forward_bars: number;
+      matches: Array<{
+        start_date: string;
+        end_date: string;
+        similarity: number;
+        forward_return_pct: number;
+      }>;
+    }>(
+      `/research/pattern-match/${encodeURIComponent(symbol)}?window_bars=${windowBars}&forward_bars=${forwardBars}&top_k=${topK}`
+    ),
 };

@@ -180,7 +180,13 @@ class TechnicalAnalysisEngine:
             bench_aligned = benchmark_df["close"].reindex(out.index, method="ffill")
             rs_ratio = (close / bench_aligned.replace(0.0, np.nan)).ffill()
             out["rs_vs_nifty"] = rs_ratio
+            out["rs_vs_nifty_roc_5"] = (rs_ratio.pct_change(5) * 100.0).fillna(0.0)
             out["rs_vs_nifty_roc_10"] = (rs_ratio.pct_change(10) * 100.0).fillna(0.0)
+            out["rs_vs_nifty_roc_20"] = (rs_ratio.pct_change(20) * 100.0).fillna(0.0)
+            out["nifty_ret_5"] = (bench_aligned.pct_change(5) * 100.0).fillna(0.0)
+            out["nifty_ret_20"] = (bench_aligned.pct_change(20) * 100.0).fillna(0.0)
+            bench_ema50 = bench_aligned.ewm(span=50, adjust=False).mean()
+            out["nifty_above_ema50"] = (bench_aligned > bench_ema50).astype(float).fillna(0.5)
             stock_r1 = close.pct_change()
             bench_r1 = bench_aligned.pct_change()
             bench_var = bench_r1.rolling(60, min_periods=15).var(ddof=1).replace(0.0, np.nan)
@@ -192,7 +198,12 @@ class TechnicalAnalysisEngine:
             out["beta_adjusted_alpha_10_pct"] = stock_r10 - rolling_beta * bench_r10
         else:
             out["rs_vs_nifty"] = np.nan
+            out["rs_vs_nifty_roc_5"] = 0.0
             out["rs_vs_nifty_roc_10"] = 0.0
+            out["rs_vs_nifty_roc_20"] = 0.0
+            out["nifty_ret_5"] = 0.0
+            out["nifty_ret_20"] = 0.0
+            out["nifty_above_ema50"] = 0.5
             out["beta_vs_nifty"] = 1.0
             out["beta_adjusted_alpha_10_pct"] = 0.0
 

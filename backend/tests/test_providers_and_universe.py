@@ -217,3 +217,20 @@ def test_bhavcopy_sqlite_store_roundtrip_and_quotes(tmp_path) -> None:
     quotes = store.get_latest_quotes()
     assert quotes["GROWW"]["last_price"] == 236.34
     assert quotes["GROWW"]["change_pct"] == round(((236.34 / 241.0) - 1.0) * 100.0, 2)
+
+
+def test_yfinance_batch_does_not_cache_failures() -> None:
+    from datetime import datetime
+    from unittest.mock import patch
+    from app.engines.data_ingestion.providers.yfinance_fallback import YFinanceFallbackProvider
+    from app.engines.data_ingestion.universe import UniverseInstrument
+
+    yf_prov = YFinanceFallbackProvider()
+    inst = UniverseInstrument(symbol="RELIANCE", exchange="NSE", yahoo_symbol="RELIANCE.NS")
+    end_dt = datetime(2026, 12, 16, 15, 30, tzinfo=IST)
+    start_dt = datetime(2026, 6, 16, 9, 15, tzinfo=IST)
+
+    with patch("app.engines.data_ingestion.providers.yfinance_fallback.yf.download", return_value=pd.DataFrame()):
+        res1 = yf_prov.fetch_batch_candles([inst], "1d", start_dt, end_dt)
+    assert res1[("RELIANCE", "NSE")].success is False
+    assert len(yf_prov._candle_cache) == 0

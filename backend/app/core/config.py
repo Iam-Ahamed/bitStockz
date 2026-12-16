@@ -3,7 +3,7 @@
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, List
+from typing import Annotated, Dict, List
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     RATE_LIMIT_PER_MINUTE: int = 240
     RATE_LIMIT_HEAVY_PER_MINUTE: int = 30
     WS_MAX_CONNECTIONS: int = 100
+    WS_ALLOW_QUERY_TOKEN: bool = False
     REQUIRE_DB_PERSISTENCE: bool = False
 
     # Scheduler ownership: Celery beat owns production scans; "inprocess" is dev-only.
@@ -87,7 +88,7 @@ class Settings(BaseSettings):
     MIN_STOP_ATR_MULT: float = 1.20
     MAX_STOP_RISK_PCT: float = 8.0
     UNUSUAL_REGIME_SIZE_MULT: float = 0.50
-    UNUSUAL_REGIME_MIN_RR: float = 2.00
+    UNUSUAL_REGIME_MIN_RR: float = 1.75
     UNUSUAL_REGIME_THRESHOLD_BOOST: float = 8.0
     MTF_STRONG_THRESHOLD: float = 45.0
     MTF_MODERATE_THRESHOLD: float = 20.0
@@ -144,6 +145,8 @@ class Settings(BaseSettings):
     STRATEGY_ROLLING_OUTCOME_WINDOW: int = 30
     STRATEGY_MIN_ROLLING_PF: float = 1.00
     STRATEGY_AUTO_DISABLE_ENABLED: bool = True
+    OUTCOME_FEEDBACK_MULTIPLIER_ENABLED: bool = False
+    OUTCOME_FEEDBACK_MIN_SAMPLES: int = 20
 
     # Configurable Phase 2 Arbitration Hysteresis (direction flips need stronger evidence)
     HYSTERESIS_COOLDOWN_SECONDS: float = 3600.0
@@ -163,6 +166,20 @@ class Settings(BaseSettings):
     PORTFOLIO_MAX_CONCURRENT_SIGNALS: int = 25
     PORTFOLIO_MAX_PER_SECTOR: int = 6
     PORTFOLIO_MAX_CAPITAL_AT_RISK_PCT: float = 20.0
+
+    # Signal generation engine weights, strategy bias, and composite threshold
+    SIGNAL_ENGINE_WEIGHTS: Dict[str, float] = Field(
+        default_factory=lambda: {
+            "technical": 0.25,
+            "price_action": 0.15,
+            "smc": 0.20,
+            "ict": 0.15,
+            "mtf": 0.15,
+            "ml": 0.10,
+        }
+    )
+    SIGNAL_CONFIRMED_STRATEGY_BIAS: float = 4.0
+    SIGNAL_BASE_COMPOSITE_THRESHOLD: float = 20.0
 
     # Phase 5 expected-value cost assumption (% of entry, roundtrip statutory+spread+slippage)
     EV_ROUNDTRIP_COST_PCT: float = 0.20
@@ -191,6 +208,7 @@ class Settings(BaseSettings):
     RESEARCH_LLM_PROVIDER: str = "ollama"  # ollama | openai_compatible | none
     RESEARCH_LLM_BASE_URL: str = "http://localhost:11434"
     RESEARCH_LLM_MODEL: str = "llama3.1"
+    RESEARCH_LLM_API_KEY: str = ""
     RESEARCH_LLM_TIMEOUT_SECONDS: float = 20.0
 
     # Bounded search / compute budget (no unlimited combinatorial mining).
@@ -288,11 +306,26 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
-        """Enforce non-default secret hygiene when APP_ENV == production."""
+        """Enforce non-default secret hygiene and auth settings when APP_ENV == production."""
         if self.APP_ENV.lower() == "production":
-            insecure_markers = {"", "dev-insecure-secret-change-in-production", "CHANGE_ME_USE_OPENSSL_RAND_HEX_32"}
+            insecure_markers = {
+                "",
+                "dev-insecure-secret-change-in-production",
+                "CHANGE_ME_USE_OPENSSL_RAND_HEX_32",
+                "changeme",
+                "password",
+                "admin",
+            }
+            if self.DEBUG:
+                raise ValueError("DEBUG must be False in production.")
+            if not self.AUTH_ENABLED:
+                raise ValueError("AUTH_ENABLED must be True in production.")
             if self.SECRET_KEY in insecure_markers or len(self.SECRET_KEY) < 24:
                 raise ValueError("SECRET_KEY must be set to a strong >=24-char secret in production.")
+            if self.API_AUTH_KEY in insecure_markers or len(self.API_AUTH_KEY) < 24:
+                raise ValueError("API_AUTH_KEY must be set to a strong >=24-char key in production.")
+            if self.ADMIN_PASSWORD in insecure_markers or len(self.ADMIN_PASSWORD) < 12:
+                raise ValueError("ADMIN_PASSWORD must be set to a strong >=12-char password in production.")
         return self
 
 

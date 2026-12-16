@@ -19,7 +19,10 @@ HEAVY_PATH_FRAGMENTS = (
     "/mlops/run",
     "/performance/optimize",
     "/performance/validate",
+    "/screener",
     "/screener/scan",
+    "/analysis/",
+    "/signals/generate/",
     "/market/refresh",
     "/monitoring/scan-now",
 )

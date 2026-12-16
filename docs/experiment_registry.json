@@ -42,7 +42,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -87,7 +87,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -132,7 +132,7 @@
       "conclusion": "improves",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -177,7 +177,7 @@
       "conclusion": "improves",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -222,7 +222,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -267,7 +267,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -312,7 +312,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -357,7 +357,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -402,7 +402,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -447,7 +447,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -492,7 +492,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -537,7 +537,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -582,7 +582,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -627,7 +627,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -672,7 +672,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -717,7 +717,7 @@
       "conclusion": "improves",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -762,7 +762,7 @@
       "conclusion": "improves",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -807,7 +807,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }
@@ -852,7 +852,7 @@
       "conclusion": "inconclusive",
       "reproducibility": {
         "script": "backend/scripts/phase2_validation.py",
-        "cached_candidates": "/tmp/edge_cache_full.json",
+        "cached_candidates": "backend/data/edge_cache_c2.json",
         "engine": "edge_discovery.simulate_all (parity-checked against BacktestingEngine)",
         "seed": 11
       }

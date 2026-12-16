@@ -185,8 +185,13 @@ class SignalArbiter:
         is_stale: Optional[bool] = None,
         price: Optional[float] = None,
         now: Optional[datetime] = None,
+        persist: bool = True,
     ) -> ArbitrationResult:
-        """Adjudicate one decision and stamp the passing/blocking audit onto ``signal``."""
+        """Adjudicate one decision and stamp the passing/blocking audit onto ``signal``.
+
+        ``persist=False`` keeps the new direction memory in RAM and leaves it dirty, so a
+        scan can write the whole map once with :meth:`flush` instead of once per symbol.
+        """
         ts = now or datetime.now(timezone.utc)
         key = self.key(symbol, exchange, horizon)
         stale = bool(getattr(signal, "is_stale", False)) if is_stale is None else bool(is_stale)
@@ -328,7 +333,8 @@ class SignalArbiter:
             else:
                 self._lifecycle[key] = state
 
-            self._persist()
+            if persist:
+                self._persist()
             return ArbitrationResult(
                 action=final_action,
                 reasons_pass=reasons_pass,
@@ -339,6 +345,11 @@ class SignalArbiter:
                 blocked_stage=chain_res.blocked_at,
                 hysteresis_rule=hyst.rule,
             )
+
+    def flush(self) -> None:
+        """Write direction memory that was kept in RAM by ``arbitrate(persist=False)``."""
+        with self._lock:
+            self._persist()
 
     def committed_signals(self) -> Dict[str, str]:
         """Snapshot of the committed action per key (test/diagnostic surface)."""

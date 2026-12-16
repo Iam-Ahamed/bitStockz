@@ -39,6 +39,13 @@ class StockEligibilityFilter:
 
         if preset in ("NIFTY50", "NIFTY100", "NIFTY200", "NIFTY500"):
             return [u for u in equities if preset in u.index_memberships]
+        if preset == "NIFTY300":
+            nifty200 = [u for u in equities if "NIFTY200" in u.index_memberships]
+            seen = {u.symbol for u in nifty200}
+            nifty500_extra = [
+                u for u in equities if "NIFTY500" in u.index_memberships and u.symbol not in seen
+            ]
+            return (nifty200 + nifty500_extra)[:300]
         if preset == "MIDCAP":
             return [u for u in equities if u.market_cap_tier == "MID_CAP" or "NIFTYMIDCAP150" in u.index_memberships]
         if preset == "SMALLCAP":

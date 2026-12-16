@@ -561,7 +561,21 @@ export function CandlestickChart({
       )}
 
       <div className="relative">
-        <div ref={containerRef} className="h-[360px] w-full md:h-[460px]" />
+        <div
+          ref={containerRef}
+          role="img"
+          aria-label={`${symbol} ${timeframe} candlestick chart${
+            latestBar
+              ? `, ${candles.length} bars, latest close ${latestBar.close.toFixed(2)}, high ${latestBar.high.toFixed(2)}, low ${latestBar.low.toFixed(2)}`
+              : ""
+          }`}
+          className="h-[360px] w-full md:h-[460px]"
+        />
+        <p className="sr-only">
+          {candles.length > 0 && latestBar
+            ? `${symbol} (${timeframe}) price chart with ${candles.length} bars. Latest bar: open ${latestBar.open.toFixed(2)}, high ${latestBar.high.toFixed(2)}, low ${latestBar.low.toFixed(2)}, close ${latestBar.close.toFixed(2)}, volume ${latestBar.volume}.`
+            : `No price bars loaded for ${symbol} on ${timeframe}.`}
+        </p>
         {subPane !== "NONE" && candles.length > 0 && (
           <div className="border-t border-line">
             <div ref={subContainerRef} className="h-[140px] w-full" />

@@ -992,7 +992,7 @@ def register_experiments(
 # --------------------------------------------------------------------------------------
 def main() -> int:
     ap = argparse.ArgumentParser(description="Phase-2 edge validation")
-    ap.add_argument("--reuse", default="/tmp/edge_cache_full.json")
+    ap.add_argument("--reuse", default="data/edge_cache_c2.json")
     ap.add_argument("--json", default="../docs/phase2_metrics.json")
     ap.add_argument("--registry", default="../docs/experiment_registry.json")
     ap.add_argument("--start", default="2024-01-01")
@@ -1010,6 +1010,13 @@ def main() -> int:
 
     universe = tuple(sorted({e.symbol for e in entries}))
     datasets = _fetch(universe, args.start, args.end)
+    from edge_discovery import verify_cache_snapshot_hash
+
+    try:
+        verify_cache_snapshot_hash(cached, datasets)
+    except ValueError as exc:
+        print(f"FATAL: {exc}")
+        return 2
     enriched: Dict[str, pd.DataFrame] = {
         sym: TechnicalAnalysisEngine().compute_dataframe(df) for sym, df in datasets.items()
     }

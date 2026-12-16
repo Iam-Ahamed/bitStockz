@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 from app.api.ws import broadcast_ws_event
+from app.core.error_metrics import record_swallowed_error
 from app.core.logging import get_logger
 from app.core.security import sanitize_external_error
 from app.engines.alerts.monitoring_engine import SignalMonitoringEngine
@@ -179,8 +180,15 @@ class AutomationOrchestratorService:
                 dispatched.append({"alert": ev, "delivery": d_res})
                 try:
                     await broadcast_ws_event({"event": "MONITORING_ALERT", "alert": ev})
-                except Exception:
-                    pass
+                except Exception as exc:
+                    count = record_swallowed_error("automation.broadcast_monitoring_alert", exc)
+                    logger.warning(
+                        "automation_ws_broadcast_failed",
+                        interval=interval,
+                        error=str(exc),
+                        error_type=type(exc).__name__,
+                        swallowed_count=count,
+                    )
 
             ts_iso = datetime.now(tz=IST).isoformat()
             state = self._load()
@@ -206,8 +214,15 @@ class AutomationOrchestratorService:
                         "timestamp_utc": ts_iso,
                     }
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                count = record_swallowed_error("automation.broadcast_scan_completed", exc)
+                logger.warning(
+                    "automation_scan_ws_broadcast_failed",
+                    interval=interval,
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    swallowed_count=count,
+                )
             return {
                 "status": "COMPLETED",
                 "interval": interval,
@@ -322,8 +337,15 @@ class AutomationOrchestratorService:
             try:
                 await alert_eng.dispatch_event(ev)
                 await broadcast_ws_event({"event": "MONITORING_ALERT", "alert": ev})
-            except Exception:
-                pass
+            except Exception as exc:
+                count = record_swallowed_error("automation.health_check_alert", exc)
+                logger.warning(
+                    "automation_health_alert_failed",
+                    strategy_name=strat_name,
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    swallowed_count=count,
+                )
 
         ts_iso = datetime.now(tz=IST).isoformat()
         state = self._load()
@@ -353,8 +375,16 @@ class AutomationOrchestratorService:
             self._bg_task.cancel()
             try:
                 await self._bg_task
-            except Exception:
+            except asyncio.CancelledError:
                 pass
+            except Exception as exc:
+                count = record_swallowed_error("automation.stop_background_loop", exc)
+                logger.warning(
+                    "automation_bg_task_stop_error",
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    swallowed_count=count,
+                )
             self._bg_task = None
 
     def get_full_status(self) -> Dict[str, Any]:

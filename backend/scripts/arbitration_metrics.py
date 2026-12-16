@@ -197,11 +197,17 @@ def _ml_probabilities(
     y_arr = y_t1.to_numpy(dtype=int)
     out = {idx[i]: float(ensemble[i]) for i in range(len(idx)) if mask[i]}
 
-    # Causal base rate: the expanding mean of the OOF labels up to and including each bar.
-    # The chain uses it as the ML hurdle, so it must never include a later bar's label.
+    # Causal base rate: strictly prior OOF labels (up to bar i-1) so bar i's label never leaks.
     masked = [i for i in range(len(idx)) if mask[i]]
     y_masked = y_arr[mask]
-    running = np.cumsum(y_masked) / np.arange(1, len(y_masked) + 1)
+    n_masked = len(y_masked)
+    if n_masked > 0:
+        cum = np.cumsum(y_masked, dtype=float)
+        prior_sum = np.concatenate(([0.0], cum[:-1]))
+        counts = np.arange(n_masked, dtype=float)
+        running = np.where(counts > 0, prior_sum / np.maximum(counts, 1.0), 0.5)
+    else:
+        running = np.array([], dtype=float)
     base_by_ts = {idx[i]: float(r) for i, r in zip(masked, running)}
 
     return out, base_by_ts, {

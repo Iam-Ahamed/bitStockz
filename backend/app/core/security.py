@@ -300,7 +300,11 @@ def verify_ws_credentials(websocket: WebSocket) -> bool:
             return False
     if not is_auth_enforced():
         return True
-    token = websocket.query_params.get("token") or websocket.query_params.get("api_key")
-    auth_header = f"Bearer {token}" if token else websocket.headers.get("authorization")
-    api_key = websocket.headers.get("x-api-key") or token
+    auth_header = websocket.headers.get("authorization")
+    api_key = websocket.headers.get("x-api-key")
+    if not auth_header and not api_key and settings.WS_ALLOW_QUERY_TOKEN:
+        query_token = websocket.query_params.get("token") or websocket.query_params.get("api_key")
+        if query_token:
+            auth_header = f"Bearer {query_token}"
+            api_key = query_token
     return _validate_credentials(api_key, auth_header) is not None

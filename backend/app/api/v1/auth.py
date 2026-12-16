@@ -1,7 +1,7 @@
 """Authentication & API Access Status Endpoints."""
 
 import hmac
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
@@ -28,7 +28,7 @@ async def auth_status() -> dict:
 
 
 @router.post("/token")
-async def issue_access_token(req: TokenIssueRequest) -> dict:
+async def issue_access_token(req: TokenIssueRequest, request: Request) -> dict:
     """Exchange configured API_AUTH_KEY or admin credentials for a signed Bearer token."""
     settings = get_settings()
     api_ok = bool(settings.API_AUTH_KEY and req.api_key and hmac.compare_digest(req.api_key, settings.API_AUTH_KEY))
@@ -40,8 +40,10 @@ async def issue_access_token(req: TokenIssueRequest) -> dict:
         and hmac.compare_digest(req.password, settings.ADMIN_PASSWORD)
     )
     if not (api_ok or user_ok):
-        if not is_auth_enforced():
-            # Allow issuing a scoped local dev session token only when auth is disabled
+        client_host = request.client.host if request.client else ""
+        is_localhost = client_host in {"127.0.0.1", "::1", "localhost"}
+        if not is_auth_enforced() and settings.APP_ENV.lower() == "development" and is_localhost:
+            # Allow issuing a scoped local dev session token only in local development
             token = create_access_token("dev-local-user")
             return {"access_token": token, "token_type": "bearer", "expires_in_hours": settings.AUTH_TOKEN_TTL_HOURS}
         raise HTTPException(

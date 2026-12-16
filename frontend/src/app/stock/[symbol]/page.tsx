@@ -6,19 +6,16 @@ import { useCallback, useEffect, useState } from "react";
 import { MarketIntelligenceStrip } from "@/components/terminal/MarketIntelligenceStrip";
 import { StockResearchView } from "@/components/terminal/StockResearchView";
 import { TopBar } from "@/components/terminal/TopBar";
+import { useMarketStream } from "@/hooks/useMarketStream";
+import { useSymbolWorkspace } from "@/hooks/useSymbolWorkspace";
 import { quantApi } from "@/lib/api";
-import { connectMarketStream } from "@/lib/ws";
 import type {
-  CandleBar,
-  DataQualityOut,
   FreshnessStatus,
   HealthResponse,
   HorizonType,
   InstrumentItem,
   MarketOverview,
   ProviderCapability,
-  SignalOut,
-  StockAnalysisResponse,
   TerminalTab,
 } from "@/types/market";
 
@@ -36,20 +33,25 @@ export default function StockDetailPage() {
   const [overview, setOverview] = useState<MarketOverview | null>(null);
   const [instruments, setInstruments] = useState<InstrumentItem[]>([]);
   const [providers, setProviders] = useState<ProviderCapability[]>([]);
-  const [candles, setCandles] = useState<CandleBar[]>([]);
-  const [quality, setQuality] = useState<DataQualityOut | null>(null);
-  const [freshnessStatus, setFreshnessStatus] = useState<FreshnessStatus>("DELAYED");
-  const [dataSource, setDataSource] = useState("initializing");
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
-  const [analysis, setAnalysis] = useState<StockAnalysisResponse | null>(null);
-  const [historySignals, setHistorySignals] = useState<SignalOut[]>([]);
-
-  const [loadingSymbol, setLoadingSymbol] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [wsConnected, setWsConnected] = useState(false);
-  const [livePulsePrice, setLivePulsePrice] = useState<number | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const {
+    candles,
+    quality,
+    freshnessStatus,
+    dataSource,
+    lastUpdated,
+    analysis,
+    historySignals,
+    loadingSymbol,
+    errorMsg,
+    setFreshnessStatus,
+    setDataSource,
+    setLastUpdated,
+    setErrorMsg,
+    reload: loadResearch,
+  } = useSymbolWorkspace(symbol, exchange, horizon, timeframe);
 
   useEffect(() => {
     setSymbol(initialSym);
@@ -69,66 +71,33 @@ export default function StockDetailPage() {
       setLastUpdated(ov.value.last_successful_update);
     }
     if (prov.status === "fulfilled") setProviders(prov.value);
-  }, []);
-
-  const loadResearch = useCallback(
-    async (sym: string, exch: string, hor: HorizonType, tf: string) => {
-      setLoadingSymbol(true);
-      setErrorMsg(null);
-      setLivePulsePrice(null);
-      try {
-        const [ohlcvRes, analysisRes, histRes] = await Promise.all([
-          quantApi.getOHLCV(sym, tf, exch),
-          quantApi.getAnalysis(sym, hor, tf, exch),
-          quantApi.getSignalHistory(15, sym).catch(() => []),
-        ]);
-        setCandles(ohlcvRes.candles);
-        setQuality(ohlcvRes.quality ?? null);
-        setFreshnessStatus(ohlcvRes.freshness_status);
-        setDataSource(ohlcvRes.data_source);
-        if (ohlcvRes.last_successful_update) setLastUpdated(ohlcvRes.last_successful_update);
-        setAnalysis(analysisRes);
-        setHistorySignals(histRes);
-      } catch (err) {
-        setFreshnessStatus("UNAVAILABLE");
-        setErrorMsg(err instanceof Error ? err.message : "Failed to load stock research");
-      } finally {
-        setLoadingSymbol(false);
-      }
-    },
-    []
-  );
+  }, [setLastUpdated]);
 
   useEffect(() => {
     loadMeta();
   }, [loadMeta]);
 
-  useEffect(() => {
-    loadResearch(symbol, exchange, horizon, timeframe);
-  }, [symbol, exchange, horizon, timeframe, loadResearch]);
-
-  useEffect(() => {
-    return connectMarketStream(
-      symbol,
-      timeframe,
-      (msg) => {
-        if (msg.event === "QUOTE_PULSE" && msg.symbol === symbol && msg.last_price) {
-          setLivePulsePrice(msg.last_price);
-          if (msg.freshness_status) setFreshnessStatus(msg.freshness_status as FreshnessStatus);
-          if (msg.data_source) setDataSource(msg.data_source);
-        } else if (msg.event === "TRADING_SIGNAL_ALERT" && msg.symbol === symbol) {
-          setToastMsg(`Signal Alert: ${msg.action} ${msg.symbol} @ ₹${msg.last_price ?? "--"}`);
-        } else if (msg.event === "MONITORING_ALERT" && msg.alert) {
-          setToastMsg(`${msg.alert.title}: ${msg.alert.message}`);
-        } else if (msg.event === "REFRESH_COMPLETED" || msg.event === "SCAN_COMPLETED") {
-          const ts = msg.exact_update_timestamp || msg.timestamp_utc;
-          if (ts) setLastUpdated(ts);
-        }
-      },
-      setWsConnected,
-      exchange
-    );
-  }, [symbol, exchange, timeframe]);
+  const { wsState, wsConnected, livePulsePrice } = useMarketStream(symbol, timeframe, exchange, {
+    onQuotePulse: (msg) => {
+      if (msg.freshness_status) setFreshnessStatus(msg.freshness_status as FreshnessStatus);
+      if (msg.data_source) setDataSource(msg.data_source);
+    },
+    onSignalAlert: (msg) => {
+      if (msg.symbol === symbol) {
+        setToastMsg(`Signal Alert: ${msg.action} ${msg.symbol} @ ₹${msg.last_price ?? "--"}`);
+      }
+    },
+    onMonitoringAlert: (msg) => {
+      if (msg.alert) setToastMsg(`${msg.alert.title}: ${msg.alert.message}`);
+    },
+    onRefreshCompleted: (msg) => {
+      const ts = msg.exact_update_timestamp || msg.timestamp_utc;
+      if (ts) setLastUpdated(ts);
+      if (!msg.symbol || msg.symbol === symbol) {
+        void loadResearch();
+      }
+    },
+  });
 
   const handleNavTab = (tab: TerminalTab) => {
     if (tab !== "research") {
@@ -148,6 +117,7 @@ export default function StockDetailPage() {
         dataSource={dataSource}
         lastUpdated={lastUpdated}
         wsConnected={wsConnected}
+        wsState={wsState}
         loading={loadingSymbol || refreshing}
         onTabChange={handleNavTab}
         onHorizonChange={setHorizon}
@@ -158,7 +128,7 @@ export default function StockDetailPage() {
           try {
             const job = await quantApi.orchestrateRefresh([symbol], [timeframe], exchange);
             if (job.exact_update_timestamp) setLastUpdated(job.exact_update_timestamp);
-            await loadResearch(symbol, exchange, horizon, timeframe);
+            await loadResearch();
           } catch (err) {
             setErrorMsg(err instanceof Error ? err.message : "Failed to refresh symbol data");
           } finally {

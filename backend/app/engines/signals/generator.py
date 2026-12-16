@@ -55,18 +55,20 @@ class SignalGenerationEngine:
             "ml": float(ml.get("ml_score", 0.0)),
         }
 
-        composite = sum(component_scores[k] * self.WEIGHTS[k] for k in self.WEIGHTS)
+        weights = self.settings.SIGNAL_ENGINE_WEIGHTS
+        composite = sum(component_scores[k] * weights[k] for k in weights)
 
-        # Incorporate confirmed selected strategy alignment (+4 pts bias) ONLY when statistically confirmed
+        # Incorporate confirmed selected strategy alignment ONLY when statistically confirmed
+        strat_bias = float(self.settings.SIGNAL_CONFIRMED_STRATEGY_BIAS)
         if best_setup and best_setup.get("confirmed"):
             strat_dir = str(best_setup.get("direction", "")).upper()
             if strat_dir == "BULLISH":
-                composite += 4.0
+                composite += strat_bias
             elif strat_dir == "BEARISH":
-                composite -= 4.0
+                composite -= strat_bias
 
         # Regime discipline: raise bar during high-volatility or unusual markets
-        base_thresh = 20.0
+        base_thresh = float(self.settings.SIGNAL_BASE_COMPOSITE_THRESHOLD)
         threshold = (
             base_thresh + float(self.settings.UNUSUAL_REGIME_THRESHOLD_BOOST)
             if regime in ("HIGH_VOLATILITY_MARKET", "UNUSUAL_MARKET_CONDITIONS")
@@ -189,6 +191,7 @@ class SignalGenerationEngine:
             regime=regime,
             strategy_setup=best_setup,
             event_risk_flags=event_risk_flags,
+            ml_prediction=ml,
         )
         risk_plan: RiskPlanOut = risk_gate["plan"]
         risk_plan.entry_type = eq_res["entry_type"]

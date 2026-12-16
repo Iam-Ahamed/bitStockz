@@ -235,6 +235,9 @@ export interface SignalOut {
   prob_target1_before_sl?: number | null;
   prediction_uncertainty?: number | null;
   model_agreement?: number | null;
+  evidence_sample_size?: number | null;
+  evidence_ci_low_pct?: number | null;
+  evidence_ci_high_pct?: number | null;
   expected_holding_period?: string | null;
   sector_strength_pct?: number | null;
   relative_strength_pct?: number | null;
@@ -411,6 +414,7 @@ export interface ScreenerFilterParams {
   min_rr?: number;
   min_reliability?: number;
   min_rel_volume?: number;
+  preset?: string;
   limit?: number;
 }
 
@@ -452,6 +456,9 @@ export interface ScreenerItem {
   prediction_uncertainty: number | null;
   model_agreement: number | null;
   prediction_reliability: number | null;
+  evidence_sample_size?: number | null;
+  evidence_ci_low_pct?: number | null;
+  evidence_ci_high_pct?: number | null;
   regime: string;
   mtf_alignment_summary: string;
   entry_type?: string | null;

@@ -9,6 +9,7 @@ import type {
   TerminalTab,
 } from "@/types/market";
 import { FRESHNESS_LABEL } from "@/lib/format";
+import type { WsConnectionState } from "@/lib/ws";
 import { NAV_ITEMS } from "./NavRail";
 
 interface TopBarProps {
@@ -21,6 +22,7 @@ interface TopBarProps {
   dataSource: string;
   lastUpdated: string | null;
   wsConnected: boolean;
+  wsState?: WsConnectionState;
   loading: boolean;
   unackAlertsCount?: number;
   refreshStepLabel?: string | null;
@@ -140,6 +142,7 @@ export function TopBar({
   dataSource,
   lastUpdated,
   wsConnected,
+  wsState,
   loading,
   refreshStepLabel,
   onHorizonChange,
@@ -229,8 +232,22 @@ export function TopBar({
           />
           <StatusDot
             ok={wsConnected}
-            label="Stream"
-            title={wsConnected ? "WebSocket connected" : "WebSocket disconnected"}
+            label={
+              wsState === "reconnecting"
+                ? "Reconnecting"
+                : wsState === "offline"
+                  ? "Offline"
+                  : wsConnected
+                    ? "Stream"
+                    : "Offline"
+            }
+            title={
+              wsState === "reconnecting"
+                ? "WebSocket reconnecting"
+                : wsConnected
+                  ? "WebSocket connected"
+                  : "WebSocket offline"
+            }
           />
         </div>
       </div>

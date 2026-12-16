@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional, Set
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.core.config import get_settings
+from app.core.error_metrics import record_swallowed_error
 from app.core.logging import get_logger
 from app.core.security import ALLOWED_TIMEFRAMES, SYMBOL_PATTERN, verify_ws_credentials
 from app.db.redis_client import get_ready_redis_client
@@ -129,5 +130,12 @@ async def market_stream(websocket: WebSocket) -> None:
         if pubsub is not None:
             try:
                 await pubsub.unsubscribe(SIGNAL_CHANNEL)
-            except Exception:
-                pass
+            except Exception as exc:
+                count = record_swallowed_error("ws.pubsub_unsubscribe", exc)
+                logger.warning(
+                    "ws_pubsub_unsubscribe_failed",
+                    symbol=symbol,
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    swallowed_count=count,
+                )

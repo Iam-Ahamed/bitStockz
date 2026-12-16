@@ -4785,7 +4785,7 @@
       }
     }
   },
-  "strategy_ranking_source": "D:\\bitStockz\\docs\\baseline_metrics.json",
+  "strategy_ranking_source": "docs/baseline_metrics.json",
   "strategy_ranking": {
     "ADX_EMA50_HTF_STRUCTURE": {
       "trades": 769,

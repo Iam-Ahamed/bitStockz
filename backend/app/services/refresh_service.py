@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_metrics import record_swallowed_error
 from app.core.logging import get_logger
 from app.core.security import sanitize_external_error
 from app.db.redis_client import get_ready_redis_client, mark_redis_unavailable
@@ -160,8 +161,15 @@ class IncrementalRefreshService:
         try:
             from app.services.signal_service import get_shared_signal_service
             invalidated += get_shared_signal_service().clear_screener_cache()
-        except Exception:
-            pass
+        except Exception as exc:
+            count = record_swallowed_error("refresh.clear_screener_cache", exc)
+            logger.warning(
+                "refresh_screener_cache_clear_failed",
+                symbols=symbols,
+                error=str(exc),
+                error_type=type(exc).__name__,
+                swallowed_count=count,
+            )
         client = await get_ready_redis_client()
         if client is None:
             return invalidated
@@ -515,8 +523,15 @@ class IncrementalRefreshService:
                         "rankings_updated": job.rankings_updated,
                     }
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                count = record_swallowed_error("refresh.broadcast_ws_event", exc)
+                logger.warning(
+                    "refresh_ws_broadcast_failed",
+                    job_id=job_id,
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    swallowed_count=count,
+                )
 
             _mark(100, "11-12. Dashboard synced & exact timestamp recorded")
             job.exact_update_timestamp = exact_ts

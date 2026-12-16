@@ -4,7 +4,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.core.concurrency import heavy_job_slot
+from app.core.concurrency import heavy_job_slot, heavy_read_cache
 from app.core.security import require_auth
 from app.engines.screener.categories import ScreenerCategory
 from app.schemas.screener import ScreenerResponse, ScreenerScanRequest
@@ -61,25 +61,50 @@ async def scan_stocks(
     min_rel_volume: Optional[float] = Query(None),
     preset: Optional[str] = Query(None),
     limit: int = Query(12, ge=1, le=25),
+    principal: str = Depends(require_auth),
 ) -> ScreenerResponse:
     """Automatically scan eligible Indian equities and rank risk-adjusted opportunities."""
-    return await _signal_service.run_screener(
-        horizon=horizon,
-        universe=universe,
-        category_filter=category,
-        action_filter=action,
-        sector_filter=sector,
-        market_cap_filter=market_cap,
-        strategy_filter=strategy,
-        holding_period_filter=holding_period,
-        regime_filter=regime,
-        min_expected_return=min_expected_return,
-        min_rr=min_rr,
-        min_reliability=min_reliability,
-        min_rel_volume=min_rel_volume,
-        preset=preset,
-        limit=limit,
+    cache_key = (
+        "screener_get",
+        horizon,
+        universe,
+        category,
+        action,
+        sector,
+        market_cap,
+        strategy,
+        holding_period,
+        regime,
+        min_expected_return,
+        min_rr,
+        min_reliability,
+        min_rel_volume,
+        preset,
+        limit,
     )
+    cached = heavy_read_cache.get(cache_key)
+    if cached is not None:
+        return cached
+    async with heavy_job_slot(principal, "screener_get"):
+        result = await _signal_service.run_screener(
+            horizon=horizon,
+            universe=universe,
+            category_filter=category,
+            action_filter=action,
+            sector_filter=sector,
+            market_cap_filter=market_cap,
+            strategy_filter=strategy,
+            holding_period_filter=holding_period,
+            regime_filter=regime,
+            min_expected_return=min_expected_return,
+            min_rr=min_rr,
+            min_reliability=min_reliability,
+            min_rel_volume=min_rel_volume,
+            preset=preset,
+            limit=limit,
+        )
+        heavy_read_cache.set(cache_key, result)
+        return result
 
 
 @router.post("/scan", response_model=ScreenerResponse, dependencies=[Depends(require_auth)])

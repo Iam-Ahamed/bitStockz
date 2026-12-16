@@ -78,6 +78,9 @@ class ScreenerItem(BaseModel):
     prediction_uncertainty: Optional[float] = None
     model_agreement: Optional[float] = None
     prediction_reliability: Optional[float] = None
+    evidence_sample_size: Optional[int] = None
+    evidence_ci_low_pct: Optional[float] = None
+    evidence_ci_high_pct: Optional[float] = None
 
     # Context & MTF
     regime: str
@@ -110,6 +113,17 @@ class ScreenerItem(BaseModel):
     is_delayed_data: bool = False
     is_stale: bool = False
     data_freshness_label: str = "LIVE"
+    ai_rank: Optional[int] = None
+    ai_conviction_score: Optional[float] = None
+    ai_pick_rationale: Optional[str] = None
+    catalyst_sentiment: Optional[float] = None
+    catalyst_event_risk: Optional[str] = None
+    expected_return_p10: Optional[float] = None
+    expected_return_p50: Optional[float] = None
+    expected_return_p90: Optional[float] = None
+    uncertainty_width: Optional[float] = None
+    calibration_regime_bucket: Optional[str] = None
+    calibration_method: Optional[str] = None
 
 
 class ScreenerValidationOut(BaseModel):
@@ -141,3 +155,5 @@ class ScreenerResponse(BaseModel):
     items: List[ScreenerItem]
     near_misses: List[ScreenerItem] = Field(default_factory=list)
     validation: Optional[ScreenerValidationOut] = None
+    ai_market_summary: Optional[str] = None
+    ai_top_picks: List[Dict[str, Any]] = Field(default_factory=list)

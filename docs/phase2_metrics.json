@@ -57,7 +57,7 @@
       "effective_n_independent": 130.5,
       "avg_uniqueness": 0.583
     },
-    "cached_entries_used": "C:\\Users\\Navsheer\\AppData\\Local\\Temp\\edge_cache_c2.json",
+    "cached_entries_used": "backend/data/edge_cache_c2.json",
     "ml_ensemble_deterministic": false
   },
   "task2_segments": {

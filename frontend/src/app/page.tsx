@@ -12,8 +12,9 @@ import { SignalsTable } from "@/components/terminal/SignalsTable";
 import { StockResearchView } from "@/components/terminal/StockResearchView";
 import { ResearchLabView } from "@/components/terminal/ResearchLabView";
 import { TopBar } from "@/components/terminal/TopBar";
+import { useMarketStream } from "@/hooks/useMarketStream";
+import { useSymbolWorkspace } from "@/hooks/useSymbolWorkspace";
 import { quantApi } from "@/lib/api";
-import { connectMarketStream } from "@/lib/ws";
 import type {
   AlertPreferences,
   CandleBar,
@@ -58,13 +59,23 @@ export default function QuantTerminalPage() {
   const [overview, setOverview] = useState<MarketOverview | null>(null);
   const [instruments, setInstruments] = useState<InstrumentItem[]>([]);
   const [providers, setProviders] = useState<ProviderCapability[]>([]);
-  const [candles, setCandles] = useState<CandleBar[]>([]);
-  const [quality, setQuality] = useState<DataQualityOut | null>(null);
-  const [freshnessStatus, setFreshnessStatus] = useState<FreshnessStatus>("DELAYED");
-  const [dataSource, setDataSource] = useState("initializing");
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
-  const [analysis, setAnalysis] = useState<StockAnalysisResponse | null>(null);
-  const [stockHistorySignals, setStockHistorySignals] = useState<SignalOut[]>([]);
+
+  const {
+    candles,
+    quality,
+    freshnessStatus,
+    dataSource,
+    lastUpdated,
+    analysis,
+    historySignals: stockHistorySignals,
+    loadingSymbol,
+    errorMsg: workspaceErrorMsg,
+    setFreshnessStatus,
+    setDataSource,
+    setLastUpdated,
+    setErrorMsg: setWorkspaceErrorMsg,
+    reload: loadSymbolWorkspace,
+  } = useSymbolWorkspace(symbol, exchange, horizon, timeframe);
 
   const [dashboardData, setDashboardData] = useState<DashboardSummaryResponse | null>(null);
   const [screenerData, setScreenerData] = useState<ScreenerResponse | null>(null);
@@ -91,7 +102,6 @@ export default function QuantTerminalPage() {
   const [alertPreferences, setAlertPreferences] = useState<AlertPreferences | null>(null);
   const [mlopsSummary, setMlopsSummary] = useState<MLOpsSummaryResponse | null>(null);
 
-  const [loadingSymbol, setLoadingSymbol] = useState(true);
   const [loadingScreener, setLoadingScreener] = useState(true);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [loadingHorizons, setLoadingHorizons] = useState(false);
@@ -100,10 +110,12 @@ export default function QuantTerminalPage() {
   const [loadingMonitoring, setLoadingMonitoring] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshStepLabel, setRefreshStepLabel] = useState<string | null>(null);
-  const [wsConnected, setWsConnected] = useState(false);
-  const [livePulsePrice, setLivePulsePrice] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (workspaceErrorMsg) setErrorMsg(workspaceErrorMsg);
+  }, [workspaceErrorMsg]);
 
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashToast = useCallback((msg: string) => {
@@ -178,36 +190,6 @@ export default function QuantTerminalPage() {
       if (requestId === dashboardRequestId.current) setLoadingHorizons(false);
     }
   }, [applyDashboard]);
-
-  const loadSymbolWorkspace = useCallback(
-    async (sym: string, exch: string, hor: HorizonType, tf: string) => {
-      setLoadingSymbol(true);
-      setErrorMsg(null);
-      setLivePulsePrice(null);
-      try {
-        const [ohlcvRes, analysisRes, histRes] = await Promise.all([
-          quantApi.getOHLCV(sym, tf, exch),
-          quantApi.getAnalysis(sym, hor, tf, exch),
-          quantApi.getSignalHistory(15, sym).catch(() => []),
-        ]);
-        setCandles(ohlcvRes.candles);
-        setQuality(ohlcvRes.quality ?? null);
-        setFreshnessStatus(ohlcvRes.freshness_status);
-        setDataSource(ohlcvRes.data_source);
-        if (ohlcvRes.last_successful_update) {
-          setLastUpdated(ohlcvRes.last_successful_update);
-        }
-        setAnalysis(analysisRes);
-        setStockHistorySignals(histRes);
-      } catch (err) {
-        setFreshnessStatus("UNAVAILABLE");
-        setErrorMsg(err instanceof Error ? err.message : "Failed to load market analysis");
-      } finally {
-        setLoadingSymbol(false);
-      }
-    },
-    []
-  );
 
   const loadScreener = useCallback(
     async (hor: HorizonType, filters: ScreenerFilterParams, customText: string) => {
@@ -305,7 +287,7 @@ export default function QuantTerminalPage() {
       await Promise.all([
         loadBootstrap(),
         loadDashboard(),
-        loadSymbolWorkspace(symbol, exchange, horizon, timeframe),
+        loadSymbolWorkspace(),
         loadScreener(horizon, screenerFilters, customSymbolsText),
         loadMonitoring(symbol, horizon),
       ]);
@@ -340,10 +322,6 @@ export default function QuantTerminalPage() {
   }, [loadBootstrap, loadDashboard, loadMonitoring, symbol, horizon]);
 
   useEffect(() => {
-    loadSymbolWorkspace(symbol, exchange, horizon, timeframe);
-  }, [symbol, exchange, horizon, timeframe, loadSymbolWorkspace]);
-
-  useEffect(() => {
     if (screenerFilters.universe !== "CUSTOM") {
       loadScreener(horizon, screenerFilters, customSymbolsText);
     }
@@ -355,36 +333,38 @@ export default function QuantTerminalPage() {
     if (activeTab === "monitoring") loadMonitoring(symbol, horizon);
   }, [activeTab, symbol, horizon, exchange, timeframe, loadPortfolio, loadPerformance, loadMonitoring]);
 
-  useEffect(() => {
-    const disconnect = connectMarketStream(
-      symbol,
-      timeframe,
-      (msg) => {
-        if (msg.event === "QUOTE_PULSE" && msg.symbol === symbol && msg.last_price) {
-          setLivePulsePrice(msg.last_price);
-          if (msg.freshness_status) setFreshnessStatus(msg.freshness_status as FreshnessStatus);
-          if (msg.data_source) setDataSource(msg.data_source);
-        } else if (msg.event === "TRADING_SIGNAL_ALERT" && msg.symbol) {
-          flashToast(`Signal Alert: ${msg.action} ${msg.symbol} @ ₹${msg.last_price ?? "--"}`);
-          loadDashboard();
-        } else if (msg.event === "MONITORING_ALERT" && msg.alert) {
-          flashToast(`${msg.alert.title}: ${msg.alert.message}`);
-          loadMonitoring(symbol, horizon);
-          if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-            new Notification(msg.alert.title, { body: msg.alert.message });
-          }
-        } else if (msg.event === "REFRESH_COMPLETED" || msg.event === "SCAN_COMPLETED") {
-          const ts = msg.exact_update_timestamp || msg.timestamp_utc;
-          if (ts) setLastUpdated(ts);
-          loadDashboard();
-          loadMonitoring(symbol, horizon);
+  const { wsState, wsConnected, livePulsePrice } = useMarketStream(symbol, timeframe, exchange, {
+    onQuotePulse: (msg) => {
+      if (msg.freshness_status) setFreshnessStatus(msg.freshness_status as FreshnessStatus);
+      if (msg.data_source) setDataSource(msg.data_source);
+    },
+    onSignalAlert: (msg) => {
+      if (msg.symbol) {
+        flashToast(`Signal Alert: ${msg.action} ${msg.symbol} @ ₹${msg.last_price ?? "--"}`);
+        loadDashboard();
+      }
+    },
+    onMonitoringAlert: (msg) => {
+      if (msg.alert) {
+        flashToast(`${msg.alert.title}: ${msg.alert.message}`);
+        loadMonitoring(symbol, horizon);
+        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+          new Notification(msg.alert.title, { body: msg.alert.message });
         }
-      },
-      setWsConnected,
-      exchange
-    );
-    return disconnect;
-  }, [symbol, exchange, timeframe, horizon, flashToast, loadDashboard, loadMonitoring]);
+      }
+    },
+    onRefreshCompleted: (msg) => {
+      const ts = msg.exact_update_timestamp || msg.timestamp_utc;
+      if (ts) setLastUpdated(ts);
+      if (msg.event === "SCAN_COMPLETED") {
+        loadDashboard();
+      } else if (msg.symbol && msg.symbol === symbol) {
+        void loadSymbolWorkspace();
+      } else {
+        loadMonitoring(symbol, horizon);
+      }
+    },
+  });
 
   const handleHorizonChange = (nextHorizon: HorizonType) => {
     setHorizon(nextHorizon);
@@ -484,6 +464,7 @@ export default function QuantTerminalPage() {
         dataSource={dataSource}
         lastUpdated={lastUpdated}
         wsConnected={wsConnected}
+        wsState={wsState}
         loading={loadingSymbol || loadingScreener || loadingDashboard || refreshing}
         unackAlertsCount={monitoringStatus?.unacknowledged_alerts_count ?? 0}
         refreshStepLabel={refreshStepLabel}

@@ -298,6 +298,7 @@ class RiskManagementEngine:
         avg_daily_turnover_inr: float = 50_000_000.0,
         regime: str = "SIDEWAYS_MARKET",
         strategy_setup: Optional[Dict[str, Any]] = None,
+        ml_prediction: Optional[Dict[str, Any]] = None,
     ) -> RiskPlanOut:
         """Compute capital-protected trade parameters using single-source strategy levels + ATR floor."""
         if action == SignalAction.WAIT or entry_price <= 0 or atr_14 <= 0:
@@ -413,6 +414,24 @@ class RiskManagementEngine:
         if round(rr_ratio, 4) < eff_min_rr:
             reasons.append(f"Risk/Reward 1:{rr_ratio:.2f} below required minimum 1:{eff_min_rr:.2f}.")
 
+        if ml_prediction:
+            q_p10 = ml_prediction.get("expected_return_p10")
+            q_p50 = ml_prediction.get("expected_return_p50")
+            q_p90 = ml_prediction.get("expected_return_p90")
+            q_width = ml_prediction.get("uncertainty_width")
+            deep_downside = (
+                q_p10 is not None
+                and q_p50 is not None
+                and float(q_p10) < -2.5
+                and float(q_p10) < -1.5 * max(0.5, abs(float(q_p50)))
+            )
+            wide_interval = q_width is not None and float(q_width) > 10.0
+            if deep_downside or wide_interval:
+                size_mult = round(size_mult * 0.70, 3)
+                warnings.append(
+                    f"Wide ML return uncertainty (P10={q_p10}%, P50={q_p50}%, P90={q_p90}%): position size reduced by 30%."
+                )
+
         trade_mode = "INTRADAY" if horizon in (HorizonType.SCALPING, HorizonType.INTRADAY) else "DELIVERY"
         eff_risk_pct = self.settings.MAX_RISK_PER_TRADE_PCT * size_mult
         sizing = self.calculate_position_size(
@@ -465,6 +484,7 @@ class RiskManagementEngine:
         strategy_setup: Optional[Dict[str, Any]] = None,
         event_risk_flags: Optional[List[str]] = None,
         invalidation_condition: str = "",
+        ml_prediction: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Single authoritative risk gate returning {approved, reasons, warnings, position_size_multiplier, plan}."""
         plan = self.build_risk_plan(
@@ -478,6 +498,7 @@ class RiskManagementEngine:
             avg_daily_turnover_inr=avg_daily_turnover_inr,
             regime=regime,
             strategy_setup=strategy_setup,
+            ml_prediction=ml_prediction,
         )
         if action == SignalAction.WAIT:
             return {

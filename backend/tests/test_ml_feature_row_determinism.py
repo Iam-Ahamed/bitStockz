@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from app.engines.ml.features import FEATURE_COLUMNS
+from app.engines.ml.features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION
 from app.engines.ml.predictor import MLPredictionEngine
 
 
@@ -35,6 +35,7 @@ class _StubModelManager:
             "models": {"xgboost": _RegimeSensitiveModel()},
             "weights": {"xgboost": 1.0},
             "feature_columns": FEATURE_COLUMNS,
+            "feature_schema_version": FEATURE_SCHEMA_VERSION,
             "positive_rate": 0.40,
             "t1_clf": None,
             "metrics": {
@@ -47,10 +48,14 @@ class _StubModelManager:
             "production_ready": True,
         }
 
-    def get_active_version(self, symbol: str, horizon: str) -> str:
+    def get_active_version(self, symbol: str, horizon: str) -> str | None:
+        if symbol == "__POOLED__":
+            return None
         return self.version
 
     def load_active_bundle_with_meta(self, symbol: str, horizon: str):
+        if symbol == "__POOLED__":
+            return None, None
         return self.bundle, {
             "active_version": self.version,
             "production_ready": True,
@@ -129,4 +134,24 @@ def test_re_promoted_bundle_takes_effect_without_waiting_for_cache() -> None:
     promoted = _predict(engine, bars)
 
     assert promoted["model_version"] == "v2"
+
+
+def test_stale_feature_schema_version_bundle_is_rejected() -> None:
+    engine = MLPredictionEngine()
+    stub = _StubModelManager()
+    stale_bundle = dict(stub.bundle, feature_schema_version="v1")
+    X_latest = pd.DataFrame([{c: 0.0 for c in FEATURE_COLUMNS}])
+    assert (
+        engine._predict_from_bundle(
+            symbol="RELIANCE",
+            horizon="short_term",
+            bundle=stale_bundle,
+            X_latest=X_latest,
+            reg={"regime": "SIDEWAYS_MARKET"},
+            technical=None,
+            smc=None,
+            strategy_quality_score=50.0,
+        )
+        is None
+    )
     assert promoted["bullish_probability"] != first["bullish_probability"]

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { quantApi } from "@/lib/api";
+import { friendlyAction } from "@/lib/format";
 import type { PositionSizeAuditResponse, RiskPlan, SignalOut } from "@/types/market";
 
 interface SignalDetailPanelProps {
@@ -175,7 +176,7 @@ export function SignalDetailPanel({
                 onClick={() => onExecutePaperTrade(Math.max(1, calcQty || rp.suggested_quantity || 1))}
                 className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/25"
               >
-                Execute Paper {signal.action}
+                Paper {friendlyAction(signal.action)}
               </button>
             ) : onExecutePaperTrade ? (
               <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-500">
@@ -184,8 +185,8 @@ export function SignalDetailPanel({
             ) : null}
           </div>
         </div>
-        <div className={`rounded-md border px-3 py-1 font-mono text-sm font-bold ${badgeStyle}`}>
-          {signal.action}
+        <div className={`rounded-md border px-3 py-1 font-mono text-xs font-bold ${badgeStyle}`}>
+          {friendlyAction(signal.action)}
         </div>
       </div>
 
@@ -229,7 +230,39 @@ export function SignalDetailPanel({
                 : "N/A"}
             </div>
           </div>
+          <div className="rounded bg-slate-900 px-2 py-1">
+            <div className="text-[9px] text-slate-500">LEDGER SAMPLE</div>
+            <div className="text-slate-200">
+              {signal.evidence_sample_size != null && signal.evidence_sample_size > 0
+                ? `n=${signal.evidence_sample_size}`
+                : "n=0 (unvalidated)"}
+            </div>
+          </div>
+          <div className="rounded bg-slate-900 px-2 py-1">
+            <div className="text-[9px] text-slate-500">95% WILSON CI</div>
+            <div className="text-slate-200">
+              {signal.evidence_ci_low_pct != null && signal.evidence_ci_high_pct != null
+                ? `${signal.evidence_ci_low_pct.toFixed(1)}%–${signal.evidence_ci_high_pct.toFixed(1)}%`
+                : "N/A"}
+            </div>
+          </div>
         </div>
+
+        <p className="mt-2 rounded border border-slate-800 bg-slate-950/60 p-2 text-[10px] leading-relaxed text-slate-400">
+          <span className="font-semibold text-slate-300">How to read these signals:</span> Setups
+          are research-stage quantitative estimates with no validated edge and are not investment
+          advice. Review ledger sample size (<code className="font-mono">n</code>), 95% Wilson CI,
+          and prediction uncertainty alongside the{" "}
+          <a
+            href="/docs/edge_validation_report.md"
+            target="_blank"
+            rel="noreferrer"
+            className="text-sky-400 underline hover:text-sky-300"
+          >
+            evidence summary
+          </a>
+          .
+        </p>
 
         <div className="mt-2 space-y-1 text-[11px] text-slate-300">
           <div className="flex justify-between">

@@ -1,7 +1,7 @@
 """Tabular ML Models: XGBoost, LightGBM, CatBoost, Random Forest & Logistic Regression."""
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterator, List, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -61,6 +61,41 @@ def purged_embargoed_splits(
         val_start = raw_val_start + min(eff_embargo, max(0, (val_end - raw_val_start) // 3))
         if train_end >= 20 and (val_end - val_start) >= 8:
             yield indices[:train_end], indices[val_start:val_end]
+
+
+def purged_embargoed_date_splits(
+    dates: pd.Series,
+    n_splits: int = 4,
+    purge_days: int = 5,
+    embargo_days: int = 5,
+) -> Iterator[Tuple[np.ndarray, np.ndarray]]:
+    """Date-grouped expanding-window purged + embargoed CV splits for multi-symbol panels.
+
+    Guarantees that all stocks on the same trading date stay in the same partition and
+    that at least ``purge_days + embargo_days`` unique trading dates separate train & val.
+    """
+    date_arr = pd.to_datetime(dates).dt.normalize().to_numpy()
+    unique_dates = np.unique(date_arr)
+    n_dates = len(unique_dates)
+    eff_purge = max(1, int(purge_days))
+    eff_embargo = max(eff_purge, int(embargo_days))
+    fold_dates = n_dates // (n_splits + 1)
+    if fold_dates < max(8, eff_purge + 2):
+        return
+    for k in range(1, n_splits + 1):
+        raw_val_pos = k * fold_dates
+        val_end_pos = min(n_dates, (k + 1) * fold_dates) if k < n_splits else n_dates
+        tr_end_pos = max(0, raw_val_pos - eff_purge)
+        val_start_pos = raw_val_pos + min(eff_embargo, max(0, (val_end_pos - raw_val_pos) // 3))
+        if tr_end_pos < 10 or (val_end_pos - val_start_pos) < 5:
+            continue
+        tr_cutoff = unique_dates[tr_end_pos - 1]
+        val_lo = unique_dates[val_start_pos]
+        val_hi = unique_dates[val_end_pos - 1]
+        tr_idx = np.where(date_arr <= tr_cutoff)[0]
+        val_idx = np.where((date_arr >= val_lo) & (date_arr <= val_hi))[0]
+        if len(tr_idx) >= 30 and len(val_idx) >= 15:
+            yield tr_idx, val_idx
 
 
 def compute_reliability_curve(
@@ -169,6 +204,7 @@ def calibrate_oof_probabilities(
             "brier_after": round(brier_after, 4),
             "ece": ece,
             "reliability_curve": curve,
+            "calibrator": cal_full,
         }
     except Exception:
         curve, ece = compute_reliability_curve(y_valid, np.clip(p_valid, 0.01, 0.99))
@@ -190,11 +226,165 @@ def _calibrate_prob(oof_probs: np.ndarray, y_true: np.ndarray, oof_mask: np.ndar
     return float(res["latest_calibrated"]), bool(res["is_calibrated"])
 
 
+def regime_to_bucket(regime_val: Any) -> str:
+    """Map an 8-state regime name or numeric code into one of BULL / BEAR / SIDEWAYS / HIGH_VOL."""
+    if isinstance(regime_val, (int, float, np.integer, np.floating)):
+        code = float(regime_val)
+        if code >= 1.0:
+            return "BULL"
+        if code in (-1.0, -2.0):
+            return "BEAR"
+        if code <= -3.0:
+            return "HIGH_VOL"
+        return "SIDEWAYS"
+    name = str(regime_val or "").upper()
+    if "BULL" in name or "LOW_VOL" in name:
+        return "BULL"
+    if "BEAR" in name:
+        return "BEAR"
+    if "HIGH_VOL" in name or "UNUSUAL" in name:
+        return "HIGH_VOL"
+    return "SIDEWAYS"
+
+
+def fit_regime_calibrators(
+    oof_probs: np.ndarray,
+    y_true: np.ndarray,
+    oof_mask: np.ndarray,
+    regime_series: pd.Series | np.ndarray,
+) -> Dict[str, Dict[str, Any]]:
+    """Fit separate OOF Platt/Isotonic calibrators per macro regime bucket (BULL, BEAR, SIDEWAYS, HIGH_VOL)."""
+    buckets = np.array([regime_to_bucket(r) for r in regime_series])
+    calibrators: Dict[str, Dict[str, Any]] = {}
+    for bucket in ("BULL", "BEAR", "SIDEWAYS", "HIGH_VOL"):
+        b_mask = oof_mask & (buckets == bucket)
+        n_b = int(b_mask.sum())
+        if n_b < 25 or len(np.unique(y_true[b_mask])) < 2:
+            continue
+        res = calibrate_oof_probabilities(oof_probs, y_true, b_mask, float(oof_probs[b_mask].mean()))
+        if res.get("is_calibrated") and res.get("calibrator") is not None:
+            calibrators[bucket] = {
+                "calibrator": res["calibrator"],
+                "method": str(res["method"]),
+                "samples": n_b,
+                "base_rate": round(float(y_true[b_mask].mean()), 4),
+                "brier_before": float(res["brier_before"]),
+                "brier_after": float(res["brier_after"]),
+                "ece": float(res["ece"]),
+            }
+    return calibrators
+
+
+def apply_regime_calibrator(
+    raw_prob: float,
+    regime_val: Any,
+    regime_calibrators: Optional[Dict[str, Dict[str, Any]]] = None,
+    global_calibrator: Optional[Dict[str, Any]] = None,
+) -> Tuple[float, str, str]:
+    """Calibrate ``raw_prob`` using the regime-specific calibrator (or global fallback).
+
+    Returns ``(calibrated_prob, regime_bucket, method_used)``.
+    """
+    p = float(np.clip(raw_prob, 0.01, 0.99))
+    bucket = regime_to_bucket(regime_val)
+    entry = (regime_calibrators or {}).get(bucket)
+    used_scope = bucket
+    if not entry or entry.get("calibrator") is None:
+        entry = global_calibrator
+        used_scope = f"{bucket}->global"
+    if not entry or entry.get("calibrator") is None:
+        return round(p, 4), bucket, "uncalibrated"
+
+    cal = entry["calibrator"]
+    method = str(entry.get("method") or "platt")
+    try:
+        if method == "isotonic":
+            cal_p = float(np.clip(cal.predict(np.array([p]))[0], 0.01, 0.99))
+        else:
+            cal_p = float(np.clip(cal.predict_proba(np.array([[p]]))[0, 1], 0.01, 0.99))
+        return round(cal_p, 4), used_scope, method
+    except Exception:
+        return round(p, 4), bucket, "uncalibrated"
+
+
 class TabularModelSuite:
     """Trains, chronologically validates & calibrates XGBoost, LightGBM, CatBoost, RF & LogReg."""
 
     @staticmethod
-    def _model_factories() -> List[tuple[str, str, Callable[[], Any]]]:
+    def _model_factories(large_panel: bool = False) -> List[tuple[str, str, Callable[[], Any]]]:
+        if large_panel:
+            return [
+                (
+                    "xgboost",
+                    "tree",
+                    lambda: XGBClassifier(
+                        n_estimators=150,
+                        learning_rate=0.04,
+                        max_depth=4,
+                        min_child_weight=25,
+                        reg_alpha=1.0,
+                        reg_lambda=5.0,
+                        subsample=0.80,
+                        colsample_bytree=0.70,
+                        eval_metric="logloss",
+                        random_state=42,
+                        n_jobs=1,
+                    ),
+                ),
+                (
+                    "lightgbm",
+                    "tree",
+                    lambda: LGBMClassifier(
+                        n_estimators=150,
+                        learning_rate=0.04,
+                        max_depth=4,
+                        num_leaves=15,
+                        min_child_samples=80,
+                        reg_alpha=1.0,
+                        reg_lambda=5.0,
+                        subsample=0.80,
+                        colsample_bytree=0.70,
+                        random_state=42,
+                        n_jobs=1,
+                        verbose=-1,
+                    ),
+                ),
+                (
+                    "catboost",
+                    "tree",
+                    lambda: CatBoostClassifier(
+                        iterations=160,
+                        learning_rate=0.04,
+                        depth=4,
+                        l2_leaf_reg=6.0,
+                        random_seed=42,
+                        thread_count=1,
+                        allow_writing_files=False,
+                        verbose=0,
+                    ),
+                ),
+                (
+                    "random_forest",
+                    "tree",
+                    lambda: RandomForestClassifier(
+                        n_estimators=150,
+                        max_depth=6,
+                        min_samples_leaf=40,
+                        random_state=42,
+                        n_jobs=1,
+                    ),
+                ),
+                (
+                    "logistic_regression",
+                    "linear",
+                    lambda: Pipeline(
+                        [
+                            ("scaler", StandardScaler()),
+                            ("clf", LogisticRegression(C=0.25, max_iter=500, random_state=42)),
+                        ]
+                    ),
+                ),
+            ]
         return [
             (
                 "xgboost",
@@ -287,7 +477,7 @@ class TabularModelSuite:
             splits = list(purged_embargoed_splits(n, n_splits=2, purge_gap=eff_gap, embargo_gap=eff_embargo))
         y_arr = y.to_numpy(dtype=int)
 
-        factories = self._model_factories()
+        factories = self._model_factories(large_panel=(n >= 5000))
         if fast_mode:
             factories = [f for f in factories if f[0] in ("xgboost", "lightgbm", "logistic_regression")]
 

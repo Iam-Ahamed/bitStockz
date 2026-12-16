@@ -49,8 +49,8 @@ the exit changes.
 | base (2.5 % target, 7 bars) | 176 | −0.048 % | −0.457 … 0.331 | −0.585 | +0.293 | +0.176 | no |
 | plan `target_1` | 149 | +0.403 % | −0.099 … 0.940 | −0.485 | +0.443 | +1.342 | no |
 | plan `target_1`, hold 15 | 130 | +0.702 % | −0.007 … 1.423 | −0.333 | +0.476 | +2.141 | no |
-| **stop + trail 2.5×ATR** | **105** | **+1.356 %** | **0.267 … 2.474** | **+0.550** | **+0.352** | **+3.912** | **yes** |
-| trail 2.5×ATR (same run) | 105 | +1.356 % | 0.267 … 2.474 | +0.550 | +0.352 | +3.912 | yes |
+| **stop + trail 2.5×ATR** | **105** | **+1.356 %** | **0.267 … 2.474** | **+0.550** | **+0.352** | **+3.912** | **no (withdrawn after C2)** |
+| trail 2.5×ATR (same run) | 105 | +1.356 % | 0.267 … 2.474 | +0.550 | +0.352 | +3.912 | no (withdrawn after C2) |
 | trail 1.5×ATR | 112 | +1.000 % | 0.142 … 1.901 | −0.533 | +0.927 | +3.625 | no |
 | trail 1.5×ATR + 3R cap | 112 | +1.036 % | 0.074 … 2.038 | −0.085 | +0.756 | +3.413 | no |
 | target 2.0R | 144 | +0.411 % | −0.147 … 0.993 | −0.430 | +0.539 | +1.346 | no |
@@ -79,9 +79,7 @@ is surviving a genuinely bad regime, not a favourable one.
 | TEST expectancy (untouched) | +3.912 % |
 | Test set used for selection | **no** |
 
-The selected configuration improves on DEV, holds on VALID (+0.35 %) and improves strongly on
-TEST (+3.91 %, 27 trades). It is the only configuration with a positive expectancy in all three
-periods.
+In the pre-C2 run this configuration appeared positive on DEV (+0.550 %), VALID (+0.352 %), and TEST (+3.912 %). After the C2 out-of-fold coverage fix (see update above and `docs/c2_out_of_fold_coverage.md`), DEV is −0.678 %, so no configuration is positive in all three periods and the "positive in all three periods" claim is withdrawn.
 
 ## 4. Reality check and multiple testing
 

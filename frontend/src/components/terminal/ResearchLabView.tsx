@@ -92,6 +92,11 @@ export function ResearchLabView({ onToast }: ResearchLabViewProps) {
   const [selected, setSelected] = useState<ResearchExperiment | null>(null);
   const [reports, setReports] = useState<string | null>(null);
   const [showReports, setShowReports] = useState(false);
+  const [patternSymbol, setPatternSymbol] = useState("RELIANCE");
+  const [patternMatches, setPatternMatches] = useState<
+    Array<{ start_date: string; end_date: string; similarity: number; forward_return_pct: number }>
+  >([]);
+  const [patternLoading, setPatternLoading] = useState(false);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -658,6 +663,66 @@ export function ResearchLabView({ onToast }: ResearchLabViewProps) {
           </pre>
         </div>
       )}
+
+      {/* Historical Pattern Matcher (Research-only diagnostic) */}
+      <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+              Historical Pattern Matcher (Research Only)
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Finds top historical 20-bar return windows by cosine similarity (diagnostic only).
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={patternSymbol}
+              onChange={(e) => setPatternSymbol(e.target.value.toUpperCase())}
+              aria-label="Pattern match symbol"
+              className="w-28 rounded border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-xs text-slate-100"
+            />
+            <button
+              type="button"
+              disabled={patternLoading || !patternSymbol.trim()}
+              onClick={async () => {
+                setPatternLoading(true);
+                try {
+                  const res = await quantApi.getResearchPatternMatch(patternSymbol.trim());
+                  setPatternMatches(res.matches || []);
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : "Pattern match failed");
+                } finally {
+                  setPatternLoading(false);
+                }
+              }}
+              className="rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-300 hover:bg-sky-500/25 disabled:opacity-50"
+            >
+              {patternLoading ? "Scanning..." : "Find Analogs"}
+            </button>
+          </div>
+        </div>
+        {patternMatches.length === 0 ? (
+          <p className="text-[11px] text-slate-500">
+            Enter an NSE symbol and click Find Analogs to inspect similar historical price windows.
+          </p>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {patternMatches.map((m) => (
+              <div key={`${m.start_date}-${m.end_date}`} className="rounded border border-slate-800 bg-slate-900/70 p-2 text-[11px]">
+                <div className="font-mono text-slate-200">
+                  {m.start_date} → {m.end_date}
+                </div>
+                <div className="mt-1 flex justify-between text-slate-400">
+                  <span>Sim {(m.similarity * 100).toFixed(1)}%</span>
+                  <span className={karmaColor(m.forward_return_pct)}>{pct(m.forward_return_pct)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

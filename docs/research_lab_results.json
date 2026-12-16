@@ -127,7 +127,7 @@
       "latest_trade_date": "2026-12-07",
       "earliest_trade_date": "2026-05-12",
       "total_bars": 174052,
-      "db_path": "D:\\bitStockz\\backend\\data\\nse_bhavcopy.sqlite"
+      "db_path": "backend/data/nse_bhavcopy.sqlite"
     },
     "cycle_enabled": true,
     "research_enabled": true

@@ -94,6 +94,11 @@ class SignalOut(BaseModel):
     prob_target1_before_sl: Optional[float] = Field(None, ge=0.0, le=1.0)
     prediction_uncertainty: Optional[float] = None
     model_agreement: Optional[float] = None
+    evidence_sample_size: Optional[int] = None
+    evidence_ci_low_pct: Optional[float] = None
+    evidence_ci_high_pct: Optional[float] = None
+    model_version: Optional[str] = None
+    model_scope: Optional[str] = None
     expected_holding_period: Optional[str] = None
     sector_strength_pct: Optional[float] = None
     relative_strength_pct: Optional[float] = None
@@ -238,3 +243,4 @@ class StockAnalysisResponse(BaseModel):
     unconfirmed_watch: List[StrategySetupOut] = Field(default_factory=list)
     chart_overlays: Optional[ChartOverlaysOut] = None
     backtest_summary: Optional[BacktestSummaryOut] = None
+    catalyst_analysis: Optional[Dict[str, Any]] = None

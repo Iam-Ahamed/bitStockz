@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import validate_symbol_input
+from app.core.concurrency import heavy_job_slot, heavy_read_cache
+from app.core.security import require_auth, validate_symbol_input
 from app.db.session import get_db
 from app.models.instrument import Instrument
 from app.models.signal import TradingSignal
@@ -25,20 +26,27 @@ async def generate_signal(
     exchange: str = Query("NSE", pattern="^(NSE|BSE)$"),
     include_diagnostics: bool = Query(False),
     db: AsyncSession = Depends(get_db),
+    principal: str = Depends(require_auth),
 ) -> SignalOut:
     """Compute and persist a fresh explainable signal for a stock."""
     clean_sym = validate_symbol_input(symbol)
+    cache_key = ("signals_generate_get", clean_sym, horizon, exchange, include_diagnostics)
+    cached = heavy_read_cache.get(cache_key)
+    if cached is not None:
+        return cached
     try:
-        analysis = await _signal_service.analyze_stock(
-            db=db,
-            symbol=clean_sym,
-            horizon=horizon,
-            exchange=exchange,
-            include_backtest=False,
-            persist_signal=True,
-            include_diagnostics=include_diagnostics,
-        )
-        return analysis.signal
+        async with heavy_job_slot(principal, "signals_generate_get"):
+            analysis = await _signal_service.analyze_stock(
+                db=db,
+                symbol=clean_sym,
+                horizon=horizon,
+                exchange=exchange,
+                include_backtest=False,
+                persist_signal=True,
+                include_diagnostics=include_diagnostics,
+            )
+            heavy_read_cache.set(cache_key, analysis.signal)
+            return analysis.signal
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

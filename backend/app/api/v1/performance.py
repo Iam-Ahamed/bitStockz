@@ -3,7 +3,7 @@
 import asyncio
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -423,3 +423,54 @@ async def get_walkforward_comparison(
         return _wf_comparator.run_on_datasets(datasets, horizon=horizon.value)
 
     return await asyncio.to_thread(_run_cmp_sync)
+
+
+@router.get("/outcomes")
+async def get_realized_outcomes(
+    horizon: Optional[HorizonType] = Query(None),
+    symbol: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=300),
+) -> Dict[str, Any]:
+    """Return rolling 30d/60d realized outcome analytics, degradation flags, and recent ledger outcomes."""
+    ledger = _signal_service.decision_ledger
+    analytics = ledger.compute_rolling_outcome_analytics(windows=(30, 60), persist=False)
+    degradation = ledger.check_degradation_and_alert(analytics=analytics, alert_engine=None)
+    health = ledger.get_health_summary()
+
+    sym_filter = validate_symbol_input(symbol) if symbol else None
+    entries = ledger.list_entries(symbol=sym_filter, limit=limit)
+    if horizon is not None:
+        entries = [e for e in entries if e.get("horizon") == horizon.value]
+
+    return {
+        "summary": {
+            "total_ledger_entries": health.get("total_ledger_entries", 0),
+            "disabled_strategies": health.get("disabled_strategies", {}),
+            "retrain_recommended": bool(degradation.get("retrain_recommended", False)),
+        },
+        "rolling_analytics": analytics,
+        "degradation": degradation,
+        "recent_outcomes": entries,
+    }
+
+
+@router.post("/outcomes/evaluate")
+async def trigger_outcome_evaluation() -> Dict[str, Any]:
+    """Evaluate open/expired directional ledger signals against latest Bhavcopy/market bars."""
+    def _eval_sync() -> Dict[str, Any]:
+        ledger = _signal_service.decision_ledger
+        eval_res = ledger.evaluate_outcomes_against_market(data_engine=_signal_service.data_engine)
+        disable_res = ledger.evaluate_rolling_auto_disable()
+        analytics = ledger.compute_rolling_outcome_analytics(windows=(30, 60), persist=True)
+        degradation = ledger.check_degradation_and_alert(
+            analytics=analytics,
+            alert_engine=getattr(_signal_service, "alert_engine", None),
+        )
+        return {
+            "evaluation": eval_res,
+            "auto_disable": disable_res,
+            "degradation": degradation,
+            "rolling_analytics": analytics,
+        }
+
+    return await asyncio.to_thread(_eval_sync)

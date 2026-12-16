@@ -63,11 +63,19 @@ class NSEBhavcopyStore:
                         close REAL NOT NULL,
                         volume INTEGER NOT NULL,
                         traded_value REAL NOT NULL DEFAULT 0.0,
+                        deliv_qty INTEGER NOT NULL DEFAULT 0,
+                        deliv_pct REAL NOT NULL DEFAULT 0.0,
                         PRIMARY KEY (symbol, trade_date)
                     );
                     CREATE INDEX IF NOT EXISTS idx_eod_bars_date ON eod_bars (trade_date);
                     """
                 )
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(eod_bars)").fetchall()}
+                if "deliv_qty" not in cols:
+                    conn.execute("ALTER TABLE eod_bars ADD COLUMN deliv_qty INTEGER NOT NULL DEFAULT 0")
+                if "deliv_pct" not in cols:
+                    conn.execute("ALTER TABLE eod_bars ADD COLUMN deliv_pct REAL NOT NULL DEFAULT 0.0")
+                conn.commit()
 
     def get_synced_summary(self) -> Dict[str, object]:
         with self._connect() as conn:
@@ -89,14 +97,48 @@ class NSEBhavcopyStore:
             return row[0] if row and row[0] else None
 
     @staticmethod
+    def _parse_mto_text(mto_text: str) -> Dict[str, Tuple[int, float]]:
+        """Parse NSE MTO security-wise deliverable quantity DAT/CSV lines.
+
+        Handles both live 7-column NSE MTO format (``20,sr_no,SYMBOL,SERIES,traded,deliv,pct``)
+        and legacy 6-column format (``20,SYMBOL,SERIES,traded,deliv,pct``).
+        """
+        delivery_map: Dict[str, Tuple[int, float]] = {}
+        for row in csv.reader(io.StringIO(mto_text)):
+            if not row or row[0].strip() != "20":
+                continue
+            if len(row) >= 7 and row[1].strip().isdigit():
+                sym = row[2].strip().upper()
+                series = row[3].strip().upper()
+                qty_raw, pct_raw = row[5], row[6]
+            elif len(row) >= 6:
+                sym = row[1].strip().upper()
+                series = row[2].strip().upper()
+                qty_raw, pct_raw = row[4], row[5]
+            else:
+                continue
+            if not sym or series not in ("EQ", "BE", ""):
+                continue
+            try:
+                deliv_qty = max(0, int(float(qty_raw)))
+                deliv_pct = round(max(0.0, min(100.0, float(pct_raw))), 2)
+            except ValueError:
+                continue
+            if sym not in delivery_map or series == "EQ":
+                delivery_map[sym] = (deliv_qty, deliv_pct)
+        return delivery_map
+
+    @staticmethod
     def _download_single_day(
         client: httpx.Client,
         date_str_compact: str,
         allowed_symbols: Optional[set[str]] = None,
     ) -> Tuple[str, Optional[List[tuple]]]:
-        """Download and parse one day's NSE UDiFF CM Bhavcopy ZIP (returns YYYY-MM-DD, rows)."""
+        """Download and parse one day's NSE UDiFF CM Bhavcopy ZIP + MTO delivery (returns YYYY-MM-DD, rows)."""
         iso_date = f"{date_str_compact[:4]}-{date_str_compact[4:6]}-{date_str_compact[6:8]}"
         url = f"https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{date_str_compact}_F_0000.csv.zip"
+        dmy = f"{date_str_compact[6:8]}{date_str_compact[4:6]}{date_str_compact[:4]}"
+        mto_url = f"https://nsearchives.nseindia.com/archives/equities/mto/MTO_{dmy}.DAT"
         try:
             resp = client.get(url, timeout=15)
             if resp.status_code == 404 or len(resp.content) < 2000:
@@ -108,6 +150,16 @@ class NSEBhavcopyStore:
                 if not csv_names:
                     return iso_date, []
                 text = zf.read(csv_names[0]).decode("utf-8", errors="replace")
+
+            delivery_map: Dict[str, Tuple[int, float]] = {}
+            try:
+                mto_resp = client.get(mto_url, timeout=12)
+                if mto_resp.status_code == 200 and len(mto_resp.content) > 200:
+                    delivery_map = NSEBhavcopyStore._parse_mto_text(
+                        mto_resp.content.decode("utf-8", errors="replace")
+                    )
+            except Exception:
+                delivery_map = {}
 
             rows: List[tuple] = []
             for r in csv.DictReader(io.StringIO(text)):
@@ -130,7 +182,8 @@ class NSEBhavcopyStore:
                 if cls <= 0 or opn <= 0:
                     continue
                 td = (r.get("TradDt") or iso_date).strip()[:10]
-                rows.append((sym, td, opn, hi, lo, cls, vol, tval))
+                deliv_qty, deliv_pct = delivery_map.get(sym, (0, 0.0))
+                rows.append((sym, td, opn, hi, lo, cls, vol, tval, deliv_qty, deliv_pct))
             return iso_date, rows
         except Exception:
             return iso_date, None
@@ -140,6 +193,7 @@ class NSEBhavcopyStore:
         calendar_days: int = 135,
         max_workers: int = 8,
         allowed_symbols: Optional[set[str]] = None,
+        force_refresh: bool = False,
     ) -> Dict[str, object]:
         """Download any missing NSE UDiFF Bhavcopy EOD archives within recent calendar window."""
         now_ist = datetime.now(tz=IST)
@@ -159,7 +213,7 @@ class NSEBhavcopyStore:
             if d == now_ist.date() and (now_ist.hour < 16 or (now_ist.hour == 16 and now_ist.minute < 15)):
                 continue
             iso_d = d.isoformat()
-            if iso_d in already and (already[iso_d] > 0 or d < now_ist.date()):
+            if not force_refresh and iso_d in already and (already[iso_d] > 0 or d < now_ist.date()):
                 continue
             pending_compact.append(d.strftime("%Y%m%d"))
 
@@ -195,7 +249,7 @@ class NSEBhavcopyStore:
             with self._write_lock:
                 with self._connect() as conn:
                     conn.executemany(
-                        "INSERT OR REPLACE INTO eod_bars (symbol, trade_date, open, high, low, close, volume, traded_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT OR REPLACE INTO eod_bars (symbol, trade_date, open, high, low, close, volume, traded_value, deliv_qty, deliv_pct) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         batch_bars,
                     )
                     conn.executemany(
@@ -235,11 +289,11 @@ class NSEBhavcopyStore:
                     where += " AND trade_date <= ?"
                     params.append(end_date[:10])
                 sql = (
-                    f"SELECT symbol, trade_date, open, high, low, close, volume "
+                    f"SELECT symbol, trade_date, open, high, low, close, volume, deliv_qty, deliv_pct "
                     f"FROM eod_bars WHERE {where} ORDER BY symbol, trade_date"
                 )
-                for sym, td, opn, hi, lo, cls, vol in conn.execute(sql, params):
-                    buckets[sym].append((td, opn, hi, lo, cls, vol))
+                for sym, td, opn, hi, lo, cls, vol, dq, dp in conn.execute(sql, params):
+                    buckets[sym].append((td, opn, hi, lo, cls, vol, dq, dp))
 
         out: Dict[str, pd.DataFrame] = {}
         ts_cache: Dict[str, pd.Timestamp] = {}
@@ -255,7 +309,7 @@ class NSEBhavcopyStore:
             idx = pd.DatetimeIndex([ts_cache[d] for d in dates_raw], name="timestamp")
             df = pd.DataFrame(
                 [r[1:] for r in rows],
-                columns=["open", "high", "low", "close", "volume"],
+                columns=["open", "high", "low", "close", "volume", "delivery_qty", "delivery_pct"],
                 index=idx,
             )
             out[sym] = df

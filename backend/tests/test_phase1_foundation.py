@@ -185,6 +185,34 @@ def test_decision_ledger_persists_through_state_store(tmp_path) -> None:
     assert SignalDecisionLedgerService(state_path=path)._load()["entries"][0]["signal_id"] == "S1"
 
 
+def test_decision_ledger_caches_reads_but_sees_external_writes(tmp_path) -> None:
+    from app.services.decision_ledger import SignalDecisionLedgerService
+
+    path = tmp_path / "ledger.json"
+    ledger = SignalDecisionLedgerService(state_path=path)
+    ledger._save(
+        {
+            "entries": [],
+            "disabled_strategies": {},
+            "strategy_rolling_metrics": {},
+            "last_health_check_at": None,
+        }
+    )
+    assert ledger.list_entries() == []
+    assert ledger.list_entries() == []  # served from the parse cache
+
+    # Another process writes the same file: the next read must not return the stale copy.
+    JsonStateStore(path).write(
+        {
+            "entries": [{"signal_id": "S2"}],
+            "disabled_strategies": {},
+            "strategy_rolling_metrics": {},
+            "last_health_check_at": None,
+        }
+    )
+    assert ledger.list_entries()[0]["signal_id"] == "S2"
+
+
 def test_rate_limiter_enforces_a_true_sliding_window() -> None:
     middleware = SlidingWindowLimiterMiddleware(app=lambda scope, receive, send: None)
     key = f"sliding-{uuid.uuid4().hex[:8]}"

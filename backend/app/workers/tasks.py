@@ -132,3 +132,106 @@ def scheduled_research_cycle() -> dict:
     except Exception as exc:  # never crash the beat worker
         logger.error("scheduled_research_cycle_failed", error=str(exc))
         return {"status": "FAILED", "error": str(exc)}
+
+
+@celery_app.task(name="app.workers.tasks.scheduled_bhavcopy_sync")
+def scheduled_bhavcopy_sync(calendar_days: int = 7) -> dict:
+    """Sync latest NSE UDiFF Bhavcopy + MTO delivery data after market close on NSE trading days."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from app.engines.data_ingestion.bhavcopy_sync import get_shared_bhavcopy_store
+    from app.engines.data_ingestion.indian_stock_data import get_shared_data_engine
+    from app.engines.market_intelligence.fii_dii_store import get_shared_fii_dii_store
+    from app.engines.screener.eligibility import StockEligibilityFilter
+
+    now_ist = datetime.now(tz=ZoneInfo("Asia/Kolkata"))
+    if not NSETradingCalendar.is_trading_day(now_ist.date()):
+        return {"skipped": True, "reason": f"Non-trading day ({now_ist.date().isoformat()})"}
+
+    try:
+        eng = get_shared_data_engine()
+        selected = StockEligibilityFilter.select_universe(
+            registry=eng.registry,
+            universe_preset="NIFTY500",
+        )
+        allowed = {c.symbol.upper() for c in selected}
+        summary = get_shared_bhavcopy_store().sync_recent_days(
+            calendar_days=max(1, int(calendar_days)),
+            max_workers=4,
+            allowed_symbols=allowed,
+        )
+        summary["fii_dii_sync"] = get_shared_fii_dii_store().sync_latest()
+        logger.info(
+            "scheduled_bhavcopy_sync_completed",
+            latest_trade_date=summary.get("latest_trade_date"),
+            newly_synced_days=summary.get("newly_synced_days"),
+            total_bars=summary.get("total_bars"),
+        )
+        return summary
+    except Exception as exc:
+        logger.error("scheduled_bhavcopy_sync_failed", error=str(exc))
+        return {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}
+
+
+@celery_app.task(name="app.workers.tasks.scheduled_pooled_model_training")
+def scheduled_pooled_model_training(
+    horizons: Optional[List[str]] = None,
+    universe: str = "NIFTY500",
+    calendar_days: int = 540,
+) -> dict:
+    """Train & evaluate pooled cross-sectional models for short_term & swing via PooledCrossSectionalTrainer."""
+    from app.engines.ml.pooled_trainer import PooledCrossSectionalTrainer
+
+    trainer = PooledCrossSectionalTrainer()
+    out = {}
+    for h in (horizons or ["short_term", "swing"]):
+        try:
+            out[h] = trainer.train_and_promote(
+                horizon=h,
+                universe=universe,
+                calendar_days=int(calendar_days),
+            )
+        except Exception as exc:
+            logger.error("scheduled_pooled_model_training_failed", horizon=h, error=str(exc))
+            out[h] = {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}
+    return out
+
+
+@celery_app.task(name="app.workers.tasks.scheduled_outcome_evaluation")
+def scheduled_outcome_evaluation() -> dict:
+    """Resolve mature ledger signals against Bhavcopy EOD bars, compute rolling stats, and flag drift."""
+    from app.engines.data_ingestion.indian_stock_data import get_shared_data_engine
+    from app.services.decision_ledger import get_shared_decision_ledger
+
+    try:
+        ledger = get_shared_decision_ledger()
+        data_engine = get_shared_data_engine()
+        eval_res = ledger.evaluate_outcomes_against_market(data_engine=data_engine)
+        disable_res = ledger.evaluate_rolling_auto_disable()
+        analytics = ledger.compute_rolling_outcome_analytics(windows=(30, 60), persist=True)
+
+        alert_engine = None
+        try:
+            from app.engines.alerts.monitoring_engine import AlertMonitoringEngine
+
+            alert_engine = AlertMonitoringEngine()
+        except Exception:
+            alert_engine = None
+
+        degradation = ledger.check_degradation_and_alert(analytics=analytics, alert_engine=alert_engine)
+        summary = {
+            "evaluation": eval_res,
+            "auto_disable": disable_res,
+            "degradation": degradation,
+            "total_resolved_30d": ((analytics.get("windows") or {}).get("30d") or {}).get("total_resolved", 0),
+        }
+        logger.info(
+            "scheduled_outcome_evaluation_completed",
+            newly_resolved=eval_res.get("newly_resolved"),
+            retrain_recommended=degradation.get("retrain_recommended"),
+        )
+        return summary
+    except Exception as exc:
+        logger.error("scheduled_outcome_evaluation_failed", error=str(exc))
+        return {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}

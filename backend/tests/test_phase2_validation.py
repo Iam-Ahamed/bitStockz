@@ -265,25 +265,21 @@ def test_fit_and_evaluate_accepts_a_wider_out_of_fold_request() -> None:
         assert ev.oof_probs.shape == (n,)
 
 
-# --------------------------------------------------- fabricated feature characterization
+# --------------------------------------------------- fabricated feature removal
 
 
-def test_unavailable_context_features_are_constant_placeholders() -> None:
-    """Documented limitation, not desired behaviour.
-
-    ``india_vix_level`` and ``market_breadth_pct`` have no historical feed, so the engineer
-    writes a fixed placeholder for every row, and ``sector_momentum_pct`` is an exact copy of
-    ``ret_10 * 100``.  All three therefore carry no independent information.  The Phase-2
-    ablation study measures the cost; removing them is a roadmap item, not a silent change.
+def test_unavailable_context_features_are_removed_and_schema_bumped() -> None:
+    """Placeholder context features (india_vix_level, market_breadth_pct, sector_momentum_pct)
+    must not be emitted as constants or duplicates in the feature vector.
     """
+    from app.engines.ml.features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION
+
+    assert FEATURE_SCHEMA_VERSION != "v1"
+    removed = {"india_vix_level", "market_breadth_pct", "sector_momentum_pct"}
+    assert removed.isdisjoint(FEATURE_COLUMNS)
+
     feats = FeatureEngineer().build_features(_enriched_frame())
-    assert feats["india_vix_level"].nunique() == 1
-    assert feats["market_breadth_pct"].nunique() == 1
-    assert np.allclose(
-        feats["sector_momentum_pct"].to_numpy(),
-        (feats["ret_10"].fillna(0.0) * 100.0).to_numpy(),
-        atol=1e-9,
-    )
+    assert removed.isdisjoint(feats.columns)
 
 
 # ------------------------------------------ Task 2: HTF conflict and probability segments

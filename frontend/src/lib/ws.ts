@@ -25,46 +25,110 @@ export interface QuotePulseMessage {
   };
 }
 
+export type WsConnectionState = "connected" | "reconnecting" | "offline";
+
+export interface MarketStreamOptions {
+  maxRetries?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  onStateChange?: (state: WsConnectionState) => void;
+}
+
 const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/ws/market";
 const PUBLIC_API_KEY = process.env.NEXT_PUBLIC_API_KEY || "";
+
+export function computeBackoffDelayMs(attempt: number, baseDelayMs = 1000, maxDelayMs = 30000): number {
+  const exp = Math.min(maxDelayMs, baseDelayMs * Math.pow(2, attempt));
+  const jitter = Math.floor(Math.random() * Math.min(500, exp * 0.25));
+  return Math.min(maxDelayMs, exp + jitter);
+}
 
 export function connectMarketStream(
   symbol: string,
   timeframe: string,
   onMessage: (msg: QuotePulseMessage) => void,
   onStatusChange?: (connected: boolean) => void,
-  exchange = "NSE"
+  exchange = "NSE",
+  options: MarketStreamOptions = {}
 ): () => void {
-  let ws: WebSocket | null = null;
+  const maxRetries = options.maxRetries ?? 5;
+  const baseDelayMs = options.baseDelayMs ?? 1000;
+  const maxDelayMs = options.maxDelayMs ?? 30000;
 
-  try {
-    const qs = new URLSearchParams({
-      symbol,
-      timeframe,
-      exchange,
-    });
-    if (PUBLIC_API_KEY) {
-      qs.set("api_key", PUBLIC_API_KEY);
+  let ws: WebSocket | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let attempt = 0;
+  let closedByCaller = false;
+
+  const emitState = (state: WsConnectionState) => {
+    options.onStateChange?.(state);
+    onStatusChange?.(state === "connected");
+  };
+
+  const scheduleReconnect = () => {
+    if (closedByCaller) return;
+    if (attempt >= maxRetries) {
+      emitState("offline");
+      return;
     }
-    ws = new WebSocket(`${WS_BASE}?${qs.toString()}`);
-    ws.onopen = () => onStatusChange?.(true);
-    ws.onclose = () => onStatusChange?.(false);
-    ws.onerror = () => onStatusChange?.(false);
-    ws.onmessage = (evt) => {
-      try {
-        const parsed = JSON.parse(evt.data) as QuotePulseMessage;
-        onMessage(parsed);
-      } catch {
-        // Ignore malformed frame
+    const delay = computeBackoffDelayMs(attempt, baseDelayMs, maxDelayMs);
+    attempt += 1;
+    emitState("reconnecting");
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      connect();
+    }, delay);
+  };
+
+  const connect = () => {
+    if (closedByCaller) return;
+    try {
+      const qs = new URLSearchParams({
+        symbol,
+        timeframe,
+        exchange,
+      });
+      if (PUBLIC_API_KEY) {
+        qs.set("api_key", PUBLIC_API_KEY);
       }
-    };
-  } catch {
-    onStatusChange?.(false);
-  }
+      ws = new WebSocket(`${WS_BASE}?${qs.toString()}`);
+      ws.onopen = () => {
+        attempt = 0;
+        emitState("connected");
+      };
+      ws.onclose = () => {
+        ws = null;
+        scheduleReconnect();
+      };
+      ws.onerror = () => {
+        if (ws && ws.readyState <= WebSocket.OPEN) {
+          ws.close();
+        }
+      };
+      ws.onmessage = (evt) => {
+        try {
+          const parsed = JSON.parse(evt.data) as QuotePulseMessage;
+          onMessage(parsed);
+        } catch {
+          // Ignore malformed frame
+        }
+      };
+    } catch {
+      scheduleReconnect();
+    }
+  };
+
+  connect();
 
   return () => {
+    closedByCaller = true;
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
     if (ws && ws.readyState <= WebSocket.OPEN) {
       ws.close();
     }
+    emitState("offline");
   };
 }

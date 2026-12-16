@@ -15,8 +15,15 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.engines.data_ingestion.indian_stock_data import IndianStockDataEngine, get_shared_data_engine
 from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
-from app.engines.ml.features import FEATURE_COLUMNS, REGIME_CODE_MAP
+from app.engines.ml.features import CLEAN_FEATURE_COLUMNS, FEATURE_COLUMNS, REGIME_CODE_MAP
+from app.engines.ml.meta_labeling import (
+    BEARISH,
+    BULLISH,
+    build_meta_label_dataset,
+    horizon_barrier_geometry,
+)
 from app.engines.ml.model_manager import ModelManager, POOLED_SYMBOL
+from app.engines.ml.models_meta import MetaLabelModelSuite
 from app.engines.ml.models_tabular import (
     TabularModelSuite,
     calibrate_oof_probabilities,
@@ -26,6 +33,8 @@ from app.engines.ml.predictor import MLPredictionEngine
 from app.engines.monitoring.monitor import ModelMonitoringEngine
 from app.engines.screener.eligibility import StockEligibilityFilter
 from app.engines.smc.smart_money import SmartMoneyConceptsEngine
+from app.engines.strategies.base import StrategyContext
+from app.engines.strategies.registry import StrategyRegistry
 from app.engines.technical.indicators import TechnicalAnalysisEngine
 from app.schemas.signal import HorizonType
 from app.services.mlops_prediction_store import (
@@ -60,6 +69,7 @@ def _compute_strategy_expectancy_and_dd(
     fwd_ret_pct: np.ndarray,
     cost_pct: float,
     prob_threshold: float = 0.55,
+    position_weight: float = 1.0,
 ) -> Dict[str, float]:
     """Compute cost-adjusted net expectancy & max drawdown on out-of-time predictions.
 
@@ -80,8 +90,9 @@ def _compute_strategy_expectancy_and_dd(
     win_rate = float(np.mean(trade_rets > 0) * 100.0)
     expectancy = float(np.mean(trade_rets))
 
-    # Compounded equity curve for max drawdown (clipped to avoid degenerate negative equity)
-    eq = np.cumprod(np.clip(1.0 + (trade_rets / 100.0), 0.01, 10.0))
+    # Compounded equity curve for max drawdown (scaled by position_weight for multi-slot portfolios)
+    w_pos = float(np.clip(position_weight, 0.05, 1.0))
+    eq = np.cumprod(np.clip(1.0 + w_pos * (trade_rets / 100.0), 0.01, 10.0))
     peaks = np.maximum.accumulate(np.concatenate(([1.0], eq)))[1:]
     drawdowns = ((peaks - eq) / np.maximum(peaks, 1e-9)) * 100.0
     max_dd = float(np.max(drawdowns)) if len(drawdowns) else 0.0
@@ -598,12 +609,22 @@ class ContinuousLearningService:
 
         panel_X: List[pd.DataFrame] = []
         panel_y: List[pd.Series] = []
+        panel_t1: List[pd.Series] = []
         panel_ret: List[pd.Series] = []
         panel_meta: List[pd.DataFrame] = []
+        panel_cand_X: List[pd.DataFrame] = []
+        panel_cand_y: List[pd.Series] = []
+        panel_cand_w: List[pd.Series] = []
+        panel_cand_side: List[pd.Series] = []
+        panel_cand_ts: List[pd.Series] = []
+        strategy_registry = StrategyRegistry()
+        meta_geom = horizon_barrier_geometry(h_val)
         symbols_used: List[str] = []
         fetch_errors: List[Dict[str, str]] = []
         inv_regime = {float(v): k for k, v in REGIME_CODE_MAP.items()}
 
+        enr_by_sym: Dict[str, pd.DataFrame] = {}
+        sec_by_sym: Dict[str, str] = {}
         for item in universe_meta:
             sym = item["symbol"]
             sec = item.get("sector") or (sector_by_symbol or {}).get(sym, "Unknown")
@@ -611,16 +632,29 @@ class ContinuousLearningService:
                 raw_df = df_by_symbol.get(sym) if df_by_symbol else None
                 if raw_df is None:
                     tf = HORIZON_TIMEFRAME.get(h_val, "1d")
-                    period = "60d" if tf in ("5m", "15m", "30m") else "2y"
+                    period = "60d" if tf in ("5m", "15m", "30m") else "5y"
                     rep = self.data_engine.fetch_ohlcv(sym, timeframe=tf, period=period, min_bars=80)
                     raw_df = rep.cleaned_df if rep.passed else None
                 if raw_df is None or len(raw_df) < 80:
                     continue
-                enr = self.tech_engine.compute_dataframe(raw_df, benchmark_df=nifty_df)
+                enr_by_sym[sym] = self.tech_engine.compute_dataframe(raw_df, benchmark_df=nifty_df)
+                sec_by_sym[sym] = sec
+            except Exception as exc:
+                fetch_errors.append({"symbol": sym, "error": f"{type(exc).__name__}: {exc}"})
+                self._record_error(f"pooled_feature_build:{sym}", exc)
+
+        enr_by_sym = self.ml_engine.feature_engineer.enrich_cross_sectional_panel(enr_by_sym, sec_by_sym)
+
+        for sym, enr in enr_by_sym.items():
+            sec = sec_by_sym.get(sym, "Unknown")
+            try:
                 reg = self.regime_detector.detect(enr)
                 ctx_meta = {"regime_code": REGIME_CODE_MAP.get(reg["regime"], 0.0)}
-                X_s, y_dir_s, _, y_fwd_ret_s, _ = self.ml_engine.feature_engineer.prepare_supervised_dataset(
-                    enr, horizon=h_val, context_meta=ctx_meta
+                X_s, y_dir_s, y_t1_s, y_fwd_ret_s, _ = self.ml_engine.feature_engineer.prepare_supervised_dataset(
+                    enr,
+                    horizon=h_val,
+                    context_meta=ctx_meta,
+                    feature_columns=CLEAN_FEATURE_COLUMNS,
                 )
                 if len(X_s) < 30:
                     continue
@@ -637,9 +671,39 @@ class ContinuousLearningService:
                 )
                 panel_X.append(X_s.reset_index(drop=True))
                 panel_y.append(y_dir_s.reset_index(drop=True))
+                panel_t1.append(y_t1_s.reset_index(drop=True))
                 panel_ret.append(y_fwd_ret_s.reset_index(drop=True))
                 panel_meta.append(meta_df)
                 symbols_used.append(sym)
+
+                # Candidate-only meta-label dataset for this symbol
+                try:
+                    strat_ctx = StrategyContext(
+                        symbol=sym,
+                        timeframe=HORIZON_TIMEFRAME.get(h_val, "1d"),
+                        enriched_df=enr,
+                        technical={},
+                        price_action={},
+                        smc={},
+                        ict={},
+                        htf_bias={},
+                        horizon=h_val,
+                        market_regime=reg["regime"],
+                    )
+                    cand_s = strategy_registry.candidate_series(strat_ctx, horizon=h_val)
+                    ds_meta = build_meta_label_dataset(enr, X_s, cand_s, meta_geom)
+                    common_idx = ds_meta.y_meta.index.intersection(X_s.index)
+                    if len(common_idx) > 0:
+                        cand_mask = ds_meta.y_meta.loc[common_idx].notna() & (ds_meta.candidates.loc[common_idx] != 0)
+                        if int(cand_mask.sum()) > 0:
+                            c_idx = common_idx[cand_mask]
+                            panel_cand_X.append(X_s.loc[c_idx].reset_index(drop=True))
+                            panel_cand_y.append(ds_meta.y_meta.loc[c_idx].astype(int).reset_index(drop=True))
+                            panel_cand_w.append(ds_meta.weights.loc[c_idx].astype(float).reset_index(drop=True))
+                            panel_cand_side.append(ds_meta.candidates.loc[c_idx].astype(int).reset_index(drop=True))
+                            panel_cand_ts.append(pd.Series(pd.to_datetime(c_idx, utc=True)))
+                except Exception as meta_exc:
+                    logger.debug("pooled_meta_cand_skip", symbol=sym, error=str(meta_exc))
             except Exception as exc:
                 fetch_errors.append({"symbol": sym, "error": f"{type(exc).__name__}: {exc}"})
                 self._record_error(f"pooled_feature_build:{sym}", exc)
@@ -658,6 +722,7 @@ class ContinuousLearningService:
 
         X_all = pd.concat(panel_X, ignore_index=True)
         y_all = pd.concat(panel_y, ignore_index=True).astype(int)
+        t1_all = pd.concat(panel_t1, ignore_index=True).astype(int)
         ret_all = pd.concat(panel_ret, ignore_index=True).astype(float)
         meta_all = pd.concat(panel_meta, ignore_index=True)
 
@@ -665,6 +730,7 @@ class ContinuousLearningService:
         order = np.argsort(meta_all["timestamp"].to_numpy())
         X_all = X_all.iloc[order].reset_index(drop=True)
         y_all = y_all.iloc[order].reset_index(drop=True)
+        t1_all = t1_all.iloc[order].reset_index(drop=True)
         ret_all = ret_all.iloc[order].reset_index(drop=True)
         meta_all = meta_all.iloc[order].reset_index(drop=True)
 
@@ -682,11 +748,15 @@ class ContinuousLearningService:
                 "decision_reason": f"Pooled samples {n_total} insufficient for training/validation; active model retained.",
             }
 
-        # Chronological split with purge gap between train and untouched out-of-time holdout
+        # Chronological split with panel-scaled purge gap between train and untouched out-of-time holdout
+        n_syms_panel = max(1, len(symbols_used))
+        panel_purge = fwd_bars * n_syms_panel
+        panel_embargo = eff_embargo * n_syms_panel
         split_idx = int(n_total * (1.0 - holdout_ratio))
-        purge_end = max(0, split_idx - fwd_bars)
+        purge_end = max(0, split_idx - panel_purge)
         X_train = X_all.iloc[:purge_end].reset_index(drop=True)
         y_train = y_all.iloc[:purge_end].reset_index(drop=True)
+        t1_train = t1_all.iloc[:purge_end].reset_index(drop=True)
         X_hold = X_all.iloc[split_idx:].reset_index(drop=True)
         y_hold = y_all.iloc[split_idx:].reset_index(drop=True)
         ret_hold = ret_all.iloc[split_idx:].reset_index(drop=True)
@@ -709,8 +779,8 @@ class ContinuousLearningService:
             X_train,
             y_train,
             X_hold.iloc[[-1]],
-            purge_gap=fwd_bars,
-            embargo_gap=eff_embargo,
+            purge_gap=panel_purge,
+            embargo_gap=panel_embargo,
             fast_mode=True,
         )
         raw_w = {
@@ -735,7 +805,13 @@ class ContinuousLearningService:
 
         cost_bps = estimate_roundtrip_cost_bps(horizon=h_val, entry_price=1000.0)
         cost_pct = cost_bps / 100.0
-        sim = _compute_strategy_expectancy_and_dd(hold_probs, ret_hold_np, cost_pct=cost_pct, prob_threshold=0.55)
+        sim = _compute_strategy_expectancy_and_dd(
+            hold_probs,
+            ret_hold_np,
+            cost_pct=cost_pct,
+            prob_threshold=0.55,
+            position_weight=0.20,
+        )
 
         strat_symbol = _stratified_metrics(meta_hold, y_hold_np, hold_probs, ret_hold_np, cost_pct, "symbol")
         strat_sector = _stratified_metrics(meta_hold, y_hold_np, hold_probs, ret_hold_np, cost_pct, "sector")
@@ -771,14 +847,94 @@ class ContinuousLearningService:
 
         # Save challenger first WITHOUT auto-promotion (shadow candidate)
         ref_key = "xgboost" if "xgboost" in evals else next(iter(evals))
-        imps = getattr(evals[ref_key].fitted_model, "feature_importances_", np.zeros(len(FEATURE_COLUMNS)))
-        ranked_imps = sorted(zip(FEATURE_COLUMNS, imps), key=lambda x: abs(float(x[1])), reverse=True)[:12]
+        imps = getattr(evals[ref_key].fitted_model, "feature_importances_", np.zeros(len(CLEAN_FEATURE_COLUMNS)))
+        ranked_imps = sorted(zip(CLEAN_FEATURE_COLUMNS, imps), key=lambda x: abs(float(x[1])), reverse=True)[:12]
         feat_imp = {k: round(float(v), 4) for k, v in ranked_imps}
+
+        t1_clf = None
+        if t1_train.nunique() >= 2:
+            try:
+                from lightgbm import LGBMClassifier
+
+                t1_clf = LGBMClassifier(
+                    n_estimators=120,
+                    learning_rate=0.04,
+                    max_depth=4,
+                    num_leaves=15,
+                    min_child_samples=80,
+                    reg_alpha=1.0,
+                    reg_lambda=5.0,
+                    subsample=0.80,
+                    colsample_bytree=0.70,
+                    random_state=42,
+                    n_jobs=1,
+                    verbose=-1,
+                )
+                t1_clf.fit(X_train, t1_train)
+            except Exception as exc:
+                logger.warning("pooled_t1_clf_fit_failed", error=str(exc))
+                t1_clf = None
+
+        meta_models: Dict[str, Dict[str, Any]] = {}
+        if panel_cand_X and len(meta_all) > purge_end > 0:
+            try:
+                purge_cutoff_ts = meta_all["timestamp"].iloc[purge_end - 1]
+                cX = pd.concat(panel_cand_X, ignore_index=True)
+                cy = pd.concat(panel_cand_y, ignore_index=True).astype(int)
+                cw = pd.concat(panel_cand_w, ignore_index=True).astype(float)
+                cs = pd.concat(panel_cand_side, ignore_index=True).astype(int)
+                cts = pd.concat(panel_cand_ts, ignore_index=True)
+                c_order = np.argsort(cts.to_numpy())
+                cX = cX.iloc[c_order].reset_index(drop=True)
+                cy = cy.iloc[c_order].reset_index(drop=True)
+                cw = cw.iloc[c_order].reset_index(drop=True)
+                cs = cs.iloc[c_order].reset_index(drop=True)
+                cts = cts.iloc[c_order].reset_index(drop=True)
+
+                meta_suite = MetaLabelModelSuite()
+                for side_name, side_code in (("long", BULLISH), ("short", BEARISH)):
+                    side_mask = (cts <= purge_cutoff_ts) & (cs == side_code)
+                    n_side = int(side_mask.sum())
+                    if n_side < 50:
+                        continue
+                    X_side = cX.loc[side_mask].reset_index(drop=True)
+                    y_side = cy.loc[side_mask].reset_index(drop=True)
+                    w_side = cw.loc[side_mask].reset_index(drop=True)
+                    m_evals = meta_suite.fit_and_evaluate(
+                        X_side,
+                        y_side,
+                        w_side,
+                        X_side.iloc[[-1]],
+                        side=side_name,
+                        purge_gap=panel_purge,
+                        embargo_gap=panel_embargo,
+                        fast_mode=True,
+                    )
+                    if not m_evals:
+                        continue
+                    m_raw_w = {
+                        k: max(0.01, ev.roc_auc - 0.45) * max(0.2, 1.0 - ev.brier_score * 2.0)
+                        for k, ev in m_evals.items()
+                    }
+                    m_wsum = sum(m_raw_w.values()) or 1.0
+                    m_norm = {k: v / m_wsum for k, v in m_raw_w.items()}
+                    m_ref = m_evals.get("xgboost") or next(iter(m_evals.values()))
+                    meta_models[side_name] = {
+                        "models": {k: ev.fitted_model for k, ev in m_evals.items()},
+                        "weights": m_norm,
+                        "roc_auc": float(m_ref.roc_auc or 0.0),
+                        "positive_rate": float(m_ref.positive_rate or 0.5),
+                        "n_candidates": n_side,
+                    }
+            except Exception as exc:
+                logger.warning("pooled_meta_models_fit_failed", error=str(exc))
 
         bundle = {
             "models": {k: ev.fitted_model for k, ev in evals.items()},
+            "t1_clf": t1_clf,
+            "meta_models": meta_models,
             "weights": norm_w,
-            "feature_columns": FEATURE_COLUMNS,
+            "feature_columns": CLEAN_FEATURE_COLUMNS,
             "ret_dist_baseline": {
                 "mean_pct": round(float(ret_all.mean()), 3),
                 "p10_pct": round(float(np.percentile(ret_all, 10)), 3),

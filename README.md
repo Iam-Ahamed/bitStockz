@@ -1,87 +1,124 @@
-# bitStockz — AI-Powered Indian Stock Market Intelligence & Trading Signals Platform
+# bitStockz — Indian Equity Research & Quantitative Signal Platform
 
-Institutional-grade quantitative research and explainable trading signal platform for **NSE & BSE equities**, supporting **Scalping**, **Intraday**, **Short-Term (2–7 days targeting 2–3% risk-adjusted setups)**, and **Swing Trading (1–8 weeks)**.
+Quantitative research and explainable signal platform for **NSE & BSE equities**, supporting **Scalping**, **Intraday**, **Short-Term (2–7 days)**, and **Swing (1–8 weeks)** horizons.
 
-> **Capital Protection & Data Integrity Principle:** bitStockz never hardcodes predictions, prices, or probabilities, never scrapes unofficial NSE HTML endpoints, and never permits invalid or stale market data to generate a fresh directional signal.
+> **Research Preview Notice:** bitStockz is a research platform with **no validated edge**. It is **not** investment advice, and `auto_trading_enabled` is hard-locked to `False`.
 
 ---
 
 ## Architecture Overview
 
-- **Frontend (`frontend/`)**: Next.js 15, TypeScript, Tailwind CSS v4, TradingView Lightweight Charts v5, WebSocket live stream, Data Freshness & India Intelligence panels.
+- **Frontend (`frontend/`)**: Next.js, TypeScript, Tailwind CSS, TradingView Lightweight Charts, WebSocket stream.
 - **Backend (`backend/`)**: Python, FastAPI, Pydantic v2, SQLAlchemy 2 (async + sync), Alembic, Celery + Redis, Structlog.
-- **Database & Cache**: PostgreSQL 16/18 (+ TimescaleDB hypertable support when installed) and Redis.
-
-### Stage 2 Indian Market Data Infrastructure (`backend/app/engines/data_ingestion/`)
-
-1. **Indian Stock Universe & Dynamic Instrument Master (`universe.py`)**:
-   - Tracks NSE & BSE equities and indices: `NIFTY 50`, `NIFTY Next 50`, `NIFTY 100`, `NIFTY 200`, `NIFTY 500`, `NIFTY Midcap 150`, `NIFTY Smallcap 250`, `Bank NIFTY`, `NIFTY IT`, `NIFTY Auto`, `NIFTY Pharma`, `NIFTY Financial Services`, `NIFTY FMCG`, `NIFTY Metal`, `India VIX`, and `BSE SENSEX`.
-   - Parses Kite Connect CSV and Angel One `OpenAPIScripMaster.json` dumps into `instruments` (`kite_token`, `upstox_instrument_key`, `angel_token`, `dhan_security_id`, `tick_size`, `lot_size`, `index_memberships`, `surveillance_tier`, `fno_ban_active`).
-
-2. **Provider-Independent Adapter Architecture (`providers/`)**:
-   - **Zerodha Kite Connect v3 (`kite_connect.py`)**: Native `1m` (60d), `3m`/`5m` (100d), `15m`/`30m` (200d), `1h` (400d), `1d` (2000d); `1wk` resampled from `1d`; 3 req/s rate limiter; 5-level depth.
-   - **Upstox API v3 (`upstox.py`)**: Native dynamic `{unit}/{interval}` across `1m..1wk`; 50 req/s cap; 30-level WebSocket depth descriptor.
-   - **Angel One SmartAPI (`angel_smartapi.py`)**: Native `ONE_MINUTE` (30d / 8000 bars) through `ONE_DAY`; `1wk` resampled from `1d`; 3 req/s rate limiter.
-   - **Dhan HQ API v2 (`dhan.py`)**: Native `1m`, `5m`, `15m`, `1h`, `1d` (90-day intraday chunks up to 5 years); `3m`, `30m`, `1wk` resampled locally; 20/200-level WebSocket depth & OI support.
-   - **Official UDiFF EOD Bhavcopy & MTO Delivery Parser (`bhavcopy_udiff.py`)**: Parses SEBI-harmonized CM-UDiFF Common Bhavcopy CSV/ZIP and NSE MTO delivery files without scraping.
-   - **Yahoo Finance Fallback (`yfinance_fallback.py`)**: Explicitly tagged `DELAYED` (intraday) or `HISTORICAL_EOD` (daily/weekly) — never misrepresented as `LIVE`.
-
-3. **IST-Anchored Multi-Timeframe Resampler (`resampler.py`)**:
-   - Maintains `1m`, `3m`, `5m`, `15m`, `30m`, `1h`, `1d`, and `1wk`.
-   - Anchors intraday aggregation strictly to `09:15 IST` market open (`Asia/Kolkata`).
-
-4. **Data Quality Engine & Exchange Calendar (`validator.py`, `nse_calendar.py`)**:
-   - Missing candle gap detection, duplicate bar prevention, OHLC envelope validation, abnormal volume spike (>12x median) detection, corporate-action split/bonus backward adjustment, official 2025–2026 NSE holiday calendar, and session-aware stale-data blocking (`allow_signal_generation=False`).
-
-5. **India-Specific Intelligence & Incremental Refresh (`india_datasets.py`, `refresh_service.py`)**:
-   - `POST /api/v1/market/refresh`: Checks `ingestion_watermarks`, fetches only delta bars since last watermark, resamples higher timeframes, upserts PostgreSQL, invalidates Redis cache keys, recalculates affected signals, and returns explicit provenance (`last_successful_update`, `data_source`, `freshness_status`, `failed_provider_warnings`).
-   - `GET /api/v1/market/providers`: Returns verified capabilities and configuration state of all adapters.
+- **Database & Cache**: PostgreSQL / TimescaleDB (`timescaledb` in Compose) and Redis.
 
 ---
 
-## Local Setup & Startup
+## Quickstart with Docker Compose (macOS / Linux / Windows)
 
-### 1. Configure Environment Variables
-
-```powershell
-Copy-Item .env.example .env
-# Add PostgreSQL, Redis, and optional Kite/Upstox/Angel/Dhan API tokens
+```bash
+cp .env.example .env
+# Edit .env with your PostgreSQL, Redis, and auth secrets (see Auth & Secrets below)
+docker compose up -d --build
 ```
 
-### 2. Backend Setup & Migrations
+Services started:
+- **Frontend**: `http://localhost:3000`
+- **Backend API & OpenAPI docs**: `http://localhost:8000` (`http://localhost:8000/docs`)
+- **Celery Worker & Beat**: background data refresh and scheduled scans (using `STATE_STORE_BACKEND=postgres` and `ARBITER_STATE_BACKEND=postgres`).
 
+---
+
+## Cross-Platform Local Setup (macOS / Linux / Windows)
+
+### 1. Environment & Auth Secrets
+
+Copy [`.env.example`](.env.example) to `.env`:
+
+- **macOS / Linux**: `cp .env.example .env`
+- **Windows (PowerShell)**: `Copy-Item .env.example .env`
+
+When running with `APP_ENV=production`, startup validation enforces:
+- `DEBUG=false`
+- `AUTH_ENABLED=true`
+- `SECRET_KEY` (non-default, `>= 24` chars, e.g. `openssl rand -hex 32`)
+- `API_AUTH_KEY` (non-default, `>= 24` chars)
+- `ADMIN_PASSWORD` (non-default, `>= 12` chars)
+- `WS_ALLOW_QUERY_TOKEN=false` (default; WebSocket clients should pass `Authorization: Bearer <token>` or `X-API-Key`)
+
+In `APP_ENV=development` with `AUTH_ENABLED=false`, `/api/v1/auth/token` only issues a local dev token to `localhost` (`127.0.0.1` / `::1`).
+
+### 2. Backend Setup & Database Migrations
+
+**macOS / Linux**:
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+```
+
+**Windows (PowerShell)**:
 ```powershell
-cd d:\bitStockz\backend
+cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-.\.venv\Scripts\alembic.exe upgrade head
+alembic upgrade head
 ```
 
 ### 3. Start Backend API & Celery Workers
 
-```powershell
+```bash
 # Terminal 1: FastAPI REST & WebSocket server
-cd d:\bitStockz\backend
-.\.venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8000 --reload
+cd backend
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
-# Terminal 2: Celery Worker + Beat (scheduled 5m incremental refresh & scans)
-.\.venv\Scripts\celery.exe -A app.workers.celery_app.celery_app worker --beat --loglevel=info
+# Terminal 2: Celery Worker + Beat
+cd backend
+celery -A app.workers.celery_app.celery_app worker --beat --loglevel=info
 ```
 
 ### 4. Frontend Setup & Startup
 
-```powershell
-cd d:\bitStockz\frontend
+```bash
+cd frontend
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) for the Quantitative Trading Terminal and [http://localhost:8000/docs](http://localhost:8000/docs) for OpenAPI documentation.
+---
 
-### 5. Running Automated Tests
+## Running Tests
 
-```powershell
-cd d:\bitStockz\backend
-.\.venv\Scripts\pytest.exe -v
-```
+- **Backend**:
+  ```bash
+  cd backend && pytest -q
+  ```
+- **Frontend typecheck**:
+  ```bash
+  cd frontend && npx tsc --noEmit
+  ```
+
+---
+
+## MLOps Overview
+
+Model training, walk-forward validation, calibration, drift detection, and promotion gates are documented in [`docs/CONTINUOUS_LEARNING.md`](docs/CONTINUOUS_LEARNING.md). Model bundles are tagged with `FEATURE_SCHEMA_VERSION` so stale feature vectors are rejected at inference.
+
+---
+
+## Research Lab Workflow
+
+1. Run controlled experiments on historical bars using `backend/scripts/run_research_experiment.py` (chronological train → out-of-sample → paper replay split; parameter search is capped on the train slice only).
+2. Inspect candidate rejections, trade counts, and paper-replay health in [`docs/research_lab_report.md`](docs/research_lab_report.md) and the Research Lab UI tab.
+3. No automatic promotion is enabled; all champions must clear out-of-sample and paper-replay gates.
+
+---
+
+## Evidence Status
+
+- **Edge validation**: See [`docs/edge_validation_report.md`](docs/edge_validation_report.md) — Phase-2 replay confirmed exact reproducibility between the diagnostic simulator and `BacktestingEngine` (176 delivered trades, engine expectancy `−0.050 %`).
+- **Research lab**: See [`docs/research_lab_report.md`](docs/research_lab_report.md) — no champion promoted; live configuration unchanged.
+- **Exit experiments**: See [`docs/exit_experiment_report.md`](docs/exit_experiment_report.md) — the pre-C2 "positive in all three periods" claim was **withdrawn** after the C2 out-of-fold coverage fix (`docs/c2_out_of_fold_coverage.md`).

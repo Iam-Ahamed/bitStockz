@@ -9,7 +9,7 @@ import type {
   ScreenerResponse,
   SignalAction,
 } from "@/types/market";
-import { humanize, toneOf, toneText } from "@/lib/format";
+import { friendlyAction, humanize, toneOf, toneText } from "@/lib/format";
 
 interface SignalsTableProps {
   screener: ScreenerResponse | null;
@@ -45,6 +45,7 @@ const UNIVERSES = [
   { id: "NIFTY50", label: "NIFTY 50 (fast)" },
   { id: "NIFTY100", label: "NIFTY 100" },
   { id: "NIFTY200", label: "NIFTY 200" },
+  { id: "NIFTY300", label: "NIFTY 300 (AI Full Scan)" },
   { id: "NIFTY500", label: "NIFTY 500" },
   { id: "MIDCAP", label: "Midcap" },
   { id: "SMALLCAP", label: "Smallcap" },
@@ -248,6 +249,22 @@ function SignalDetail({ item }: { item: ScreenerItem }) {
           <KeyValue label="Model agreement" value={prob(item.model_agreement)} />
           <KeyValue label="Prediction uncertainty" value={prob(item.prediction_uncertainty)} />
           <KeyValue
+            label="Ledger sample"
+            value={
+              item.evidence_sample_size != null && item.evidence_sample_size > 0
+                ? `n=${item.evidence_sample_size}`
+                : "n=0 (unvalidated)"
+            }
+          />
+          <KeyValue
+            label="95% Wilson CI"
+            value={
+              item.evidence_ci_low_pct != null && item.evidence_ci_high_pct != null
+                ? `${item.evidence_ci_low_pct.toFixed(1)}%–${item.evidence_ci_high_pct.toFixed(1)}%`
+                : "—"
+            }
+          />
+          <KeyValue
             label="Prediction reliability"
             value={
               item.prediction_reliability !== null
@@ -343,7 +360,7 @@ function Ribbon({
         <div className="flex items-center gap-2">
           <span className="num text-sm font-semibold text-ink">{item.symbol}</span>
           <span className={`rounded px-1.5 py-px text-[11px] font-semibold ${decisionClass(item)}`}>
-            {item.decision_tier === "IDEA" ? "IDEA" : item.action}
+            {item.decision_tier === "IDEA" ? "IDEA" : friendlyAction(item.action)}
           </span>
         </div>
         <div className="truncate text-[11px] text-ink-3">
@@ -654,10 +671,10 @@ export function SignalsTable({
                 }}
                 className={controlClass}
               >
-                <option value="">All actions</option>
-                <option value="BUY">BUY</option>
-                <option value="SELL">SELL</option>
-                <option value="WAIT">WAIT</option>
+                <option value="">All setups</option>
+                <option value="BUY">Bullish setup (research)</option>
+                <option value="SELL">Bearish setup (research)</option>
+                <option value="WAIT">Wait / no setup</option>
               </select>
             </Field>
             <Field label="Market cap">
@@ -707,6 +724,25 @@ export function SignalsTable({
                     {humanize(reg)}
                   </option>
                 ))}
+              </select>
+            </Field>
+            <Field label="Preset">
+              <select
+                value={filters.preset || ""}
+                onChange={(e) => {
+                  onFilterChange({ preset: e.target.value || undefined });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                <option value="">None</option>
+                <option value="MINERVINI_TREND">Minervini Trend Template</option>
+                <option value="CANSLIM_RS">CANSLIM RS</option>
+                <option value="CONSOLIDATION_BREAKOUT">Consolidation Breakout</option>
+                <option value="BREAKOUT_WATCH">Breakout Watch</option>
+                <option value="PULLBACK_BUYS">Pullback Setups</option>
+                <option value="SWING_LEADERS">Swing Leaders</option>
+                <option value="HIGH_PROBABILITY_ONLY">High Reliability</option>
               </select>
             </Field>
             <Field label="Minimum R : R">
@@ -1019,7 +1055,7 @@ export function SignalsTable({
                         </td>
                         <td className="px-3 py-2.5">
                           <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${decisionClass(item)}`}>
-                            {item.decision_tier === "IDEA" ? "IDEA" : item.action}
+                            {item.decision_tier === "IDEA" ? "IDEA" : friendlyAction(item.action)}
                           </span>
                           <div className={`mt-0.5 max-w-[120px] truncate text-[10px] ${qualityClass(item.quality_level)}`}>
                             {item.quality_level}
@@ -1186,6 +1222,26 @@ export function SignalsTable({
           </div>
         </div>
       </div>
+
+      <section
+        aria-label="How to read these signals"
+        className="rounded-lg border border-line bg-surface/60 px-4 py-3 text-xs leading-relaxed text-ink-2"
+      >
+        <span className="font-semibold text-ink">How to read these signals:</span> Each row reflects a
+        research-stage quantitative setup combining technical, market-structure, and ML estimates—not
+        a recommendation to buy or sell. Check the ledger sample size (<code className="num">n</code>)
+        and 95% Wilson confidence interval alongside prediction uncertainty before drawing conclusions;
+        small or zero samples indicate unvalidated setups. See the{" "}
+        <a
+          href="/docs/edge_validation_report.md"
+          target="_blank"
+          rel="noreferrer"
+          className="text-accent underline hover:text-ink"
+        >
+          evidence summary
+        </a>{" "}
+        for current walk-forward validation status.
+      </section>
     </div>
   );
 }

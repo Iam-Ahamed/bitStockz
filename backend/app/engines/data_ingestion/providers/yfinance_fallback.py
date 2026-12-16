@@ -375,7 +375,7 @@ class YFinanceFallbackProvider(MarketDataProvider):
                         warnings=list(base_warnings),
                         latency_ms=latency_ms,
                     )
-                cache_key = (inst.yahoo_symbol, timeframe, eff_start.date().isoformat(), end_dt.date().isoformat())
-                self._put_cached(cache_key, res)
+                    cache_key = (inst.yahoo_symbol, timeframe, eff_start.date().isoformat(), end_dt.date().isoformat())
+                    self._put_cached(cache_key, res)
                 results[(inst.symbol, inst.exchange)] = res
         return results

@@ -155,3 +155,51 @@ async def get_ohlcv(
             detail={"message": f"No valid market data for {symbol}", "warnings": resp.validation_warnings},
         )
     return resp
+
+
+@router.get("/breadth")
+async def get_market_breadth(
+    universe: str = Query("NIFTY50", pattern="^(NIFTY50|NIFTY100|NIFTY200)$"),
+) -> dict:
+    """Compute StockBee-style market breadth (% above 20/50/200 SMA, 4%+ movers) across the universe."""
+    import asyncio
+    from app.engines.market_intelligence.breadth import compute_universe_breadth
+
+    insts = _market_service.data_engine.list_universe(exchange="NSE", index_filter=universe)
+    symbols = [i.symbol for i in insts if i.instrument_type == "EQUITY"][:100]
+    reports = await asyncio.to_thread(
+        _market_service.data_engine.fetch_batch_ohlcv,
+        symbols,
+        "1d",
+        "NSE",
+        260,
+    )
+    datasets = {sym: rep.df for sym, rep in reports.items() if rep.df is not None and not rep.df.empty}
+    return {"universe": universe, **compute_universe_breadth(datasets)}
+
+
+@router.get("/sector-rankings")
+async def get_sector_group_rankings(
+    universe: str = Query("NIFTY100", pattern="^(NIFTY50|NIFTY100|NIFTY200)$"),
+) -> dict:
+    """Compute cross-sectional sector/industry group rankings across the NSE universe."""
+    import asyncio
+    from app.engines.market_intelligence.sector_rankings import compute_sector_group_rankings
+
+    insts = _market_service.data_engine.list_universe(exchange="NSE", index_filter=universe)
+    equities = [i for i in insts if i.instrument_type == "EQUITY"][:100]
+    sector_map = {i.symbol: i.sector for i in equities if i.sector}
+    reports = await asyncio.to_thread(
+        _market_service.data_engine.fetch_batch_ohlcv,
+        list(sector_map.keys()) + ["NIFTY50"],
+        "1d",
+        "NSE",
+        100,
+    )
+    datasets = {sym: rep.df for sym, rep in reports.items() if sym != "NIFTY50" and rep.df is not None}
+    bench_rep = reports.get("NIFTY50")
+    bench_df = bench_rep.df if bench_rep is not None else None
+    return {
+        "universe": universe,
+        "rankings": compute_sector_group_rankings(datasets, sector_map, benchmark_df=bench_df),
+    }

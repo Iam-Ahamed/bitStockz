@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.error_metrics import record_swallowed_error
 from app.core.logging import get_logger
 from app.db.redis_client import get_ready_redis_client, mark_redis_unavailable
 from app.engines.data_ingestion.indian_stock_data import IndianStockDataEngine, get_shared_data_engine
@@ -408,8 +409,15 @@ class MarketService:
                     parsed_ov = MarketOverviewResponse.model_validate_json(cached_json)
                     self._overview_cache = (now_mono, parsed_ov)
                     return parsed_ov
-            except Exception:
-                pass
+            except Exception as exc:
+                mark_redis_unavailable()
+                count = record_swallowed_error("market.redis_overview_get", exc)
+                logger.warning(
+                    "market_overview_redis_read_failed",
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    swallowed_count=count,
+                )
 
         bench_specs = [("NIFTY50", "NIFTY 50", "NSE"), ("BANKNIFTY", "NIFTY BANK", "NSE"), ("SENSEX", "BSE SENSEX", "BSE"), ("INDIAVIX", "INDIA VIX", "NSE")]
         sector_specs = [("BANKNIFTY", "Banking", "NSE"), ("NIFTYIT", "IT", "NSE"), ("NIFTYAUTO", "Auto", "NSE"), ("NIFTYPHARMA", "Pharma", "NSE"), ("NIFTYFINSERVICE", "Fin Services", "NSE")]
@@ -513,11 +521,24 @@ class MarketService:
                     )
                 )
                 await db.commit()
-            except Exception:
+            except Exception as exc:
+                count = record_swallowed_error("market.overview_db_commit", exc)
+                logger.warning(
+                    "market_overview_db_commit_failed",
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    swallowed_count=count,
+                )
                 try:
                     await db.rollback()
-                except Exception:
-                    pass
+                except Exception as rb_exc:
+                    rb_count = record_swallowed_error("market.overview_db_rollback", rb_exc)
+                    logger.warning(
+                        "market_overview_db_rollback_failed",
+                        error=str(rb_exc),
+                        error_type=type(rb_exc).__name__,
+                        swallowed_count=rb_count,
+                    )
 
         datasets_raw = build_india_datasets_status(
             has_live_broker=has_live_broker,
@@ -556,8 +577,15 @@ class MarketService:
                     self.settings.CACHE_OVERVIEW_TTL_SECONDS,
                     overview_resp.model_dump_json(),
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                mark_redis_unavailable()
+                count = record_swallowed_error("market.redis_overview_get", exc)
+                logger.warning(
+                    "market_overview_redis_read_failed",
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    swallowed_count=count,
+                )
         return overview_resp
 
 

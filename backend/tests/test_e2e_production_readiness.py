@@ -57,12 +57,14 @@ def test_zero_lookahead_in_anchored_vwap_and_ml_features() -> None:
         rtol=1e-6,
     )
 
-    # FeatureEngineer must NOT broadcast current VIX / regime snapshot across historical rows
+    # FeatureEngineer must NOT broadcast current regime snapshot across historical rows
+    # and must NOT emit removed placeholder context columns.
     fe = FeatureEngineer()
-    f1 = fe.build_features(enr_short, context_meta={"india_vix_level": 14.0, "regime_code": 3.0})
-    f2 = fe.build_features(enr_short, context_meta={"india_vix_level": 29.0, "regime_code": -3.0})
-    assert np.allclose(f1["india_vix_level"].iloc[:-1], f2["india_vix_level"].iloc[:-1])
-    assert float(f2["india_vix_level"].iloc[-1]) == 29.0
+    f1 = fe.build_features(enr_short, context_meta={"regime_code": 3.0})
+    f2 = fe.build_features(enr_short, context_meta={"regime_code": -3.0})
+    assert "india_vix_level" not in f1.columns
+    assert np.allclose(f1["regime_code"].iloc[:-1], f2["regime_code"].iloc[:-1])
+    assert float(f2["regime_code"].iloc[-1]) == -3.0
 
     # Weekly resampler must never emit future-dated candle timestamps
     wk = MultiTimeframeResampler().resample(df_short.iloc[:62], "1d", "1wk")

@@ -14,7 +14,7 @@ from xgboost import XGBClassifier
 from app.core.config import get_settings
 from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
 from app.engines.ml.ai_indicators import compute_custom_ai_indicators
-from app.engines.ml.features import FEATURE_COLUMNS, FeatureEngineer, REGIME_CODE_MAP
+from app.engines.ml.features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION, FeatureEngineer, REGIME_CODE_MAP
 from app.engines.ml.meta_labeling import (
     BEARISH,
     BULLISH,
@@ -26,6 +26,7 @@ from app.engines.ml.models_meta import MetaLabelModelSuite
 from app.engines.ml.models_sequence import SequenceModelRunner
 from app.engines.ml.models_tabular import (
     TabularModelSuite,
+    apply_regime_calibrator,
     calibrate_oof_probabilities,
     purged_embargoed_splits,
 )
@@ -112,6 +113,7 @@ class MLPredictionEngine:
         latest_candidate = int(ds.candidates.get(latest_idx, 0)) if latest_idx in ds.candidates.index else 0
 
         sides: Dict[str, Dict[str, Any]] = {}
+        fitted_meta_models: Dict[str, Dict[str, Any]] = {}
         for side, side_code in (("long", BULLISH), ("short", BEARISH)):
             sel = ds.y_meta.loc[common].notna() & (ds.candidates.loc[common] == side_code)
             n_cand = int(sel.sum())
@@ -177,6 +179,13 @@ class MLPredictionEngine:
                 }
                 continue
 
+            fitted_meta_models[side] = {
+                "models": {k: ev.fitted_model for k, ev in evals.items()},
+                "weights": norm,
+                "roc_auc": float(ref.roc_auc or 0.0),
+                "positive_rate": float(ref.positive_rate or 0.5),
+                "n_candidates": n_cand,
+            }
             sides[side] = {
                 "status": "validated",
                 "n_candidates": n_cand,
@@ -240,6 +249,7 @@ class MLPredictionEngine:
                 "holding_bars": geometry.holding_bars,
             },
             "sides": sides,
+            "_fitted_meta_models": fitted_meta_models,
         }
 
     def _predict_from_bundle(
@@ -255,10 +265,13 @@ class MLPredictionEngine:
         fast_screener_mode: bool = False,
         model_scope: str = "symbol",
         bundle_meta: Optional[Dict[str, Any]] = None,
+        candidate_series: Optional[pd.Series] = None,
     ) -> Optional[Dict[str, Any]]:
         models = bundle.get("models") or {}
         weights = bundle.get("weights") or {}
         cols = bundle.get("feature_columns") or FEATURE_COLUMNS
+        if bundle.get("feature_schema_version") != FEATURE_SCHEMA_VERSION:
+            return None
         if not models or not all(c in X_latest.columns for c in cols):
             return None
         try:
@@ -269,19 +282,52 @@ class MLPredictionEngine:
             w_sum = sum(float(weights.get(k, 1.0)) for k in per_probs) or 1.0
             ens_prob = float(np.clip(sum(per_probs[k] * float(weights.get(k, 1.0)) for k in per_probs) / w_sum, 0.01, 0.99))
 
+            regime_cals = bundle.get("regime_calibrators")
+            global_cal = bundle.get("global_calibrator")
+            cal_bucket: Optional[str] = None
+            cal_method_used = str((bundle_meta or {}).get("metrics", {}).get("calibration_method", "platt"))
+            if regime_cals or global_cal:
+                ens_prob, cal_bucket, cal_method_used = apply_regime_calibrator(
+                    ens_prob, reg.get("regime"), regime_cals, global_cal
+                )
+
             t1_mod = bundle.get("t1_clf")
-            prob_t1_sl = (
-                float(np.clip(t1_mod.predict_proba(X_in)[0, 1], 0.01, 0.99))
-                if t1_mod is not None
-                else ens_prob
-            )
-            ret_dist = bundle.get("ret_dist_baseline") or {
-                "mean_pct": round((ens_prob - 0.5) * 6.0, 3),
-                "p10_pct": round((ens_prob - 0.5) * 6.0 - 3.5, 3),
-                "p50_pct": round((ens_prob - 0.5) * 6.0, 3),
-                "p90_pct": round((ens_prob - 0.5) * 6.0 + 3.5, 3),
-                "std_pct": 2.1,
-            }
+            if bundle.get("target_type") == "triple_barrier_t1":
+                prob_t1_sl = ens_prob
+            else:
+                prob_t1_sl = (
+                    float(np.clip(t1_mod.predict_proba(X_in)[0, 1], 0.01, 0.99))
+                    if t1_mod is not None
+                    else ens_prob
+                )
+
+            q_models = bundle.get("quantile_models") or {}
+            if all(k in q_models for k in ("p10", "p50", "p90")):
+                q10_r = float(q_models["p10"].predict(X_in)[0])
+                q50_r = float(q_models["p50"].predict(X_in)[0])
+                q90_r = float(q_models["p90"].predict(X_in)[0])
+                p10_v, p50_v, p90_v = sorted((q10_r, q50_r, q90_r))
+                p10_v, p50_v, p90_v = round(p10_v, 3), round(p50_v, 3), round(p90_v, 3)
+                ret_dist = {
+                    "mean_pct": p50_v,
+                    "p10_pct": p10_v,
+                    "p50_pct": p50_v,
+                    "p90_pct": p90_v,
+                    "std_pct": round(max(0.1, (p90_v - p10_v) / 2.563), 3),
+                }
+            else:
+                ret_dist = dict(bundle.get("ret_dist_baseline") or {
+                    "mean_pct": round((ens_prob - 0.5) * 6.0, 3),
+                    "p10_pct": round((ens_prob - 0.5) * 6.0 - 3.5, 3),
+                    "p50_pct": round((ens_prob - 0.5) * 6.0, 3),
+                    "p90_pct": round((ens_prob - 0.5) * 6.0 + 3.5, 3),
+                    "std_pct": 2.1,
+                })
+                p10_v = round(float(ret_dist.get("p10_pct", -3.5)), 3)
+                p50_v = round(float(ret_dist.get("p50_pct", 0.0)), 3)
+                p90_v = round(float(ret_dist.get("p90_pct", 3.5)), 3)
+                p10_v, p50_v, p90_v = sorted((p10_v, p50_v, p90_v))
+            uncertainty_width = round(float(p90_v - p10_v), 3)
             ver_meta = bundle_meta or {}
             active_ver = ver_meta.get("active_version") or ver_meta.get("version")
             saved_metrics = ver_meta.get("metrics") or bundle.get("metrics") or {}
@@ -316,7 +362,72 @@ class MLPredictionEngine:
                 raw_score *= 0.40
             scope_label = "pooled" if model_scope == "pooled" else "symbol"
             source_label = "saved_pooled_bundle" if scope_label == "pooled" else "saved_bundle"
-            return {
+
+            # Evaluate saved candidate meta-labeler if bundled
+            meta_models = bundle.get("meta_models") or {}
+            meta_out: Optional[Dict[str, Any]] = None
+            if meta_models:
+                settings = get_settings()
+                min_meta_auc = float(settings.META_LABEL_MIN_AUC)
+                latest_cand = 0
+                if candidate_series is not None and len(candidate_series) > 0:
+                    try:
+                        latest_cand = int(candidate_series.iloc[-1])
+                    except Exception:
+                        latest_cand = 0
+                side_probs: Dict[str, Optional[float]] = {"long": None, "short": None}
+                side_details: Dict[str, Dict[str, Any]] = {}
+                for side in ("long", "short"):
+                    m_info = meta_models.get(side)
+                    if not m_info or not m_info.get("models"):
+                        continue
+                    m_mods = m_info["models"]
+                    m_wts = m_info.get("weights") or {}
+                    m_wsum = sum(float(m_wts.get(k, 1.0)) for k in m_mods) or 1.0
+                    m_p = sum(
+                        float(np.clip(m_mods[k].predict_proba(X_in)[0, 1], 0.01, 0.99)) * float(m_wts.get(k, 1.0))
+                        for k in m_mods
+                    ) / m_wsum
+                    m_p = float(np.clip(m_p, 0.01, 0.99))
+                    side_probs[side] = round(m_p, 4)
+                    side_details[side] = {
+                        "status": "validated" if float(m_info.get("roc_auc", 0.0)) >= min_meta_auc else "not_validated",
+                        "roc_auc": float(m_info.get("roc_auc", 0.0)),
+                        "positive_rate": float(m_info.get("positive_rate", 0.5)),
+                        "n_candidates": int(m_info.get("n_candidates", 0)),
+                        "probability": round(m_p, 4),
+                    }
+                active_side = "long" if latest_cand > 0 else ("short" if latest_cand < 0 else None)
+                if active_side and side_details.get(active_side, {}).get("status") == "validated":
+                    meta_status = "validated"
+                    meta_reason = f"Saved {scope_label} meta-labeler validated on {active_side} candidate."
+                    prob_t1_sl = float(side_probs[active_side] or prob_t1_sl)
+                elif active_side is None:
+                    meta_status = "not_validated"
+                    meta_reason = "Latest bar is not a strategy candidate; meta-label probability is informational."
+                else:
+                    meta_status = "not_validated"
+                    meta_reason = "Saved meta-labeler did not clear minimum OOS AUC for this side."
+                meta_out = {
+                    "status": meta_status,
+                    "reason": meta_reason,
+                    "horizon": horizon,
+                    "bullish_probability": side_probs["long"],
+                    "bearish_probability": side_probs["short"],
+                    "latest_bar_candidate": latest_cand,
+                    "model_scope": scope_label,
+                    "sides": side_details,
+                }
+
+            ranker = bundle.get("ranker")
+            expected_ret_rank: Optional[float] = None
+            if ranker is not None:
+                try:
+                    expected_ret_rank = round(float(np.clip(ranker.predict(X_in)[0], 0.0, 1.0)), 4)
+                except Exception:
+                    expected_ret_rank = None
+
+            out_dict: Dict[str, Any] = {
                 "status": "validated" if prod_ready else "not_production_ready",
                 "production_ready": prod_ready,
                 "readiness_reason": f"Loaded promoted {scope_label} bundle {active_ver or 'active'} from ModelManager.",
@@ -329,6 +440,14 @@ class MLPredictionEngine:
                 "bearish_probability": round(1.0 - ens_prob, 4),
                 "positive_rate": bundle.get("positive_rate", saved_metrics.get("positive_rate")) or 0.5,
                 "prob_target1_before_sl": round(prob_t1_sl, 4),
+                "expected_return_p10": p10_v,
+                "expected_return_p50": p50_v,
+                "expected_return_p90": p90_v,
+                "uncertainty_width": uncertainty_width,
+                "expected_return_rank": expected_ret_rank,
+                "validation_ic": saved_metrics.get("oof_ic"),
+                "validation_rank_ic": saved_metrics.get("oof_rank_ic"),
+                "decile_spread_pct": saved_metrics.get("oof_decile_spread_pct"),
                 "expected_return_distribution": ret_dist,
                 "expected_volatility_ann_pct": reg.get("garch_forecast", {}).get(
                     "garch_1d_ann_vol_pct", reg.get("volatility_annualized_pct", 0.0)
@@ -341,7 +460,8 @@ class MLPredictionEngine:
                 "validation_accuracy": round(ens_acc, 4),
                 "validation_roc_auc": round(ens_auc, 4),
                 "brier_score": round(ens_brier, 4),
-                "calibration_method": str(saved_metrics.get("calibration_method", "platt")),
+                "calibration_method": cal_method_used,
+                "calibration_regime_bucket": cal_bucket,
                 "expected_calibration_error": float(saved_metrics.get("expected_calibration_error", 0.0)),
                 "ml_score": round(float(np.clip(raw_score, -100.0, 100.0)), 2),
                 "per_model_metrics": {
@@ -352,6 +472,9 @@ class MLPredictionEngine:
                 "ai_indicators": ai_indicators,
                 "shap_drivers": shap_drivers,
             }
+            if meta_out is not None:
+                out_dict["meta_label"] = meta_out
+            return out_dict
         except Exception:
             return None
 
@@ -383,9 +506,14 @@ class MLPredictionEngine:
                 if use_saved_model:
                     get_version = getattr(self.model_manager, "get_active_version", None)
                     if get_version is not None:
-                        active_version = get_version(symbol.upper(), horizon) or get_version(
-                            POOLED_SYMBOL, horizon
-                        )
+                        if horizon in ("short_term", "swing"):
+                            active_version = get_version(POOLED_SYMBOL, horizon) or get_version(
+                                symbol.upper(), horizon
+                            )
+                        else:
+                            active_version = get_version(symbol.upper(), horizon) or get_version(
+                                POOLED_SYMBOL, horizon
+                            )
                 cache_key = (
                     symbol.upper(),
                     horizon,
@@ -450,17 +578,27 @@ class MLPredictionEngine:
         # bars is used instead, exactly as in training. Only ``context_meta`` overrides it.
         meta = dict(context_meta or {})
 
-        # 0. Use promoted saved model artifact for low-latency inference (per-symbol, then pooled fallback)
+        # 0. Use promoted saved model artifact for low-latency inference.
+        #    For 1d horizons (short_term / swing), prefer the cross-sectional pooled model first;
+        #    for intraday horizons, prefer per-symbol first with pooled fallback.
         if symbol and use_saved_model:
-            bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(symbol, horizon)
-            model_scope = "symbol"
-            if not bundle:
+            if horizon in ("short_term", "swing"):
                 bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(POOLED_SYMBOL, horizon)
                 model_scope = "pooled"
+                if not bundle:
+                    bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(symbol, horizon)
+                    model_scope = "symbol"
+            else:
+                bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(symbol, horizon)
+                model_scope = "symbol"
+                if not bundle:
+                    bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(POOLED_SYMBOL, horizon)
+                    model_scope = "pooled"
             if bundle:
                 feat_df = self.feature_engineer.build_features(enriched_df, context_meta=meta)
                 if not feat_df.empty:
-                    X_lat_fast = feat_df[FEATURE_COLUMNS].iloc[[-1]].ffill().fillna(0.0)
+                    bundle_cols = [c for c in (bundle.get("feature_columns") or FEATURE_COLUMNS) if c in feat_df.columns]
+                    X_lat_fast = feat_df[bundle_cols].iloc[[-1]].ffill().fillna(0.0)
                     saved_out = self._predict_from_bundle(
                         symbol=symbol,
                         horizon=horizon,
@@ -473,21 +611,23 @@ class MLPredictionEngine:
                         fast_screener_mode=fast_screener_mode,
                         model_scope=model_scope,
                         bundle_meta=bundle_meta,
+                        candidate_series=candidate_series,
                     )
                     if saved_out is not None:
-                        saved_out["meta_label"] = {
-                            "status": "unavailable_saved_bundle",
-                            "reason": (
-                                "A promoted model bundle was used for inference, so no meta-labeler "
-                                "could be trained on this evaluation's candidate bars."
-                            ),
-                            "horizon": horizon,
-                            "bullish_probability": None,
-                            "bearish_probability": None,
-                        }
+                        if "meta_label" not in saved_out:
+                            saved_out["meta_label"] = {
+                                "status": "unavailable_saved_bundle",
+                                "reason": (
+                                    "A promoted model bundle was used for inference, so no meta-labeler "
+                                    "could be trained on this evaluation's candidate bars."
+                                ),
+                                "horizon": horizon,
+                                "bullish_probability": None,
+                                "bearish_probability": None,
+                            }
                         saved_out["latest_feature_snapshot"] = {
                             col: round(float(X_lat_fast[col].iloc[0]), 6)
-                            for col in FEATURE_COLUMNS
+                            for col in bundle_cols
                             if col in X_lat_fast.columns
                         }
                         return saved_out
@@ -536,6 +676,7 @@ class MLPredictionEngine:
             embargo_gap=max(fwd_bars, int(get_settings().ML_EMBARGO_BARS)),
             fast_mode=fast_screener_mode,
         )
+        fitted_meta_models = meta_label_info.pop("_fitted_meta_models", {})
 
         if len(X) < 60 or y_dir.nunique() < 2:
             return {
@@ -802,7 +943,9 @@ class MLPredictionEngine:
                 "models": {k: ev.fitted_model for k, ev in evals.items()},
                 "weights": norm_weights,
                 "feature_columns": FEATURE_COLUMNS,
+                "feature_schema_version": FEATURE_SCHEMA_VERSION,
                 "t1_clf": t1_clf,
+                "meta_models": fitted_meta_models,
                 "ret_dist_baseline": ret_dist,
                 "metrics": {
                     "validation_accuracy": ens_acc,

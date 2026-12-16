@@ -46,6 +46,7 @@ class RiskAdjustedRankingEngine:
         sector_momentum_pct: float = 0.0,
         risk_approved: Optional[bool] = None,
         suppress_stock_rs: bool = False,
+        feedback_multiplier: float = 1.0,
     ) -> RankingAssessment:
         # 1. ML Probability Quality (rewards production-validated AUC & distance from 0.5)
         prod_ready = bool(ml.get("production_ready", False))
@@ -104,9 +105,19 @@ class RiskAdjustedRankingEngine:
             if trades >= 3:
                 oos_pts = min(10.0, max(0.0, (wr - 40.0) * 0.25 + max(0.0, (pf - 1.0) * 4.0)))
 
-        # 10. Prediction Uncertainty Penalty
+        # 10. Prediction Uncertainty & Quantile Interval Penalty
         uncertainty = float(ml.get("prediction_uncertainty") if ml.get("prediction_uncertainty") is not None else 0.5)
         uncertainty_penalty = uncertainty * 15.0
+        q_p10 = ml.get("expected_return_p10")
+        q_p50 = ml.get("expected_return_p50")
+        q_width = ml.get("uncertainty_width")
+        quantile_penalty = 0.0
+        if q_width is not None:
+            quantile_penalty += max(0.0, (float(q_width) - 4.0) * 1.1)
+        if q_p10 is not None and q_p50 is not None:
+            downside_excess = max(0.0, -float(q_p10) - max(0.0, float(q_p50)))
+            quantile_penalty += downside_excess * 1.2
+        quantile_penalty = round(float(min(14.0, quantile_penalty)), 2)
 
         # 11. Expected Value (Phase 5): p*reward - (1-p)*risk - roundtrip costs, in % of entry.
         #     Prefers the validated meta-label P(target before stop) for the signal's side;
@@ -155,8 +166,11 @@ class RiskAdjustedRankingEngine:
             + oos_pts
             + ev_pts
             - uncertainty_penalty
+            - quantile_penalty
         )
-        ranking_score = round(float(np.clip(total, 0.0, 100.0)), 2)
+        fb_mult = float(np.clip(feedback_multiplier, 0.55, 1.15))
+        feedback_adj = total * (fb_mult - 1.0)
+        ranking_score = round(float(np.clip(total * fb_mult, 0.0, 100.0)), 2)
 
         # Assign explicit Signal Quality Level consistent with Risk Gate approval
         atr_pct = float(technical.get("atr_pct", 1.5))
@@ -191,6 +205,9 @@ class RiskAdjustedRankingEngine:
             "strategy_oos": round(oos_pts, 2),
             "expected_value": round(ev_pts, 2),
             "uncertainty_penalty": round(-uncertainty_penalty, 2),
+            "quantile_uncertainty_penalty": round(-quantile_penalty, 2),
+            "feedback_multiplier": round(fb_mult, 3),
+            "feedback_adjustment": round(feedback_adj, 2),
         }
 
         return RankingAssessment(

@@ -14,6 +14,7 @@ A Postgres failure degrades to the JSON store instead of failing the request.
 from __future__ import annotations
 
 import json
+import secrets
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -40,9 +41,23 @@ def _local_lock(domain: str) -> threading.RLock:
         return lock
 
 
+_RELEASE_LOCK_LUA = """
+if redis.call("get", KEYS[1]) == ARGV[1] then
+    return redis.call("del", KEYS[1])
+else
+    return 0
+end
+"""
+
+
+def _release_redis_lock(client: Any, key: str, token: str) -> bool:
+    """Release a Redis lock only if the stored value matches our ownership token."""
+    return bool(client.eval(_RELEASE_LOCK_LUA, 1, key, token))
+
+
 @contextmanager
 def distributed_lock(domain: str, timeout_seconds: float = 5.0) -> Iterator[None]:
-    """Best-effort cross-process lock for a state domain (Redis when reachable)."""
+    """Token-based cross-process lock for a state domain (Redis SET NX PX + Lua release)."""
     with _local_lock(domain):
         client = None
         try:
@@ -53,10 +68,12 @@ def distributed_lock(domain: str, timeout_seconds: float = 5.0) -> Iterator[None
         except Exception:
             client = None
         key = f"bitstockz:state:lock:{domain}"
+        token = secrets.token_hex(16)
+        ttl_ms = max(100, int(timeout_seconds * 1000))
         acquired = False
         if client is not None:
             try:
-                acquired = bool(client.set(key, "1", nx=True, ex=max(1, int(timeout_seconds))))
+                acquired = bool(client.set(key, token, nx=True, px=ttl_ms))
             except Exception:
                 acquired = False
         try:
@@ -64,7 +81,7 @@ def distributed_lock(domain: str, timeout_seconds: float = 5.0) -> Iterator[None
         finally:
             if client is not None and acquired:
                 try:
-                    client.delete(key)
+                    _release_redis_lock(client, key, token)
                 except Exception:
                     pass
 
@@ -155,18 +172,25 @@ class PostgresStateStore:
 
 
 class ResilientStateStore:
-    """Use Postgres when it works, transparently degrade to the JSON file otherwise."""
+    """Use Postgres primary; allow JSON fallback only in development."""
 
     def __init__(self, primary: StateStore, fallback: StateStore) -> None:
         self.primary = primary
         self.fallback = fallback
         self.backend = getattr(primary, "backend", "unknown")
 
+    @staticmethod
+    def _is_development() -> bool:
+        return (get_settings().APP_ENV or "development").strip().lower() == "development"
+
     def read(self) -> Optional[Dict[str, Any]]:
         try:
             return self.primary.read()
         except Exception as exc:
-            logger.debug("state_read_fallback", domain=self.fallback.domain, error=str(exc))
+            if not self._is_development():
+                logger.error("state_read_postgres_failed", domain=self.fallback.domain, error=str(exc))
+                raise
+            logger.warning("state_read_fallback", domain=self.fallback.domain, error=str(exc))
             return self.fallback.read()
 
     def write(self, payload: Dict[str, Any]) -> None:
@@ -175,6 +199,9 @@ class ResilientStateStore:
                 self.primary.write(payload)
             return
         except Exception as exc:
+            if not self._is_development():
+                logger.error("state_write_postgres_failed", domain=self.fallback.domain, error=str(exc))
+                raise
             logger.warning("state_write_fallback", domain=self.fallback.domain, error=str(exc))
         with distributed_lock(self.fallback.domain):
             self.fallback.write(payload)
