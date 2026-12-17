@@ -2,7 +2,7 @@
 
 import copy
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -1053,16 +1053,18 @@ class MLPredictionEngine:
                 vals = np.asarray(shap_vals)[0, :, -1]
             else:
                 vals = np.asarray(shap_vals)[0]
+            cols = list(X_latest.columns)
             ranked = sorted(
-                zip(FEATURE_COLUMNS, vals),
+                zip(cols, vals),
                 key=lambda item: abs(float(item[1])),
                 reverse=True,
             )[:8]
             return {k: round(float(v), 4) for k, v in ranked}
         except Exception:
-            importances = getattr(model, "feature_importances_", np.zeros(len(FEATURE_COLUMNS)))
+            cols = list(X_latest.columns)
+            importances = getattr(model, "feature_importances_", np.zeros(len(cols)))
             ranked = sorted(
-                zip(FEATURE_COLUMNS, importances),
+                zip(cols, importances),
                 key=lambda item: float(item[1]),
                 reverse=True,
             )[:8]
