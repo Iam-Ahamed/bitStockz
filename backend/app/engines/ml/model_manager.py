@@ -225,8 +225,10 @@ class ModelManager:
 
     def rollback_to_version(self, symbol: str, horizon: str, target_version: str) -> Dict[str, Any]:
         """Roll back active pointer to a previously validated version."""
-        base_dir = self._model_dir(symbol, horizon)
-        ver_dir = base_dir / target_version
+        base_dir = self._model_dir(symbol, horizon).resolve()
+        ver_dir = (base_dir / target_version).resolve()
+        if ver_dir == base_dir or not ver_dir.is_relative_to(base_dir):
+            raise ValueError(f"Invalid target_version path: {target_version!r}")
         meta_file = ver_dir / "metadata.json"
         if not meta_file.exists():
             raise FileNotFoundError(f"Version {target_version} not found for {symbol}/{horizon}.")
