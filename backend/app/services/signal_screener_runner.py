@@ -154,6 +154,10 @@ def run_screener_sync(
         (market_cap_filter or "").strip().lower(),
         (action_filter.value if (use_funnel and action_filter is not None) else ""),
         (category_filter.upper() if (use_funnel and category_filter) else ""),
+        (preset or "").strip().lower(),
+        minervini_only,
+        consolidation_only,
+        max_deep_candidates,
     )
     now_utc = datetime.now(timezone.utc)
     if unmocked_batch and cache_key in service._screener_scan_cache:
@@ -174,6 +178,9 @@ def run_screener_sync(
                 min_rel_volume=min_rel_volume,
             )
             ranked = apply_portfolio_constraints(ranked, closes_by_symbol=bundle.get("closes"))
+            ai_market_summary, ai_top_picks = _enrich_with_ai_ranking(
+                service, ranked, horizon=horizon, total_scanned=len(candidates)
+            )
             return ScreenerResponse(
                 horizon=horizon,
                 timeframe=tf,
@@ -189,6 +196,8 @@ def run_screener_sync(
                 near_misses=bundle.get("near_misses", []),
                 validation=bundle.get("validation"),
                 gate_histogram=bundle.get("gate_histogram", {}),
+                ai_market_summary=ai_market_summary,
+                ai_top_picks=ai_top_picks,
             )
 
     batch_items = [(inst.symbol, inst.exchange) for inst in candidates]
@@ -673,7 +682,11 @@ def run_screener_sync(
 
         prev_close = float(df["close"].iloc[-2]) if len(df) >= 2 else float(tech["close"])
         chg_pct = ((float(tech["close"]) / prev_close) - 1.0) * 100.0 if prev_close else 0.0
-        primary_driver = max(sig.component_scores.items(), key=lambda kv: abs(kv[1]))[0].upper()
+        primary_driver = (
+            max(sig.component_scores.items(), key=lambda kv: abs(kv[1]))[0].upper()
+            if sig.component_scores
+            else "NONE"
+        )
 
         items.append(
             ScreenerItem(
@@ -864,89 +877,9 @@ def run_screener_sync(
     )
     ranked = apply_portfolio_constraints(ranked, closes_by_symbol=closes_by_symbol)
 
-    # Accumulate top candidates across all evaluated stocks, enrich with cached
-    # catalyst sentiment, and let the LLM rank the best setups side-by-side.
-    ai_market_summary: Optional[str] = None
-    ai_top_picks: List[Dict[str, Any]] = []
-    if ranked:
-        top_for_ai = sorted(
-            ranked,
-            key=lambda x: (
-                1 if x.action in (SignalAction.BUY, SignalAction.SELL) else 0,
-                float(x.ranking_score or 0.0),
-            ),
-            reverse=True,
-        )[:18]
-
-        def _fetch_cat(it):
-            try:
-                return it.symbol, service.catalyst_engine.analyze(it.symbol, exchange=it.exchange, use_llm=False)
-            except Exception:
-                return it.symbol, {}
-
-        cat_by_sym: Dict[str, Dict[str, Any]] = {}
-        with ThreadPoolExecutor(max_workers=min(6, len(top_for_ai))) as cat_pool:
-            for sym_k, cat_res in cat_pool.map(_fetch_cat, top_for_ai):
-                cat_by_sym[sym_k] = cat_res
-
-        ai_payload = []
-        for it in top_for_ai:
-            c_info = cat_by_sym.get(it.symbol, {})
-            it.catalyst_sentiment = c_info.get("sentiment_score")
-            it.catalyst_event_risk = c_info.get("event_risk")
-            ai_payload.append(
-                {
-                    "symbol": it.symbol,
-                    "action": it.action.value,
-                    "decision_tier": it.decision_tier,
-                    "strategy_name": it.strategy_name,
-                    "ranking_score": it.ranking_score,
-                    "calibrated_ml_probability": it.calibrated_ml_probability,
-                    "prob_target1_before_sl": it.prob_target1_before_sl,
-                    "risk_reward_ratio": it.risk_reward_ratio,
-                    "mtf_alignment": it.mtf_alignment_summary,
-                    "rsi_14": it.rsi_14,
-                    "relative_volume": it.relative_volume,
-                    "regime": it.regime,
-                    "catalyst_sentiment": it.catalyst_sentiment,
-                    "catalyst_event_risk": it.catalyst_event_risk,
-                    "catalyst_summary": c_info.get("catalyst_summary"),
-                }
-            )
-        llm_rank_res = service.catalyst_engine.rank_screener_candidates(
-            ai_payload,
-            horizon=horizon.value,
-            total_scanned=len(candidates),
-        )
-        ai_market_summary = llm_rank_res.get("market_summary")
-        rank_map = llm_rank_res.get("rankings") or {}
-        for it in ranked:
-            r_info = rank_map.get(it.symbol.upper())
-            if r_info:
-                it.ai_rank = r_info.get("ai_rank")
-                it.ai_conviction_score = r_info.get("ai_conviction_score")
-                it.ai_pick_rationale = r_info.get("ai_pick_rationale")
-        ranked.sort(
-            key=lambda x: (
-                1 if x.action in (SignalAction.BUY, SignalAction.SELL) else 0,
-                -(x.ai_rank if x.ai_rank is not None else 9999),
-                float(x.ai_conviction_score if x.ai_conviction_score is not None else x.ranking_score),
-            ),
-            reverse=True,
-        )
-        ai_top_picks = [
-            {
-                "symbol": it.symbol,
-                "action": it.action.value,
-                "ai_rank": it.ai_rank,
-                "ai_conviction_score": it.ai_conviction_score,
-                "ai_pick_rationale": it.ai_pick_rationale,
-                "calibrated_ml_probability": it.calibrated_ml_probability,
-                "risk_reward_ratio": it.risk_reward_ratio,
-            }
-            for it in ranked[:5]
-            if it.ai_rank is not None
-        ]
+    ai_market_summary, ai_top_picks = _enrich_with_ai_ranking(
+        service, ranked, horizon=horizon, total_scanned=len(candidates)
+    )
 
     logger.info(
         "screener_scan_complete",
@@ -974,4 +907,94 @@ def run_screener_sync(
         ai_market_summary=ai_market_summary,
         ai_top_picks=ai_top_picks,
     )
+
+
+def _enrich_with_ai_ranking(
+    service: Any,
+    ranked: List[ScreenerItem],
+    horizon: HorizonType,
+    total_scanned: int,
+) -> tuple[Optional[str], List[Dict[str, Any]]]:
+    """Attach cached catalyst sentiment and LLM cross-candidate ranking when candidates exist."""
+    if not ranked:
+        return None, []
+    top_for_ai = sorted(
+        ranked,
+        key=lambda x: (
+            1 if x.action in (SignalAction.BUY, SignalAction.SELL) else 0,
+            float(x.ranking_score or 0.0),
+        ),
+        reverse=True,
+    )[:18]
+
+    def _fetch_cat(it):
+        try:
+            return it.symbol, service.catalyst_engine.analyze(it.symbol, exchange=it.exchange, use_llm=False)
+        except Exception:
+            return it.symbol, {}
+
+    cat_by_sym: Dict[str, Dict[str, Any]] = {}
+    with ThreadPoolExecutor(max_workers=min(6, len(top_for_ai))) as cat_pool:
+        for sym_k, cat_res in cat_pool.map(_fetch_cat, top_for_ai):
+            cat_by_sym[sym_k] = cat_res
+
+    ai_payload = []
+    for it in top_for_ai:
+        c_info = cat_by_sym.get(it.symbol, {})
+        it.catalyst_sentiment = c_info.get("sentiment_score")
+        it.catalyst_event_risk = c_info.get("event_risk")
+        ai_payload.append(
+            {
+                "symbol": it.symbol,
+                "action": it.action.value,
+                "decision_tier": it.decision_tier,
+                "strategy_name": it.strategy_name,
+                "ranking_score": it.ranking_score,
+                "calibrated_ml_probability": it.calibrated_ml_probability,
+                "prob_target1_before_sl": it.prob_target1_before_sl,
+                "risk_reward_ratio": it.risk_reward_ratio,
+                "mtf_alignment": it.mtf_alignment_summary,
+                "rsi_14": it.rsi_14,
+                "relative_volume": it.relative_volume,
+                "regime": it.regime,
+                "catalyst_sentiment": it.catalyst_sentiment,
+                "catalyst_event_risk": it.catalyst_event_risk,
+                "catalyst_summary": c_info.get("catalyst_summary"),
+            }
+        )
+    llm_rank_res = service.catalyst_engine.rank_screener_candidates(
+        ai_payload,
+        horizon=horizon.value,
+        total_scanned=total_scanned,
+    )
+    ai_market_summary = llm_rank_res.get("market_summary")
+    rank_map = llm_rank_res.get("rankings") or {}
+    for it in ranked:
+        r_info = rank_map.get(it.symbol.upper())
+        if r_info:
+            it.ai_rank = r_info.get("ai_rank")
+            it.ai_conviction_score = r_info.get("ai_conviction_score")
+            it.ai_pick_rationale = r_info.get("ai_pick_rationale")
+    ranked.sort(
+        key=lambda x: (
+            1 if x.action in (SignalAction.BUY, SignalAction.SELL) else 0,
+            -(x.ai_rank if x.ai_rank is not None else 9999),
+            float(x.ai_conviction_score if x.ai_conviction_score is not None else x.ranking_score),
+        ),
+        reverse=True,
+    )
+    ai_top_picks = [
+        {
+            "symbol": it.symbol,
+            "action": it.action.value,
+            "ai_rank": it.ai_rank,
+            "ai_conviction_score": it.ai_conviction_score,
+            "ai_pick_rationale": it.ai_pick_rationale,
+            "calibrated_ml_probability": it.calibrated_ml_probability,
+            "risk_reward_ratio": it.risk_reward_ratio,
+        }
+        for it in ranked[:5]
+        if it.ai_rank is not None
+    ]
+    return ai_market_summary, ai_top_picks
 
