@@ -17,7 +17,7 @@ from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_s
 from sklearn.model_selection import TimeSeriesSplit
 
 from app.engines.ml.features import FEATURE_COLUMNS, FeatureEngineer
-from app.engines.technical.indicators import TechnicalIndicatorsEngine
+from app.engines.technical.indicators import TechnicalAnalysisEngine
 
 CAUSAL_SMC_COLS = [
     "causal_bos_flag",
