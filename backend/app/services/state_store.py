@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import secrets
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -50,6 +51,10 @@ end
 """
 
 
+class LockTimeout(TimeoutError):
+    """Raised when distributed_lock cannot acquire a Redis lock before timeout."""
+
+
 def _release_redis_lock(client: Any, key: str, token: str) -> bool:
     """Release a Redis lock only if the stored value matches our ownership token."""
     return bool(client.eval(_RELEASE_LOCK_LUA, 1, key, token))
@@ -58,24 +63,33 @@ def _release_redis_lock(client: Any, key: str, token: str) -> bool:
 @contextmanager
 def distributed_lock(domain: str, timeout_seconds: float = 5.0) -> Iterator[None]:
     """Token-based cross-process lock for a state domain (Redis SET NX PX + Lua release)."""
-    with _local_lock(domain):
-        client = None
-        try:
-            import redis  # local import: optional dependency at state-store level
+    from app.db.redis_client import get_sync_redis_client
 
-            client = redis.Redis.from_url(get_settings().REDIS_URL, socket_timeout=1.0)
-            client.ping()
-        except Exception:
-            client = None
+    with _local_lock(domain):
+        client = get_sync_redis_client()
         key = f"bitstockz:state:lock:{domain}"
         token = secrets.token_hex(16)
         ttl_ms = max(100, int(timeout_seconds * 1000))
         acquired = False
         if client is not None:
-            try:
-                acquired = bool(client.set(key, token, nx=True, px=ttl_ms))
-            except Exception:
-                acquired = False
+            deadline = time.monotonic() + max(0.05, float(timeout_seconds))
+            backoff = 0.005
+            while True:
+                try:
+                    acquired = bool(client.set(key, token, nx=True, px=ttl_ms))
+                except Exception:
+                    acquired = False
+                    client = None
+                    break
+                if acquired:
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise LockTimeout(
+                        f"Timed out after {timeout_seconds:.2f}s acquiring distributed lock '{domain}'."
+                    )
+                time.sleep(min(backoff, remaining))
+                backoff = min(0.05, backoff * 2.0)
         try:
             yield
         finally:
