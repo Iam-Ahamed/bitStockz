@@ -1,6 +1,7 @@
 """Ensemble Intelligence Engine: Regime-Weighted, Calibrated Multi-Model ML Predictor."""
 
 import copy
+import threading
 import time
 from typing import Any, Dict, List, Optional
 
@@ -53,14 +54,16 @@ class MLPredictionEngine:
         # because every estimator uses a fixed random_state. Reuse them for a short window so
         # one screener pass does not retrain 50-500 ensembles per refresh.
         self._predict_cache: Dict[tuple, tuple[float, Dict[str, Any]]] = {}
+        self._predict_cache_lock = threading.Lock()
 
     PREDICTION_CACHE_TTL_SECONDS = 300.0
     PREDICTION_CACHE_MAX_ENTRIES = 512
 
     def clear_prediction_cache(self) -> int:
         """Drop cached predictions (called when a data refresh changes the input bars)."""
-        n = len(self._predict_cache)
-        self._predict_cache.clear()
+        with self._predict_cache_lock:
+            n = len(self._predict_cache)
+            self._predict_cache.clear()
         return n
 
     # -------------------------------------------------------------- meta-labeling
@@ -524,7 +527,8 @@ class MLPredictionEngine:
                     int(len(enriched_df)),
                     round(float(enriched_df["close"].iloc[-1]), 4),
                 )
-                hit = self._predict_cache.get(cache_key)
+                with self._predict_cache_lock:
+                    hit = self._predict_cache.get(cache_key)
                 if hit is not None and (time.monotonic() - hit[0]) < self.PREDICTION_CACHE_TTL_SECONDS:
                     return copy.deepcopy(hit[1])
         except Exception:
@@ -545,9 +549,10 @@ class MLPredictionEngine:
             candidate_series=candidate_series,
         )
         if cache_key is not None:
-            if len(self._predict_cache) >= self.PREDICTION_CACHE_MAX_ENTRIES:
-                self._predict_cache.pop(next(iter(self._predict_cache)), None)
-            self._predict_cache[cache_key] = (time.monotonic(), copy.deepcopy(out))
+            with self._predict_cache_lock:
+                if len(self._predict_cache) >= self.PREDICTION_CACHE_MAX_ENTRIES:
+                    self._predict_cache.pop(next(iter(self._predict_cache)), None)
+                self._predict_cache[cache_key] = (time.monotonic(), copy.deepcopy(out))
         return out
 
     def _predict_next_uncached(
