@@ -1116,6 +1116,7 @@ class ContinuousLearningService:
             ps = get_shared_portfolio_service()
             perf = ps.compute_paper_performance()
             net_pnl = round(sum(m.pnl for m in perf.monthly_performance), 2)
+            expectancy_inr = round(net_pnl / perf.total_trades, 2) if perf.total_trades > 0 else 0.0
             return {
                 "available": True,
                 "separation_note": "Paper-trade execution fills & P&L are tracked separately from market-prediction outcome labels.",
@@ -1123,7 +1124,8 @@ class ContinuousLearningService:
                 "win_rate_pct": perf.win_rate_pct,
                 "total_net_pnl_inr": net_pnl,
                 "profit_factor": perf.profit_factor,
-                "expectancy_inr": perf.expectancy_pct,
+                "expectancy_inr": expectancy_inr,
+                "expectancy_pct": perf.expectancy_pct,
                 "max_drawdown_pct": perf.max_drawdown_pct,
             }
         except Exception as exc:
