@@ -15,7 +15,12 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.engines.data_ingestion.indian_stock_data import IndianStockDataEngine, get_shared_data_engine
 from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
-from app.engines.ml.features import CLEAN_FEATURE_COLUMNS, FEATURE_COLUMNS, REGIME_CODE_MAP
+from app.engines.ml.features import (
+    CLEAN_FEATURE_COLUMNS,
+    CLEAN_FEATURE_SCHEMA_VERSION,
+    FEATURE_COLUMNS,
+    REGIME_CODE_MAP,
+)
 from app.engines.ml.meta_labeling import (
     BEARISH,
     BULLISH,
@@ -935,6 +940,7 @@ class ContinuousLearningService:
             "meta_models": meta_models,
             "weights": norm_w,
             "feature_columns": CLEAN_FEATURE_COLUMNS,
+            "feature_schema_version": CLEAN_FEATURE_SCHEMA_VERSION,
             "ret_dist_baseline": {
                 "mean_pct": round(float(ret_all.mean()), 3),
                 "p10_pct": round(float(np.percentile(ret_all, 10)), 3),
@@ -1105,18 +1111,19 @@ class ContinuousLearningService:
     def get_paper_trade_summary(self) -> Dict[str, Any]:
         """Return paper-trade execution metrics (kept strictly separate from prediction labels)."""
         try:
-            from app.services.portfolio_service import PortfolioService
+            from app.services.portfolio_service import get_shared_portfolio_service
 
-            ps = PortfolioService()
-            perf = ps.get_performance_metrics()
+            ps = get_shared_portfolio_service()
+            perf = ps.compute_paper_performance()
+            net_pnl = round(sum(m.pnl for m in perf.monthly_performance), 2)
             return {
                 "available": True,
                 "separation_note": "Paper-trade execution fills & P&L are tracked separately from market-prediction outcome labels.",
                 "total_closed_trades": perf.total_trades,
                 "win_rate_pct": perf.win_rate_pct,
-                "total_net_pnl_inr": perf.total_net_pnl_inr,
+                "total_net_pnl_inr": net_pnl,
                 "profit_factor": perf.profit_factor,
-                "expectancy_inr": perf.expectancy_inr,
+                "expectancy_inr": perf.expectancy_pct,
                 "max_drawdown_pct": perf.max_drawdown_pct,
             }
         except Exception as exc:
