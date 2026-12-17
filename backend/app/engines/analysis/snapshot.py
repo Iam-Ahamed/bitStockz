@@ -104,6 +104,7 @@ class AnalysisSnapshot:
     warnings: List[str] = field(default_factory=list)
     full_mtf: Dict[str, Any] = field(default_factory=dict)
     full_mtf_dfs: Dict[str, pd.DataFrame] = field(default_factory=dict)
+    primary_meta: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def bars(self) -> int:
@@ -201,6 +202,11 @@ def build_analysis_snapshot(
         reason = "; ".join(getattr(report, "warnings", []) or []) or "No validated market data"
         raise ValueError(f"Unable to analyze {sym}: {reason}")
 
+    primary_meta = dict(
+        getattr(report, "fetch_meta", None)
+        or getattr(data_engine, "last_fetch_meta", None)
+        or {}
+    )
     df = report.cleaned_df
     inst_meta = data_engine.get_instrument_meta(sym, exchange)
 
@@ -246,7 +252,12 @@ def build_analysis_snapshot(
         for diag_tf in DIAGNOSTIC_TIMEFRAMES:
             if diag_tf in full_mtf_dfs:
                 continue
-            rep = data_engine.fetch_ohlcv(symbol=sym, timeframe=diag_tf, exchange=exchange, min_bars=20)
+            try:
+                rep = data_engine.fetch_ohlcv(
+                    symbol=sym, timeframe=diag_tf, exchange=exchange, min_bars=20, update_meta=False
+                )
+            except TypeError:
+                rep = data_engine.fetch_ohlcv(symbol=sym, timeframe=diag_tf, exchange=exchange, min_bars=20)
             if getattr(rep, "passed", False) and rep.cleaned_df is not None and not rep.cleaned_df.empty:
                 full_mtf_dfs[diag_tf] = rep.cleaned_df
         full_mtf = _mtf_engine.evaluate(
@@ -295,4 +306,5 @@ def build_analysis_snapshot(
         warnings=list(getattr(report, "warnings", []) or []),
         full_mtf=full_mtf,
         full_mtf_dfs=full_mtf_dfs,
+        primary_meta=primary_meta,
     )

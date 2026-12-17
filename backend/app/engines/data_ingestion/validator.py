@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -34,6 +34,7 @@ class ValidationReport:
     # delayed EOD data exactly like the single-symbol path does.
     source_provider: str = ""
     freshness_status: str = ""
+    fetch_meta: Dict[str, Any] = field(default_factory=dict)
 
 
 class MarketDataValidator:

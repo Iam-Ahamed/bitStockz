@@ -1,5 +1,6 @@
 """Indian Stock Data Engine orchestrating universe, providers, MTF resampling & validation."""
 
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
@@ -56,7 +57,15 @@ class IndianStockDataEngine:
         self.router = router or MarketDataProviderRouter()
         self.resampler = resampler or MultiTimeframeResampler()
         self.bhavcopy_store = bhavcopy_store or get_shared_bhavcopy_store()
-        self.last_fetch_meta: Dict[str, object] = {}
+        self._fetch_meta_tls = threading.local()
+
+    @property
+    def last_fetch_meta(self) -> Dict[str, object]:
+        return dict(getattr(self._fetch_meta_tls, "meta", None) or {})
+
+    @last_fetch_meta.setter
+    def last_fetch_meta(self, value: Dict[str, object]) -> None:
+        self._fetch_meta_tls.meta = dict(value or {})
 
     def list_universe(
         self, exchange: Optional[str] = None, index_filter: Optional[str] = None
@@ -82,6 +91,7 @@ class IndianStockDataEngine:
         start_dt: Optional[datetime] = None,
         end_dt: Optional[datetime] = None,
         enforce_freshness: bool = False,
+        update_meta: bool = True,
     ) -> ValidationReport:
         """Fetch, resample if needed (e.g., 3m from 1m), and validate OHLCV bars."""
         inst = self.get_instrument_meta(symbol, exchange)
@@ -162,12 +172,14 @@ class IndianStockDataEngine:
                     resampled_from = "1d"
 
         if not res.success or res.df.empty:
-            self.last_fetch_meta = {
+            fail_meta: Dict[str, object] = {
                 "provider_name": res.provider_name,
                 "freshness_status": FreshnessStatus.UNAVAILABLE.value,
                 "warnings": res.warnings + ([res.error] if res.error else []),
                 "resampled_from": resampled_from,
             }
+            if update_meta:
+                self.last_fetch_meta = fail_meta
             return ValidationReport(
                 passed=False,
                 cleaned_df=pd.DataFrame(),
@@ -175,6 +187,7 @@ class IndianStockDataEngine:
                 is_stale=True,
                 stale_reason=res.error or "No provider returned market data.",
                 allow_signal_generation=False,
+                fetch_meta=fail_meta,
             )
 
         report = self.validator.validate(
@@ -190,7 +203,7 @@ class IndianStockDataEngine:
             getattr(res.freshness_status, "value", res.freshness_status) or ""
         )
 
-        self.last_fetch_meta = {
+        meta: Dict[str, object] = {
             "provider_name": res.provider_name,
             "freshness_status": res.freshness_status.value,
             "warnings": report.warnings,
@@ -199,6 +212,9 @@ class IndianStockDataEngine:
             "is_stale": report.is_stale,
             "data_age_seconds": report.data_age_seconds,
         }
+        report.fetch_meta = meta
+        if update_meta:
+            self.last_fetch_meta = meta
         return report
 
     def _bhavcopy_ohlcv_result(
