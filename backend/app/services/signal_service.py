@@ -755,7 +755,7 @@ class SignalService:
                 model_scope=str(ml_pred.get("model_scope") or "unavailable"),
                 model_agreement=float(ml_pred["model_agreement"]) if ml_pred.get("model_agreement") is not None else None,
                 regime=regime,
-                sector=str(getattr(inst, "sector", None) or "Unknown") if "inst" in locals() else None,
+                sector=str(getattr(inst_meta, "sector", None) or "Unknown") if "inst_meta" in locals() else None,
                 decision_tier=signal.decision_tier,
                 action=signal.action.value,
                 strategy_name=signal.strategy_id or signal.strategy_name or "MULTI_ENGINE_CONFLUENCE",
