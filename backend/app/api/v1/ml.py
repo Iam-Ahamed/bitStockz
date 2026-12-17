@@ -3,6 +3,7 @@
 import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core.concurrency import heavy_job_slot
 from app.core.security import require_auth, validate_symbol_input
 from app.db.session import try_get_db_session
 from app.engines.data_ingestion.indian_stock_data import get_shared_data_engine
@@ -42,7 +43,7 @@ async def train_and_register_model(
     horizon: HorizonType = Query(HorizonType.SHORT_TERM),
     exchange: str = Query("NSE", pattern="^(NSE|BSE)$"),
     sequence_arch: str = Query("lstm", pattern="^(lstm|gru|tcn|cnn_lstm|transformer|tft)$"),
-    _: str = Depends(require_auth),
+    principal: str = Depends(require_auth),
 ) -> dict:
     """Train ensemble chronologically on historical bars, evaluate OOF metrics & persist to MLflow + DB."""
     clean_sym = validate_symbol_input(symbol)
@@ -93,7 +94,8 @@ async def train_and_register_model(
         return pred, version_meta, regime_info
 
     try:
-        pred, version_meta, regime_info = await asyncio.to_thread(_train_sync)
+        async with heavy_job_slot(principal, "ml_train"):
+            pred, version_meta, regime_info = await asyncio.to_thread(_train_sync)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

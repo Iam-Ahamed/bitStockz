@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.concurrency import heavy_job_slot
+from app.core.security import require_auth
 from app.db.session import get_db
 from app.schemas.market_data import ProviderCapabilityOut
 from app.schemas.signal import HorizonType, SignalAction
@@ -28,26 +30,28 @@ async def get_dashboard_summary(
         ),
     ),
     db: AsyncSession = Depends(get_db),
+    principal: str = Depends(require_auth),
 ) -> DashboardSummaryResponse:
     """Aggregate real market overview, multi-horizon opportunities, volume leaders & AI alerts."""
     overview = await _market_service.get_market_overview(db=db)
     caps = _market_service.data_engine.list_provider_capabilities()
     providers = [ProviderCapabilityOut(**c) for c in caps]
 
-    short_scan = await _signal_service.run_screener(
-        horizon=HorizonType.SHORT_TERM, universe=universe, limit=6
-    )
-    intraday_items = []
-    swing_items = []
-    if include_multi_horizon:
-        intraday_scan = await _signal_service.run_screener(
-            horizon=HorizonType.INTRADAY, universe=universe, limit=4
+    async with heavy_job_slot(principal, "dashboard_summary"):
+        short_scan = await _signal_service.run_screener(
+            horizon=HorizonType.SHORT_TERM, universe=universe, limit=6
         )
-        swing_scan = await _signal_service.run_screener(
-            horizon=HorizonType.SWING, universe=universe, limit=4
-        )
-        intraday_items = intraday_scan.items[:5]
-        swing_items = swing_scan.items[:5]
+        intraday_items = []
+        swing_items = []
+        if include_multi_horizon:
+            intraday_scan = await _signal_service.run_screener(
+                horizon=HorizonType.INTRADAY, universe=universe, limit=4
+            )
+            swing_scan = await _signal_service.run_screener(
+                horizon=HorizonType.SWING, universe=universe, limit=4
+            )
+            intraday_items = intraday_scan.items[:5]
+            swing_items = swing_scan.items[:5]
 
     all_short = short_scan.items
     top_bullish = [

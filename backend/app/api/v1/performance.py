@@ -402,6 +402,7 @@ async def optimize_strategy_optuna(req: OptimizeRunRequest, request: Request) ->
 
 @router.get("/walkforward-comparison")
 async def get_walkforward_comparison(
+    request: Request,
     symbols: str = Query("RELIANCE,TCS,HDFCBANK,INFY,DOMS"),
     horizon: HorizonType = Query(HorizonType.SHORT_TERM),
 ) -> Dict[str, Any]:
@@ -422,7 +423,9 @@ async def get_walkforward_comparison(
             raise HTTPException(status_code=404, detail="Insufficient 2y historical data across requested symbols.")
         return _wf_comparator.run_on_datasets(datasets, horizon=horizon.value)
 
-    return await asyncio.to_thread(_run_cmp_sync)
+    client_key = request.client.host if request.client else "anonymous"
+    async with heavy_job_slot(client_key, "walkforward_comparison"):
+        return await asyncio.to_thread(_run_cmp_sync)
 
 
 @router.get("/outcomes")
@@ -455,7 +458,7 @@ async def get_realized_outcomes(
 
 
 @router.post("/outcomes/evaluate")
-async def trigger_outcome_evaluation() -> Dict[str, Any]:
+async def trigger_outcome_evaluation(_: str = Depends(require_auth)) -> Dict[str, Any]:
     """Evaluate open/expired directional ledger signals against latest Bhavcopy/market bars."""
     def _eval_sync() -> Dict[str, Any]:
         ledger = _signal_service.decision_ledger
