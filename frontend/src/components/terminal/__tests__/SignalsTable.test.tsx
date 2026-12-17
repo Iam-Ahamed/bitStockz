@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SignalsTable } from "../SignalsTable";
@@ -130,5 +132,10 @@ describe("SignalsTable", () => {
 
     render(<SignalsTable {...baseProps} screener={screener} onSelect={vi.fn()} />);
     expect(screen.getAllByText(/No stock passes the current filters/i).length).toBeGreaterThan(0);
+  });
+
+  it("ships /docs/edge_validation_report.md in public/docs so evidence links do not 404", () => {
+    const docPath = path.resolve(__dirname, "../../../../public/docs/edge_validation_report.md");
+    expect(fs.existsSync(docPath)).toBe(true);
   });
 });
