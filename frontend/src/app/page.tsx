@@ -147,7 +147,7 @@ export default function QuantTerminalPage() {
     if (prov.status === "fulfilled") setProviders(prov.value);
     if (cats.status === "fulfilled") setScreenerCategories(cats.value);
     if (saved.status === "fulfilled") setSavedScreeners(saved.value);
-  }, []);
+  }, [setDataSource, setFreshnessStatus, setLastUpdated]);
 
   const dashboardRequestId = useRef(0);
 
@@ -158,7 +158,7 @@ export default function QuantTerminalPage() {
     if (res.overview.last_successful_update) {
       setLastUpdated(res.overview.last_successful_update);
     }
-  }, []);
+  }, [setLastUpdated]);
 
   const loadDashboard = useCallback(async () => {
     // One request id per load, so a slow older response cannot overwrite a newer one.
@@ -269,7 +269,7 @@ export default function QuantTerminalPage() {
 
   const handleIncrementalRefresh = useCallback(async () => {
     setRefreshing(true);
-    setRefreshStepLabel("Refreshing 12 Steps...");
+    setRefreshStepLabel("Refreshing market data…");
     setErrorMsg(null);
     try {
       const job = await quantApi.orchestrateRefresh(
@@ -313,19 +313,33 @@ export default function QuantTerminalPage() {
     loadScreener,
     loadMonitoring,
     flashToast,
+    setDataSource,
+    setFreshnessStatus,
+    setLastUpdated,
   ]);
 
+  // Run bootstrap and dashboard summary once on mount; symbol/horizon changes must not re-run them.
+  const didBootstrapRef = useRef(false);
   useEffect(() => {
+    if (didBootstrapRef.current) return;
+    didBootstrapRef.current = true;
     loadBootstrap();
     loadDashboard();
-    loadMonitoring(symbol, horizon);
-  }, [loadBootstrap, loadDashboard, loadMonitoring, symbol, horizon]);
+  }, [loadBootstrap, loadDashboard]);
 
+  // Screener depends on horizon & filters; only depend on customSymbolsText (debounced 500ms) when universe === "CUSTOM".
+  const isCustomUniverse = screenerFilters.universe === "CUSTOM";
+  const customSymbolsInput = isCustomUniverse ? customSymbolsText : "";
   useEffect(() => {
-    if (screenerFilters.universe !== "CUSTOM") {
-      loadScreener(horizon, screenerFilters, customSymbolsText);
+    if (!isCustomUniverse) {
+      loadScreener(horizon, screenerFilters, "");
+      return;
     }
-  }, [horizon, screenerFilters, customSymbolsText, loadScreener]);
+    const timer = setTimeout(() => {
+      loadScreener(horizon, screenerFilters, customSymbolsInput);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [horizon, screenerFilters, isCustomUniverse, customSymbolsInput, loadScreener]);
 
   useEffect(() => {
     if (activeTab === "portfolio") loadPortfolio();
