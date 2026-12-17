@@ -341,7 +341,7 @@ class AutomationOrchestratorService:
                 count = record_swallowed_error("automation.health_check_alert", exc)
                 logger.warning(
                     "automation_health_alert_failed",
-                    strategy_name=strat_name,
+                    strategy_name=strat_id,
                     error=str(exc),
                     error_type=type(exc).__name__,
                     swallowed_count=count,
