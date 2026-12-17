@@ -25,6 +25,13 @@ describe("connectMarketStream", () => {
     MockWebSocket.instances = [];
     vi.useFakeTimers();
     vi.stubGlobal("WebSocket", MockWebSocket as unknown as typeof WebSocket);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ ticket: "ws-ticket-1", expires_in_seconds: 30 }),
+      }))
+    );
   });
 
   afterEach(() => {
@@ -41,7 +48,7 @@ describe("connectMarketStream", () => {
     expect(d2).toBeLessThanOrEqual(4500);
   });
 
-  it("reconnects with backoff and transitions to offline after maxRetries", () => {
+  it("reconnects with backoff and transitions to offline after maxRetries", async () => {
     const states: WsConnectionState[] = [];
     const disconnect = connectMarketStream("RELIANCE", "1d", () => {}, undefined, "NSE", {
       maxRetries: 2,
@@ -50,7 +57,9 @@ describe("connectMarketStream", () => {
       onStateChange: (s) => states.push(s),
     });
 
-    expect(MockWebSocket.instances).toHaveLength(1);
+    await vi.waitFor(() => expect(MockWebSocket.instances).toHaveLength(1));
+    expect(MockWebSocket.instances[0].url).toContain("ticket=ws-ticket-1");
+    expect(MockWebSocket.instances[0].url).not.toContain("api_key=");
     MockWebSocket.instances[0].onopen?.();
     expect(states).toEqual(["connected"]);
 
@@ -59,14 +68,14 @@ describe("connectMarketStream", () => {
     expect(states[states.length - 1]).toBe("reconnecting");
 
     vi.advanceTimersByTime(500);
-    expect(MockWebSocket.instances).toHaveLength(2);
+    await vi.waitFor(() => expect(MockWebSocket.instances).toHaveLength(2));
 
     // Drop again -> attempt 2
     MockWebSocket.instances[1].onclose?.();
     expect(states[states.length - 1]).toBe("reconnecting");
 
     vi.advanceTimersByTime(1000);
-    expect(MockWebSocket.instances).toHaveLength(3);
+    await vi.waitFor(() => expect(MockWebSocket.instances).toHaveLength(3));
 
     // Drop 3rd time -> maxRetries reached -> offline
     MockWebSocket.instances[2].onclose?.();

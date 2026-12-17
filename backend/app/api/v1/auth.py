@@ -1,11 +1,11 @@
 """Authentication & API Access Status Endpoints."""
 
 import hmac
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
-from app.core.security import create_access_token, is_auth_enforced
+from app.core.security import create_access_token, create_ws_ticket, is_auth_enforced, require_auth
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -57,4 +57,14 @@ async def issue_access_token(req: TokenIssueRequest, request: Request) -> dict:
         "access_token": token,
         "token_type": "bearer",
         "expires_in_hours": settings.AUTH_TOKEN_TTL_HOURS,
+    }
+
+
+@router.post("/ws-ticket")
+async def issue_ws_ticket(principal: str = Depends(require_auth)) -> dict:
+    """Issue a short-lived, single-use WebSocket connection ticket."""
+    ticket, expires_in = create_ws_ticket(principal)
+    return {
+        "ticket": ticket,
+        "expires_in_seconds": expires_in,
     }

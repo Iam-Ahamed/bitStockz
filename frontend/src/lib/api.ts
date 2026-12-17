@@ -15,9 +15,11 @@ import type {
   PortfolioSummaryResponse,
   PositionSizeAuditResponse,
   ProviderCapability,
+  RealizedOutcomesResponse,
   RefreshJobStatus,
   RefreshResponse,
   ResearchChampion,
+  SignalLedgerResponse,
   ResearchExperiment,
   ResearchExperimentListResponse,
   ResearchHypothesisInfo,
@@ -388,4 +390,66 @@ export const quantApi = {
     }>(
       `/research/pattern-match/${encodeURIComponent(symbol)}?window_bars=${windowBars}&forward_bars=${forwardBars}&top_k=${topK}`
     ),
+
+  // -------------------------------------------------------------------------
+  // Realized outcomes, decision ledger, walk-forward comparison & data tools
+  // -------------------------------------------------------------------------
+  getSignalLedger: (symbol?: string, limit = 50) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (symbol) params.set("symbol", symbol);
+    return requestJson<SignalLedgerResponse>(`/signals/ledger?${params.toString()}`);
+  },
+  getRealizedOutcomes: (horizon?: HorizonType, symbol?: string, limit = 50) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (horizon) params.set("horizon", horizon);
+    if (symbol) params.set("symbol", symbol);
+    return requestJson<RealizedOutcomesResponse>(`/performance/outcomes?${params.toString()}`);
+  },
+  evaluateRealizedOutcomes: () =>
+    requestJson<Record<string, unknown>>("/performance/outcomes/evaluate", { method: "POST" }),
+  getWalkforwardComparison: (symbols: string[], horizon: HorizonType) =>
+    requestJson<Record<string, unknown>>(
+      `/performance/walkforward-comparison?symbols=${encodeURIComponent(symbols.join(","))}&horizon=${horizon}`
+    ),
+  getStrategyHealth: () =>
+    requestJson<Record<string, unknown>>("/monitoring/strategy-health"),
+  runStrategyHealthCheck: () =>
+    requestJson<Record<string, unknown>>("/monitoring/strategy-health/run", { method: "POST" }),
+  syncBhavcopy: (calendarDays = 30) =>
+    requestJson<Record<string, unknown>>(`/market/bhavcopy/sync?calendar_days=${calendarDays}`, {
+      method: "POST",
+    }),
+  triggerMatureLabeling: () =>
+    requestJson<Record<string, unknown>>("/monitoring/mlops/label", { method: "POST" }),
+  runUniverseLearningCycle: (forceRetrain = false) =>
+    requestJson<Record<string, unknown>>(
+      `/monitoring/mlops/universe/run?force_retrain=${forceRetrain}`,
+      { method: "POST" }
+    ),
+  getMlArchitectures: () =>
+    requestJson<{
+      tabular_models: string[];
+      sequence_architectures: string[];
+      sequence_min_samples_gate: number;
+      production_min_samples: number;
+      production_min_oof_roc_auc: number;
+    }>("/ml/architectures"),
+  listModelVersions: (symbol: string, horizon: HorizonType) =>
+    requestJson<Record<string, unknown>>(
+      `/ml/models/${encodeURIComponent(symbol)}?horizon=${horizon}`
+    ),
+  trainModel: (symbol: string, horizon: HorizonType, exchange = "NSE", sequenceArch = "lstm") =>
+    requestJson<Record<string, unknown>>(
+      `/ml/train/${encodeURIComponent(symbol)}?horizon=${horizon}&exchange=${exchange}&sequence_arch=${sequenceArch}`,
+      { method: "POST" }
+    ),
+  fetchWsTicket: () =>
+    requestJson<{ ticket: string; expires_in_seconds: number }>("/auth/ws-ticket", {
+      method: "POST",
+    }),
 };
+
+export const fetchWsTicket = () =>
+  requestJson<{ ticket: string; expires_in_seconds: number }>("/auth/ws-ticket", {
+    method: "POST",
+  });

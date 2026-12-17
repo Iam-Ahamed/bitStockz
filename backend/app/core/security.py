@@ -9,12 +9,13 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import socket
 import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 from urllib.parse import urlparse
 
 from fastapi import Header, HTTPException, Request, WebSocket, status
@@ -291,8 +292,40 @@ async def require_auth(
     return principal
 
 
+_WS_TICKETS: Dict[str, Tuple[str, float]] = {}
+_WS_TICKETS_LOCK = threading.Lock()
+WS_TICKET_TTL_SECONDS = 30.0
+
+
+def create_ws_ticket(principal: str, ttl_seconds: float = WS_TICKET_TTL_SECONDS) -> Tuple[str, int]:
+    """Create a short-lived, single-use WebSocket ticket for browser clients."""
+    now = time.monotonic()
+    ticket = secrets.token_urlsafe(32)
+    with _WS_TICKETS_LOCK:
+        expired = [k for k, (_, exp) in _WS_TICKETS.items() if now > exp]
+        for k in expired:
+            _WS_TICKETS.pop(k, None)
+        _WS_TICKETS[ticket] = (principal, now + ttl_seconds)
+    return ticket, int(ttl_seconds)
+
+
+def consume_ws_ticket(ticket: str) -> Optional[str]:
+    """Consume a single-use WebSocket ticket; returns principal or None if missing/expired."""
+    if not ticket:
+        return None
+    now = time.monotonic()
+    with _WS_TICKETS_LOCK:
+        entry = _WS_TICKETS.pop(ticket, None)
+    if entry is None:
+        return None
+    principal, expires_at = entry
+    if now > expires_at:
+        return None
+    return principal
+
+
 def verify_ws_credentials(websocket: WebSocket) -> bool:
-    """Validate WebSocket origin against CORS allowlist and optional token/api_key."""
+    """Validate WebSocket origin against CORS allowlist and ticket/header credentials."""
     settings = get_settings()
     origin = websocket.headers.get("origin")
     if origin and settings.BACKEND_CORS_ORIGINS:
@@ -300,6 +333,9 @@ def verify_ws_credentials(websocket: WebSocket) -> bool:
             return False
     if not is_auth_enforced():
         return True
+    ticket = websocket.query_params.get("ticket")
+    if ticket is not None:
+        return consume_ws_ticket(ticket) is not None
     auth_header = websocket.headers.get("authorization")
     api_key = websocket.headers.get("x-api-key")
     if not auth_header and not api_key and settings.WS_ALLOW_QUERY_TOKEN:

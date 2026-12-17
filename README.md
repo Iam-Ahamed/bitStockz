@@ -44,7 +44,9 @@ When running with `APP_ENV=production`, startup validation enforces:
 - `SECRET_KEY` (non-default, `>= 24` chars, e.g. `openssl rand -hex 32`)
 - `API_AUTH_KEY` (non-default, `>= 24` chars)
 - `ADMIN_PASSWORD` (non-default, `>= 12` chars)
-- `WS_ALLOW_QUERY_TOKEN=false` (default; WebSocket clients should pass `Authorization: Bearer <token>` or `X-API-Key`)
+- `WS_ALLOW_QUERY_TOKEN=false` (default; browser WebSocket clients exchange credentials via `POST /api/v1/auth/ws-ticket` for a short-lived single-use `?ticket=`, while non-browser clients can pass `Authorization: Bearer <token>` or `X-API-Key` headers)
+
+> **Security Note (`NEXT_PUBLIC_API_KEY`):** Any `NEXT_PUBLIC_*` variable is compiled into the Next.js client JavaScript bundle and is visible to every browser user. Never place a privileged `API_AUTH_KEY` or admin secret in `NEXT_PUBLIC_API_KEY` in production. If multi-user or privileged browser access is required in production, use a login flow backed by Next.js server-side / BFF `HttpOnly; Secure; SameSite=Lax` session cookies (exchanging user credentials at `/api/v1/auth/token` server-side and minting per-connection `/api/v1/auth/ws-ticket` tickets) rather than shipping static API keys to the browser.
 
 In `APP_ENV=development` with `AUTH_ENABLED=false`, `/api/v1/auth/token` only issues a local dev token to `localhost` (`127.0.0.1` / `::1`).
 
