@@ -38,7 +38,7 @@ async def heavy_job_slot(principal: str, name: str) -> AsyncIterator[None]:
     key = (principal, name)
     sem = _semaphore(principal, name, limit)
 
-    if _WAITERS.get(key, 0) >= max_waiters:
+    if sem.locked() and (max_waiters == 0 or _WAITERS.get(key, 0) >= max_waiters):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=(
@@ -48,7 +48,11 @@ async def heavy_job_slot(principal: str, name: str) -> AsyncIterator[None]:
             headers={"Retry-After": "30"},
         )
 
-    _WAITERS[key] = _WAITERS.get(key, 0) + 1
+    waiting = False
+    if sem.locked():
+        _WAITERS[key] = _WAITERS.get(key, 0) + 1
+        waiting = True
+
     acquired = False
     try:
         try:
@@ -60,9 +64,12 @@ async def heavy_job_slot(principal: str, name: str) -> AsyncIterator[None]:
                 detail=f"Timed out waiting for a '{name}' slot. Retry shortly.",
                 headers={"Retry-After": "30"},
             ) from exc
+        finally:
+            if waiting:
+                _WAITERS[key] = max(0, _WAITERS.get(key, 0) - 1)
+                waiting = False
         yield
     finally:
-        _WAITERS[key] = max(0, _WAITERS.get(key, 0) - 1)
         if acquired:
             sem.release()
 
