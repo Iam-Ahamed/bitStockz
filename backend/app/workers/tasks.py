@@ -213,9 +213,9 @@ def scheduled_outcome_evaluation() -> dict:
 
         alert_engine = None
         try:
-            from app.engines.alerts.monitoring_engine import AlertMonitoringEngine
+            from app.engines.alerts.monitoring_engine import get_shared_alert_engine
 
-            alert_engine = AlertMonitoringEngine()
+            alert_engine = get_shared_alert_engine()
         except Exception:
             alert_engine = None
 
