@@ -1,5 +1,7 @@
 """Extensible PyTorch Sequence Architectures: LSTM, GRU, TCN, CNN-LSTM, Transformer, TFT."""
 
+from __future__ import annotations
+
 from typing import Any, Dict, List, Optional, Type
 
 import numpy as np
@@ -27,8 +29,12 @@ def require_torch() -> None:
         raise RuntimeError(TORCH_IMPORT_ERROR or "PyTorch is not installed.")
 
 
-class LSTMClassifierNet(nn.Module):
+_ModuleBase: Any = nn.Module if TORCH_AVAILABLE else object
+
+
+class LSTMClassifierNet(_ModuleBase):
     def __init__(self, input_dim: int, hidden_dim: int = 32) -> None:
+        require_torch()
         super().__init__()
         self.lstm = nn.LSTM(input_dim, hidden_dim, num_layers=1, batch_first=True)
         self.head = nn.Linear(hidden_dim, 1)
@@ -38,8 +44,9 @@ class LSTMClassifierNet(nn.Module):
         return self.head(out[:, -1, :]).squeeze(-1)
 
 
-class GRUClassifierNet(nn.Module):
+class GRUClassifierNet(_ModuleBase):
     def __init__(self, input_dim: int, hidden_dim: int = 32) -> None:
+        require_torch()
         super().__init__()
         self.gru = nn.GRU(input_dim, hidden_dim, num_layers=1, batch_first=True)
         self.head = nn.Linear(hidden_dim, 1)
@@ -49,10 +56,11 @@ class GRUClassifierNet(nn.Module):
         return self.head(out[:, -1, :]).squeeze(-1)
 
 
-class TCNClassifierNet(nn.Module):
+class TCNClassifierNet(_ModuleBase):
     """Causal 1D Dilated Temporal Convolutional Network."""
 
     def __init__(self, input_dim: int, channels: int = 32) -> None:
+        require_torch()
         super().__init__()
         self.conv1 = nn.Conv1d(input_dim, channels, kernel_size=3, padding=2, dilation=1)
         self.conv2 = nn.Conv1d(channels, channels, kernel_size=3, padding=4, dilation=2)
@@ -68,8 +76,9 @@ class TCNClassifierNet(nn.Module):
         return self.head(z[:, :, -1]).squeeze(-1)
 
 
-class CNNLSTMClassifierNet(nn.Module):
+class CNNLSTMClassifierNet(_ModuleBase):
     def __init__(self, input_dim: int, hidden_dim: int = 32) -> None:
+        require_torch()
         super().__init__()
         self.conv = nn.Conv1d(input_dim, hidden_dim, kernel_size=3, padding=1)
         self.relu = nn.ReLU()
@@ -82,8 +91,9 @@ class CNNLSTMClassifierNet(nn.Module):
         return self.head(out[:, -1, :]).squeeze(-1)
 
 
-class TransformerClassifierNet(nn.Module):
+class TransformerClassifierNet(_ModuleBase):
     def __init__(self, input_dim: int, d_model: int = 32) -> None:
+        require_torch()
         super().__init__()
         self.proj = nn.Linear(input_dim, d_model)
         enc_layer = nn.TransformerEncoderLayer(
@@ -97,10 +107,11 @@ class TransformerClassifierNet(nn.Module):
         return self.head(z[:, -1, :]).squeeze(-1)
 
 
-class TemporalFusionTransformerNet(nn.Module):
+class TemporalFusionTransformerNet(_ModuleBase):
     """Lightweight Variable-Selection Gated + LSTM + MultiheadAttention TFT architecture."""
 
     def __init__(self, input_dim: int, d_model: int = 32) -> None:
+        require_torch()
         super().__init__()
         self.var_gate = nn.Sequential(nn.Linear(input_dim, input_dim), nn.Sigmoid())
         self.proj = nn.Linear(input_dim, d_model)
