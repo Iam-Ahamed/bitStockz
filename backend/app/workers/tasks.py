@@ -25,10 +25,16 @@ def scheduled_incremental_refresh(timeframes: Optional[List[str]] = None) -> dic
         return {"skipped": True, "reason": f"Market session closed ({NSETradingCalendar.get_session_status()})"}
 
     async def _run() -> dict:
-        svc = IncrementalRefreshService()
-        async with AsyncSessionLocal() as db:
-            resp = await svc.refresh_incremental(db=db, timeframes=tfs)
-            return resp.model_dump(mode="json")
+        from app.db.session import create_worker_session_factory
+
+        engine, session_factory = create_worker_session_factory()
+        try:
+            svc = IncrementalRefreshService()
+            async with session_factory() as db:
+                resp = await svc.refresh_incremental(db=db, timeframes=tfs)
+                return resp.model_dump(mode="json")
+        finally:
+            await engine.dispose()
 
     result = asyncio.run(_run())
     logger.info(
