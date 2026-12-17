@@ -94,6 +94,30 @@ async def run_experiment(req: RunExperimentRequest, _: str = Depends(require_aut
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.get("/pattern-match/{symbol}")
+async def research_pattern_match(
+    symbol: str,
+    window_bars: int = Query(20, ge=5, le=60),
+    forward_bars: int = Query(5, ge=1, le=30),
+    top_k: int = Query(5, ge=1, le=10),
+) -> Dict[str, Any]:
+    """Find top-k similar historical price-return windows (research-only diagnostic)."""
+    clean_sym = validate_symbol_input(symbol)
+    rep = await asyncio.to_thread(get_shared_data_engine().fetch_ohlcv, clean_sym, "1d", "NSE", "2y")
+    matches = find_similar_historical_windows(
+        rep.cleaned_df,
+        window_bars=window_bars,
+        forward_bars=forward_bars,
+        top_k=top_k,
+    )
+    return {
+        "symbol": clean_sym,
+        "window_bars": window_bars,
+        "forward_bars": forward_bars,
+        "matches": matches,
+    }
+
+
 @router.post("/experiments/{experiment_id}/promote")
 async def promote_experiment(
     experiment_id: str, req: ApprovalRequest, _: str = Depends(require_auth)
