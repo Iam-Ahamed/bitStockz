@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, Compass, RefreshCw, ShieldCheck, Sparkles, X } from "lucide-react";
 import type { DashboardSummaryResponse, ScreenerItem, TerminalTab } from "@/types/market";
 import {
@@ -11,6 +11,8 @@ import {
   friendlyAction,
   friendlyAdxLabel,
   friendlyRegime,
+  friendlySession,
+  friendlyStrategy,
   friendlyVixLabel,
   humanize,
   toneBg,
@@ -163,6 +165,26 @@ export function MainDashboardView({
   const [tab, setTab] = useState<OpportunityTabId>("short");
   const [showGuide, setShowGuide] = useState(true);
 
+  // Remember when a user hides the starter guide so it does not come back on every visit.
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("bitstockz.guide.dismissed") === "1") {
+        setShowGuide(false);
+      }
+    } catch {
+      // Storage can be blocked. The guide stays visible in that case.
+    }
+  }, []);
+
+  const dismissGuide = () => {
+    setShowGuide(false);
+    try {
+      window.localStorage.setItem("bitstockz.guide.dismissed", "1");
+    } catch {
+      // Storage can be blocked. Dismiss for this visit only.
+    }
+  };
+
   if (loading && !dashboard) return <DashboardSkeleton />;
 
   if (!dashboard) {
@@ -216,6 +238,12 @@ export function MainDashboardView({
   );
   const maxSectorMove = Math.max(0.5, ...sortedSectors.map((s) => Math.abs(s.change_pct ?? 0)));
 
+  // Show clear bullish/bearish ideas before "wait" rows.
+  const actionableFirst = (list: ScreenerItem[]) => [
+    ...list.filter((i) => i.action === "BUY" || i.action === "SELL"),
+    ...list.filter((i) => i.action !== "BUY" && i.action !== "SELL"),
+  ];
+
   const tabs: {
     id: OpportunityTabId;
     label: string;
@@ -228,28 +256,28 @@ export function MainDashboardView({
       id: "short",
       label: "Short-term",
       hint: "2–7 day stock ideas balanced for upside vs risk",
-      items: dashboard.short_term_signals,
+      items: actionableFirst(dashboard.short_term_signals),
       empty: "No short-term setups are active right now.",
     },
     {
       id: "bull",
       label: "Rising ideas",
       hint: "Highest-rated stocks showing buying strength",
-      items: dashboard.top_bullish,
+      items: actionableFirst(dashboard.top_bullish),
       empty: "No strong buy ideas right now — waiting for clearer signals.",
     },
     {
       id: "bear",
       label: "Weak / avoid",
       hint: "Stocks showing selling pressure or weakness",
-      items: dashboard.top_bearish,
+      items: actionableFirst(dashboard.top_bearish),
       empty: "No strong sell setups confirmed right now.",
     },
     {
       id: "intraday",
       label: "Same-day",
       hint: "Fast ideas meant to be opened and closed the same day",
-      items: dashboard.intraday_opportunities,
+      items: actionableFirst(dashboard.intraday_opportunities),
       empty: "No same-day setups are confirmed right now.",
       scanning: horizonsLoading,
     },
@@ -257,7 +285,7 @@ export function MainDashboardView({
       id: "swing",
       label: "Multi-week",
       hint: "1–8 week trend ideas on daily and weekly charts",
-      items: dashboard.swing_opportunities,
+      items: actionableFirst(dashboard.swing_opportunities),
       empty: "No multi-week setups are confirmed right now.",
       scanning: horizonsLoading,
     },
@@ -265,7 +293,7 @@ export function MainDashboardView({
       id: "volume",
       label: "High activity",
       hint: "Stocks trading with much higher volume than usual",
-      items: dashboard.unusual_volume_stocks,
+      items: actionableFirst(dashboard.unusual_volume_stocks),
       empty: "No unusual trading spikes across scanned stocks.",
     },
   ];
@@ -290,7 +318,7 @@ export function MainDashboardView({
             </div>
             <button
               type="button"
-              onClick={() => setShowGuide(false)}
+              onClick={dismissGuide}
               aria-label="Hide beginner guide"
               className="rounded-md p-1 text-ink-3 transition-colors hover:bg-raised hover:text-ink"
             >
@@ -371,7 +399,7 @@ export function MainDashboardView({
           )}
 
           <p className="mt-4 text-xs text-ink-3">
-            {ov.ist_timestamp} · {humanize(ov.ict_killzone)} session
+            {ov.ist_timestamp} · {friendlySession(ov.ict_killzone)}
           </p>
         </div>
 
@@ -512,9 +540,9 @@ export function MainDashboardView({
           {current.items.length > 0 && (
             <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(90px,1fr)_110px_72px] gap-x-4 px-4 pb-1 pt-2 text-xs text-ink-3 md:grid">
               <span>Stock</span>
-              <span>Conviction</span>
+              <span>Confidence score</span>
               <span className="text-right">Price</span>
-              <span className="text-right">Expected</span>
+              <span className="text-right">Est. upside</span>
             </div>
           )}
 
@@ -604,11 +632,11 @@ export function MainDashboardView({
                         <div className="flex items-center gap-2">
                           <span className="num text-[13px] font-semibold text-ink">{al.symbol}</span>
                           <span className={`rounded px-1.5 py-px text-[11px] font-semibold ${actionStyle(al.direction)}`}>
-                            {al.direction}
+                            {friendlyAction(al.direction)}
                           </span>
                           <span className="text-[11px] text-ink-3">{humanize(al.status)}</span>
                         </div>
-                        <p className="mt-0.5 truncate text-xs text-ink-3">{al.strategy_name}</p>
+                        <p className="mt-0.5 truncate text-xs text-ink-3">{friendlyStrategy(al.strategy_name)}</p>
                       </div>
                       <div className="shrink-0 text-right">
                         <div className="num text-[13px] text-ink">{fmtPrice(al.entry_price)}</div>

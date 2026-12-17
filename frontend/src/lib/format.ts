@@ -41,6 +41,27 @@ export function fmtPct(n: number | null | undefined, digits = 2): string {
   return `${n > 0 ? "+" : ""}${n.toFixed(digits)}%`;
 }
 
+/** Human-friendly age from a number of seconds: 45s, 12m ago, 3h ago, 2d ago. */
+export function fmtAge(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || Number.isNaN(seconds)) return "—";
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
+
+/** Translate internal market-session codes into simple phrases. */
+export function friendlySession(code: string | null | undefined): string {
+  if (!code) return "—";
+  const c = code.toUpperCase();
+  if (c.includes("WEEKEND")) return "Weekend · market closed";
+  if (c.includes("OUTSIDE")) return "Outside market hours";
+  if (c.includes("MORNING")) return "Morning active window";
+  if (c.includes("CLOSING")) return "Closing hour";
+  return humanize(code).replace(/Killzone/gi, "active window");
+}
+
 export function fmtTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -105,4 +126,63 @@ export function friendlyAction(action: string | null | undefined): string {
   if (a === "SELL") return "Bearish setup (research)";
   if (a === "WAIT") return "Wait / no setup";
   return humanize(action);
+}
+
+const STRATEGY_ACRONYMS: Record<string, string> = {
+  smc: "SMC",
+  ema: "EMA",
+  rsi: "RSI",
+  macd: "MACD",
+  vwap: "VWAP",
+  avwap: "AVWAP",
+  adx: "ADX",
+  atr: "ATR",
+  fvg: "FVG",
+  ict: "ICT",
+  htf: "HTF",
+  mtf: "MTF",
+  orb: "ORB",
+  bos: "BOS",
+  ai: "AI",
+};
+
+/** Turn internal strategy ids into readable names: ST_EMA20_PULLBACK -> EMA20 pullback. */
+export function friendlyStrategy(name: string | null | undefined): string {
+  if (!name) return "—";
+  const words = name
+    .replace(/^(ST|SWING|INTRADAY|SCALPING)_/i, "")
+    .split("_")
+    .filter(Boolean);
+  if (words.length === 0) return humanize(name);
+  const out = words.map((w, i) => {
+    const lower = w.toLowerCase();
+    if (STRATEGY_ACRONYMS[lower]) return STRATEGY_ACRONYMS[lower];
+    return i === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+  });
+  return out.join(" ");
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  AI_STRONG_BULLISH: "AI strong bullish",
+  AI_STRONG_BEARISH: "AI strong bearish",
+  SHORT_TERM_2_7D: "2–7 day ideas",
+  SCALPING_OPPORTUNITIES: "Quick trades",
+  INTRADAY_BREAKOUTS: "Same-day breakouts",
+  SWING_MOMENTUM: "Multi-week momentum",
+  SMC_BULLISH: "Big-player bullish",
+  LIQUIDITY_SWEEP_WATCH: "Liquidity sweep watch",
+  FVG_RETEST_WATCH: "Gap retest watch",
+  VOLUME_EXPLOSION: "Volume spike",
+  RELATIVE_STRENGTH_LEADERS: "Strong vs market",
+  REVERSAL_WATCH: "Reversal watch",
+  TWENTY_DAY_BREAKOUT: "20-day breakout",
+  FIFTY_TWO_WEEK_HIGH_WATCH: "52-week high watch",
+  LOW_RISK_OPPORTUNITY_WATCH: "Lower-risk watch",
+  HIGH_VOLATILITY_WARNING: "High volatility warning",
+};
+
+/** Plain-English label for a screener quick-pick category id. */
+export function friendlyCategory(id: string | null | undefined, fallback?: string | null): string {
+  if (!id) return fallback ? humanize(fallback) : "—";
+  return CATEGORY_LABELS[id] ?? (fallback ? humanize(fallback) : humanize(id));
 }

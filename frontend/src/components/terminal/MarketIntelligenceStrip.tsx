@@ -1,7 +1,7 @@
 "use client";
 
 import type { MarketOverview } from "@/types/market";
-import { fmtIndex, fmtPct, friendlyRegime, friendlyVixLabel, humanize, toneOf, toneText } from "@/lib/format";
+import { fmtAge, fmtIndex, fmtPct, friendlyRegime, friendlySession, friendlyVixLabel, humanize, toneOf, toneText } from "@/lib/format";
 import { HelpTip } from "./HelpTip";
 
 interface MarketIntelligenceStripProps {
@@ -68,9 +68,9 @@ export function MarketIntelligenceStrip({
           </span>
 
           <span className="flex items-center gap-1.5" title="Active market session window">
-            <span className="text-ink-3">Session</span>
-            <span className="text-ink">{humanize(overview.ict_killzone)}</span>
-            <HelpTip text="Time window during the trading day when volume and price moves are usually most active." />
+            <span className="text-ink-3">Market window</span>
+            <span className="text-ink">{friendlySession(overview.ict_killzone)}</span>
+            <HelpTip text="Time of day when buying and selling are usually most active." />
           </span>
 
           <span className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ${regimeTone}`}>
@@ -103,10 +103,8 @@ export function MarketIntelligenceStrip({
           </span>
 
           <span className="flex items-baseline gap-1.5">
-            <span className="text-ink-3">Data age</span>
-            <span className="num text-ink-2">
-              {dataAgeSeconds !== null ? `${Math.round(dataAgeSeconds)}s` : "—"}
-            </span>
+            <span className="text-ink-3">Updated</span>
+            <span className="num text-ink-2">{fmtAge(dataAgeSeconds)}</span>
           </span>
 
           {lastUpdated && (

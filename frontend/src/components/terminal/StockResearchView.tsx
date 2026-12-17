@@ -69,8 +69,27 @@ export function StockResearchView({
 
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-      {/* Left Watchlist */}
-      <div className="lg:col-span-2 lg:min-h-[540px] lg:max-h-[calc(100vh-145px)]">
+      {/* Mobile: stock browser stays folded so the chart comes first */}
+      <details className="group rounded-xl border border-line bg-panel lg:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
+          <span>
+            Browse stocks
+            <span className="ml-2 text-xs font-normal text-ink-3">{symbol}</span>
+          </span>
+          <span className="text-xs font-normal text-ink-3 group-open:hidden">Open</span>
+          <span className="hidden text-xs font-normal text-ink-3 group-open:inline">Close</span>
+        </summary>
+        <div className="h-[420px] border-t border-line p-2">
+          <WatchlistSidebar
+            instruments={instruments}
+            selectedSymbol={symbol}
+            onSelect={onSelectSymbol}
+          />
+        </div>
+      </details>
+
+      {/* Left Watchlist (desktop) */}
+      <div className="hidden lg:col-span-2 lg:row-span-2 lg:block lg:min-h-[540px] lg:max-h-[calc(100vh-145px)]">
         <WatchlistSidebar
           instruments={instruments}
           selectedSymbol={symbol}
@@ -78,7 +97,7 @@ export function StockResearchView({
         />
       </div>
 
-      {/* Center Research Workspace */}
+      {/* Center: company header and chart */}
       <div className="flex flex-col gap-3 lg:col-span-7">
         <StockCompanyHeader
           instrument={currentInst}
@@ -105,7 +124,26 @@ export function StockResearchView({
           loading={loadingSymbol}
           livePulsePrice={livePulsePrice}
         />
+      </div>
 
+      {/* Right: AI summary and trade plan (comes before advanced panels on mobile) */}
+      <div className="lg:col-span-3 lg:row-span-2 lg:min-h-[540px] lg:max-h-[calc(100vh-145px)]">
+        <SignalDetailPanel
+          signal={analysis?.signal ?? null}
+          smc={analysis?.smc ?? null}
+          ict={analysis?.ict ?? null}
+          mlPrediction={analysis?.ml_prediction ?? null}
+          mtfQuality={analysis?.mtf_alignment_quality}
+          mtfWeightedScore={analysis?.mtf_weighted_score}
+          selectedStrategyName={analysis?.selected_strategy?.strategy_name ?? null}
+          loading={loadingSymbol}
+          onExecutePaperTrade={onExecutePaperTrade}
+          onSaveToWatchlist={onSaveToWatchlist}
+        />
+      </div>
+
+      {/* Advanced panels under the chart */}
+      <div className="flex flex-col gap-3 lg:col-span-7">
         <StrategySetupsPanel
           selectedStrategy={analysis?.selected_strategy ?? null}
           selectionRationale={analysis?.strategy_selection_rationale ?? []}
@@ -122,22 +160,6 @@ export function StockResearchView({
         />
 
         <IndiaMarketPanel sectors={sectors} providers={providers} datasets={datasets} />
-      </div>
-
-      {/* Right AI Analysis & Signal Setup Panel */}
-      <div className="lg:col-span-3 lg:min-h-[540px] lg:max-h-[calc(100vh-145px)]">
-        <SignalDetailPanel
-          signal={analysis?.signal ?? null}
-          smc={analysis?.smc ?? null}
-          ict={analysis?.ict ?? null}
-          mlPrediction={analysis?.ml_prediction ?? null}
-          mtfQuality={analysis?.mtf_alignment_quality}
-          mtfWeightedScore={analysis?.mtf_weighted_score}
-          selectedStrategyName={analysis?.selected_strategy?.strategy_name ?? null}
-          loading={loadingSymbol}
-          onExecutePaperTrade={onExecutePaperTrade}
-          onSaveToWatchlist={onSaveToWatchlist}
-        />
       </div>
     </div>
   );

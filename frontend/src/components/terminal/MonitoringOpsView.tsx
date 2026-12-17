@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { HelpTip } from "./HelpTip";
 import { friendlyRegime } from "@/lib/format";
+import { quantApi } from "@/lib/api";
 import type {
   AlertPreferences,
   HorizonType,
@@ -73,6 +74,44 @@ export function MonitoringOpsView({
 
   const [prefDraft, setPrefDraft] = useState<Partial<AlertPreferences>>({});
   const effectivePrefs: Partial<AlertPreferences> = { ...preferences, ...prefDraft };
+
+  const [strategyHealth, setStrategyHealth] = useState<Record<string, unknown> | null>(null);
+  const [healthBusy, setHealthBusy] = useState<string | null>(null);
+  const [maintMsg, setMaintMsg] = useState<string | null>(null);
+  const [trainArch, setTrainArch] = useState("lstm");
+  const [archs, setArchs] = useState<string[]>(["lstm", "gru", "tcn", "cnn_lstm", "transformer", "tft"]);
+
+  const loadStrategyHealth = useCallback(async () => {
+    try {
+      setStrategyHealth(await quantApi.getStrategyHealth());
+    } catch {
+      setStrategyHealth(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStrategyHealth();
+    quantApi
+      .getMlArchitectures()
+      .then((res) => {
+        if (res.sequence_architectures?.length) setArchs(res.sequence_architectures);
+      })
+      .catch(() => {});
+  }, [loadStrategyHealth]);
+
+  const runTool = async (key: string, label: string, fn: () => Promise<unknown>) => {
+    setHealthBusy(key);
+    setMaintMsg(null);
+    try {
+      await fn();
+      setMaintMsg(`${label} finished.`);
+      await Promise.all([loadStrategyHealth(), Promise.resolve(onReloadAll())]);
+    } catch (err) {
+      setMaintMsg(`${label} failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setHealthBusy(null);
+    }
+  };
 
   const requestWebPush = async () => {
     if (typeof window === "undefined" || !("Notification" in window)) return;
@@ -182,6 +221,127 @@ export function MonitoringOpsView({
           </div>
         </div>
       )}
+
+      {/* Strategy health & maintenance tools */}
+      <div className="card-soft space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-accent">
+              Strategy health &amp; data tools
+            </h3>
+            <p className="text-xs text-ink-3">
+              Check if any past strategy did poorly and see which ideas the rules skipped.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={healthBusy === "health"}
+            onClick={() => void runTool("health", "Strategy health check", () => quantApi.runStrategyHealthCheck())}
+            className="rounded-lg border border-accent/40 bg-accent/15 px-3 py-1.5 text-xs font-medium text-accent transition hover:bg-accent/25 disabled:opacity-40"
+          >
+            {healthBusy === "health" ? "Checking…" : "Run health check now"}
+          </button>
+        </div>
+
+        {strategyHealth && (() => {
+          const total = Number(strategyHealth.total_ledger_entries ?? 0);
+          const arb = (strategyHealth.arbitration ?? {}) as Record<string, unknown>;
+          const disabled = (strategyHealth.disabled_strategies ?? {}) as Record<string, unknown>;
+          const lastCheck = strategyHealth.last_health_check_at ? fmtTs(String(strategyHealth.last_health_check_at)) : "Never";
+          return (
+            <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3 lg:grid-cols-6">
+              <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+                <div className="text-[10px] text-ink-3">Decisions recorded</div>
+                <div className="num mt-0.5 text-sm font-semibold text-ink">{total.toLocaleString("en-IN")}</div>
+              </div>
+              <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+                <div className="text-[10px] text-ink-3">Clear ideas sent</div>
+                <div className="num mt-0.5 text-sm font-semibold text-gain">{String(arb.delivered_directional ?? 0)}</div>
+              </div>
+              <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+                <div className="text-[10px] text-ink-3">Wait decisions</div>
+                <div className="num mt-0.5 text-sm font-semibold text-warn">{String(arb.wait_decisions ?? 0)}</div>
+              </div>
+              <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+                <div className="text-[10px] text-ink-3">Share of clear ideas</div>
+                <div className="num mt-0.5 text-sm font-semibold text-ink">{String(arb.delivery_rate_pct ?? "—")}%</div>
+              </div>
+              <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+                <div className="text-[10px] text-ink-3">Paused strategies</div>
+                <div className="num mt-0.5 text-sm font-semibold text-ink">{Object.keys(disabled).length}</div>
+              </div>
+              <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+                <div className="text-[10px] text-ink-3">Last check</div>
+                <div className="mt-0.5 text-xs font-semibold text-ink-2">{lastCheck}</div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {maintMsg && (
+          <div className="rounded border border-line bg-raised/60 px-2.5 py-1.5 text-xs text-ink-2">{maintMsg}</div>
+        )}
+
+        <details className="group rounded-lg border border-line bg-canvas/40">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs [&::-webkit-details-marker]:hidden">
+            <span className="font-medium text-ink">Data and AI tools</span>
+            <span className="text-ink-3 group-open:hidden">Show</span>
+            <span className="hidden text-ink-3 group-open:inline">Hide</span>
+          </summary>
+          <div className="flex flex-wrap items-center gap-2 border-t border-line p-3">
+            <button
+              type="button"
+              disabled={healthBusy !== null}
+              onClick={() => void runTool("bhav", "End-of-day data sync", () => quantApi.syncBhavcopy(30))}
+              className="rounded-md border border-line bg-raised/60 px-2.5 py-1 text-xs text-ink-2 hover:text-ink disabled:opacity-40"
+            >
+              {healthBusy === "bhav" ? "Syncing…" : "Sync NSE end-of-day data"}
+            </button>
+            <button
+              type="button"
+              disabled={healthBusy !== null}
+              onClick={() => void runTool("label", "Label finished predictions", () => quantApi.triggerMatureLabeling())}
+              className="rounded-md border border-line bg-raised/60 px-2.5 py-1 text-xs text-ink-2 hover:text-ink disabled:opacity-40"
+            >
+              {healthBusy === "label" ? "Labeling…" : "Label finished predictions"}
+            </button>
+            <button
+              type="button"
+              disabled={healthBusy !== null}
+              onClick={() => void runTool("universe", "Universe AI check", () => quantApi.runUniverseLearningCycle(false))}
+              className="rounded-md border border-line bg-raised/60 px-2.5 py-1 text-xs text-ink-2 hover:text-ink disabled:opacity-40"
+            >
+              {healthBusy === "universe" ? "Running…" : "Run universe AI check"}
+            </button>
+            <span className="flex items-center gap-1.5">
+              <select
+                aria-label="Model type"
+                value={trainArch}
+                onChange={(e) => setTrainArch(e.target.value)}
+                className="h-7 rounded-md border border-line bg-raised/60 px-1.5 text-xs text-ink-2"
+              >
+                {archs.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={healthBusy !== null}
+                onClick={() =>
+                  void runTool("train", `Train ${symbol} model`, () =>
+                    quantApi.trainModel(symbol, horizon, "NSE", trainArch)
+                  )
+                }
+                className="rounded-md border border-line bg-raised/60 px-2.5 py-1 text-xs text-ink-2 hover:text-ink disabled:opacity-40"
+              >
+                {healthBusy === "train" ? "Training…" : `Train model for ${symbol}`}
+              </button>
+            </span>
+          </div>
+        </details>
+      </div>
 
       {/* A & G. Configurable Scanning Intervals + Calendar Controls */}
       {status && (

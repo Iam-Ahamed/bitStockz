@@ -9,6 +9,7 @@ import {
   friendlyAction,
   friendlyAdxLabel,
   friendlyRsiLabel,
+  friendlyStrategy,
   humanize,
   toneOf,
   toneText,
@@ -196,7 +197,7 @@ export function StockCompanyHeader({
                     </td>
                     <td className="py-1.5 pr-3 text-ink-2">{humanize(hs.horizon)}</td>
                     <td className="max-w-[180px] truncate py-1.5 pr-3 text-ink-2">
-                      {hs.strategy_name || "Confluence"}
+                      {hs.strategy_name ? friendlyStrategy(hs.strategy_name) : "Confluence"}
                     </td>
                     <td className="num py-1.5 pr-3 text-right text-ink">
                       {fmtPrice(hs.risk_plan.entry_price)}

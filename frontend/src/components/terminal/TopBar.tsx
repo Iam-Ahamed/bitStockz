@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { ChevronDown, RefreshCw } from "lucide-react";
 import type {
   FreshnessStatus,
   HealthResponse,
@@ -76,9 +76,7 @@ function Segmented<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(o.id)}
             className={`rounded-md px-2.5 py-1 text-xs transition-colors ${mono ? "num" : ""} ${
-              active
-                ? "bg-raised font-medium text-ink"
-                : "text-ink-3 hover:text-ink-2"
+              active ? "bg-raised font-medium text-ink" : "text-ink-3 hover:text-ink-2"
             }`}
           >
             {o.label}
@@ -124,12 +122,15 @@ function CompactSelect<T extends string>({
   );
 }
 
-function StatusDot({ ok, label, title }: { ok: boolean; label: string; title: string }) {
+function StatusRow({ ok, label, detail }: { ok: boolean; label: string; detail: string }) {
   return (
-    <span title={title} aria-label={title} className="flex items-center gap-1.5">
-      <span className={`h-1.5 w-1.5 rounded-full ${ok ? "bg-gain" : "bg-loss"}`} />
-      <span className="text-ink-3">{label}</span>
-    </span>
+    <div className="flex items-center justify-between gap-3">
+      <span className="flex items-center gap-1.5 text-ink-2">
+        <span className={`h-1.5 w-1.5 rounded-full ${ok ? "bg-gain" : "bg-loss"}`} />
+        {label}
+      </span>
+      <span className="text-ink-3">{detail}</span>
+    </div>
   );
 }
 
@@ -152,6 +153,9 @@ export function TopBar({
   const section = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
   const pgOk = health?.postgres.healthy ?? false;
   const redisOk = health?.redis.healthy ?? false;
+  const freshLabel = FRESHNESS_LABEL[freshnessStatus] ?? freshnessStatus;
+  const streamLabel =
+    wsState === "reconnecting" ? "Reconnecting" : wsConnected ? "Live" : "Offline";
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur">
@@ -164,14 +168,9 @@ export function TopBar({
         </div>
 
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto 2xl:hidden">
+          <CompactSelect label="Style" options={HORIZONS} value={horizon} onChange={onHorizonChange} />
           <CompactSelect
-            label="Horizon"
-            options={HORIZONS}
-            value={horizon}
-            onChange={onHorizonChange}
-          />
-          <CompactSelect
-            label="Timeframe"
+            label="Chart time"
             options={TIMEFRAMES.map((tf) => ({ id: tf, label: tf }))}
             value={timeframe}
             onChange={onTimeframeChange}
@@ -201,55 +200,38 @@ export function TopBar({
           className="flex items-center gap-2 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-canvas transition hover:brightness-110 disabled:opacity-60"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          {refreshStepLabel || "Refresh"}
+          {loading ? "Refreshing…" : "Refresh"}
         </button>
 
-        <div
-          className="flex items-center gap-3 rounded-lg bg-panel px-3 py-1.5 text-xs ring-1 ring-line"
-          title={`Feed: ${FRESHNESS_LABEL[freshnessStatus] ?? freshnessStatus} via ${dataSource}${
-            lastUpdated ? `. Updated ${new Date(lastUpdated).toLocaleString("en-IN")}` : ""
-          }`}
-        >
-          <span className="flex items-center gap-1.5 font-medium text-ink">
+        <details className="group relative">
+          <summary
+            className="flex cursor-pointer list-none items-center gap-2 rounded-lg bg-panel px-3 py-1.5 text-xs ring-1 ring-line [&::-webkit-details-marker]:hidden"
+            title={`Feed: ${freshLabel} via ${dataSource}${
+              lastUpdated ? `. Updated ${new Date(lastUpdated).toLocaleString("en-IN")}` : ""
+            }`}
+          >
             <span
               className={`h-2 w-2 rounded-full ${FRESHNESS_DOT[freshnessStatus] ?? "bg-loss"} ${
                 freshnessStatus === "LIVE" && wsConnected ? "animate-pulse" : ""
               }`}
             />
-            {FRESHNESS_LABEL[freshnessStatus] ?? freshnessStatus}
-          </span>
-          <span className="num hidden text-ink-3 xl:inline">{dataSource}</span>
-          <span className="h-3 w-px bg-line" />
-          <StatusDot
-            ok={pgOk}
-            label="Database"
-            title={`PostgreSQL: ${pgOk ? "connected" : health?.postgres.detail || "offline"}`}
-          />
-          <StatusDot
-            ok={redisOk}
-            label="Cache"
-            title={`Redis: ${redisOk ? "connected" : health?.redis.detail || "offline"}`}
-          />
-          <StatusDot
-            ok={wsConnected}
-            label={
-              wsState === "reconnecting"
-                ? "Reconnecting"
-                : wsState === "offline"
-                  ? "Offline"
-                  : wsConnected
-                    ? "Stream"
-                    : "Offline"
-            }
-            title={
-              wsState === "reconnecting"
-                ? "WebSocket reconnecting"
-                : wsConnected
-                  ? "WebSocket connected"
-                  : "WebSocket offline"
-            }
-          />
-        </div>
+            <span className="font-medium text-ink">{freshLabel}</span>
+            <ChevronDown className="h-3.5 w-3.5 text-ink-3 transition group-open:rotate-180" />
+          </summary>
+          <div className="absolute right-0 top-full z-50 mt-1.5 w-64 space-y-1.5 rounded-lg border border-line bg-raised p-3 text-xs shadow-xl shadow-black/40">
+            <StatusRow ok={wsConnected} label="Live stream" detail={streamLabel} />
+            <StatusRow ok={pgOk} label="Database" detail={pgOk ? "Connected" : "Offline"} />
+            <StatusRow ok={redisOk} label="Cache" detail={redisOk ? "Connected" : "Offline"} />
+            <div className="border-t border-line pt-1.5 text-ink-3">
+              <div>
+                Source: <span className="num text-ink-2">{dataSource}</span>
+              </div>
+              {lastUpdated && (
+                <div>Updated: {new Date(lastUpdated).toLocaleString("en-IN")}</div>
+              )}
+            </div>
+          </div>
+        </details>
       </div>
     </header>
   );
