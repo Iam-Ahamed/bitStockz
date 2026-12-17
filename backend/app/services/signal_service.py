@@ -308,6 +308,7 @@ class SignalService:
         # One lock per identical scan request so concurrent callers share the work.
         self._scan_locks: Dict[tuple, asyncio.Lock] = {}
         self._recent_signals: List[SignalOut] = []
+        self._recent_hydrated: bool = False
         # Recent signals are shared state: API and workers must see the same feed.
         self._recent_store = get_state_store(
             "recent_signals", Path(__file__).resolve().parents[2] / "data" / "recent_signals.json"
@@ -351,17 +352,20 @@ class SignalService:
         return df
 
     def _record_recent_signal(self, signal: SignalOut) -> None:
+        self._hydrate_recent_signals()
         self._recent_signals = record_recent_signal(self._recent_signals, self._recent_store, signal)
 
     def _hydrate_recent_signals(self) -> None:
         """Load the shared recent-signal feed when this process has not seen one yet."""
+        if self._recent_hydrated:
+            return
+        self._recent_hydrated = True
         restored = hydrate_recent_signals(self._recent_store)
         if restored:
             self._recent_signals = restored
 
     def get_recent_signals(self, symbol: Optional[str] = None, limit: int = 25) -> List[SignalOut]:
-        if not self._recent_signals:
-            self._hydrate_recent_signals()
+        self._hydrate_recent_signals()
         items = self._recent_signals
         if symbol:
             sym_u = symbol.strip().upper()
@@ -686,7 +690,7 @@ class SignalService:
         signal.invalidation_condition = inval_cond
         signal.signal_status = tracked.status
         signal.is_duplicate = is_dup
-        meta = self.data_engine.last_fetch_meta or {}
+        meta = snapshot.primary_meta or self.data_engine.last_fetch_meta or {}
         meta_prov = str(meta.get("provider_name", "")).lower()
         _, is_delayed, freshness_label = freshness_state(None, meta)
         is_delayed = bool(is_delayed or is_stale)
