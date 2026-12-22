@@ -50,7 +50,7 @@ FEATURE_COLUMNS = [
 # wick rejection ratios, volatility expansion, and Kaufman trend efficiency.
 CLEAN_FEATURE_SCHEMA_VERSION = "v2"
 
-FEATURE_COLUMNS = [
+CLEAN_FEATURE_COLUMNS = [
     "ret_1",
     "ret_2",
     "ret_3",

@@ -176,6 +176,8 @@ def build_analysis_snapshot(
     sector_momentum_pct: float = 0.0,
     timeframe_override: Optional[str] = None,
     preloaded_enriched: Optional[pd.DataFrame] = None,
+    preloaded_technical: Optional[Dict[str, Any]] = None,
+    preloaded_regime_info: Optional[Dict[str, Any]] = None,
 ) -> AnalysisSnapshot:
     """Build the one canonical snapshot used by both the screener and the detail page.
 
@@ -211,13 +213,16 @@ def build_analysis_snapshot(
         and preloaded_enriched.index.equals(df.index)
         else _tech_engine.compute_dataframe(df, benchmark_df=benchmark_df)
     )
-    technical = _tech_engine.summarize(enriched)
+    technical = preloaded_technical if preloaded_technical is not None else _tech_engine.summarize(enriched)
     price_action = _pa_engine.analyze(enriched)
     smc = _smc_engine.analyze(enriched)
     ict = _ict_engine.analyze(enriched)
 
-    regime_source = benchmark_df if benchmark_df is not None and not benchmark_df.empty else df
-    regime_info = _intel_engine.classify_regime(_tech_engine.compute_dataframe(regime_source))
+    if preloaded_regime_info is not None:
+        regime_info = preloaded_regime_info
+    else:
+        regime_source = benchmark_df if benchmark_df is not None and not benchmark_df.empty else df
+        regime_info = _intel_engine.classify_regime(_tech_engine.compute_dataframe(regime_source))
     regime = str(regime_info.get("regime", "SIDEWAYS_MARKET"))
 
     if timeframe_override and primary_tf != profile["timeframe"]:

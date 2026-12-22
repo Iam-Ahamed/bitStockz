@@ -48,6 +48,23 @@ export function fmtTime(iso: string | null | undefined): string {
   return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 }
 
+export function fmtDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function fmtProb(n: number | null | undefined, digits = 0): string {
+  if (n === null || n === undefined) return "—";
+  return `${(n * 100).toFixed(digits)}%`;
+}
+
 export const FRESHNESS_LABEL: Record<string, string> = {
   LIVE: "Live",
   DELAYED: "Delayed",

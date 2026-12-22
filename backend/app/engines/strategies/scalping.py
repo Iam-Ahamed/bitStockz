@@ -11,10 +11,6 @@ from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategyS
 IST = ZoneInfo("Asia/Kolkata")
 
 
-def _htf_ok(direction: str, htf_bias: str) -> bool:
-    return htf_bias == "NEUTRAL" or htf_bias == direction
-
-
 class ScalpingExecutionAnalyzer:
     """Evaluates NSE intraday spread, turnover liquidity, slippage & statutory round-trip costs."""
 
@@ -82,32 +78,20 @@ class _BaseScalpStrategy(BaseStrategy):
             rr_t2=2.4,
         )
         feas = ScalpingExecutionAnalyzer.evaluate_feasibility(ctx, entry, t1)
-        exp_ret, rr, sl_dist = self._risk_metrics(entry, sl, t1)
-        vol_ok = float(t["relative_volume"]) >= 1.15
-        htf_ok = _htf_ok(direction, ctx.htf_bias)
-        final_conf = confirmed and bool(feas["feasible"])
-        conf_score = min(95.0, base_conf + (8.0 if vol_ok else 0.0) + (8.0 if htf_ok else 0.0) - (20.0 if not feas["feasible"] else 0.0))
-        return StrategySetup(
-            strategy_name=self.strategy_name,
-            detection_timestamp=ctx.enriched_df.index[-1].isoformat(),
-            timeframe=ctx.timeframe,
-            direction=direction,
-            confirmed=final_conf,
-            confidence_score=max(10.0, conf_score),
-            entry_condition=entry_cond,
-            entry_price=entry,
-            invalidating_condition=inval_cond,
-            stop_loss_reference=sl,
-            target_reference=t1,
-            target_2_reference=t2,
-            volume_confirmation=vol_ok,
-            higher_timeframe_confirmation=htf_ok,
-            historical_performance=self.evaluate_historical_performance(ctx.enriched_df, sigs, holding_bars=4),
-            horizon=self.horizon,
-            expected_holding_period=self.holding_period,
-            expected_return_pct=exp_ret,
-            risk_reward_ratio=rr,
-            stop_loss_distance_pct=sl_dist,
+        return self._finalize_setup(
+            ctx,
+            direction,
+            sigs,
+            entry_cond,
+            inval_cond,
+            base_conf,
+            confirmed=confirmed and bool(feas["feasible"]),
+            holding_bars=4,
+            vol_threshold=1.15,
+            htf_bonus=8.0,
+            min_conf=10.0,
+            levels=(sl, t1, t2),
+            extra_conf_delta=0.0 if feas["feasible"] else -20.0,
             execution_feasibility=feas,
         )
 

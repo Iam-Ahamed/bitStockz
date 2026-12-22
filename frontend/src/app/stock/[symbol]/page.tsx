@@ -2,20 +2,17 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { MarketIntelligenceStrip } from "@/components/terminal/MarketIntelligenceStrip";
 import { StockResearchView } from "@/components/terminal/StockResearchView";
 import { TopBar } from "@/components/terminal/TopBar";
 import { useMarketStream } from "@/hooks/useMarketStream";
 import { useSymbolWorkspace } from "@/hooks/useSymbolWorkspace";
+import { useTerminalMeta } from "@/hooks/useTerminalMeta";
 import { quantApi } from "@/lib/api";
 import type {
   FreshnessStatus,
-  HealthResponse,
   HorizonType,
-  InstrumentItem,
-  MarketOverview,
-  ProviderCapability,
   TerminalTab,
 } from "@/types/market";
 
@@ -29,10 +26,7 @@ export default function StockDetailPage() {
   const [horizon, setHorizon] = useState<HorizonType>("short_term");
   const [timeframe, setTimeframe] = useState("1d");
 
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [overview, setOverview] = useState<MarketOverview | null>(null);
-  const [instruments, setInstruments] = useState<InstrumentItem[]>([]);
-  const [providers, setProviders] = useState<ProviderCapability[]>([]);
+  const { health, overview, instruments, providers, loadMeta } = useTerminalMeta();
   const [refreshing, setRefreshing] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -57,25 +51,9 @@ export default function StockDetailPage() {
     setSymbol(initialSym);
   }, [initialSym]);
 
-  const loadMeta = useCallback(async () => {
-    const [h, inst, ov, prov] = await Promise.allSettled([
-      quantApi.getHealth(),
-      quantApi.getInstruments(),
-      quantApi.getOverview(),
-      quantApi.getProviders(),
-    ]);
-    if (h.status === "fulfilled") setHealth(h.value);
-    if (inst.status === "fulfilled") setInstruments(inst.value);
-    if (ov.status === "fulfilled") {
-      setOverview(ov.value);
-      setLastUpdated(ov.value.last_successful_update);
-    }
-    if (prov.status === "fulfilled") setProviders(prov.value);
-  }, [setLastUpdated]);
-
   useEffect(() => {
-    loadMeta();
-  }, [loadMeta]);
+    void loadMeta((ov) => setLastUpdated(ov.last_successful_update));
+  }, [loadMeta, setLastUpdated]);
 
   const { wsState, wsConnected, livePulsePrice } = useMarketStream(symbol, timeframe, exchange, {
     onQuotePulse: (msg) => {

@@ -1,91 +1,177 @@
-"""Screener pipeline runner extracted from SignalService (zero behavior change)."""
+"""Screener pipeline runner."""
 
-"""Signal & Analysis Orchestration Service uniting all engines, screener, ranking & deduplication."""
-
-import asyncio
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
-from app.services.signal_overlays import build_confirmed_overlays
-from app.services.signal_persistence import (
-    hydrate_recent_signals,
-    record_recent_signal,
-    save_signal_to_db,
-)
-from app.engines.alerts.notifier import AlertNotificationEngine, get_shared_alert_engine
-from app.engines.arbitration import SignalArbiter
 from app.engines.analysis.snapshot import (
-    DIAGNOSTIC_TIMEFRAMES,
     build_analysis_snapshot,
     get_horizon_profile,
 )
-from app.engines.backtesting.engine import BacktestingEngine
-from app.engines.data_ingestion.event_guard import EventAndCorporateActionGuard
-from app.engines.data_ingestion.indian_stock_data import get_shared_data_engine
 from app.engines.data_ingestion.source import supports_live_batch_fetch
-from app.engines.ict.ict_strategy import ICTStrategyEngine
-from app.engines.market_intelligence.catalyst_ai import CatalystAIEngine
-from app.engines.market_intelligence.intelligence import MarketIntelligenceEngine
-from app.engines.ml.predictor import MLPredictionEngine
-from app.engines.mtf.analyzer import MultiTimeframeEngine
-from app.engines.price_action.detector import PriceActionEngine
 from app.engines.screener.categories import classify_screener_categories
 from app.engines.screener.eligibility import StockEligibilityFilter
 from app.engines.screener.portfolio_constraints import apply_portfolio_constraints
-from app.engines.screener.ranking import RiskAdjustedRankingEngine
-from app.engines.screener.screener import StockScreeningEngine
 from app.engines.screener.validation import validate_scan_rows
-from app.engines.signals.deduplicator import SignalDuplicateController
-from app.engines.signals.explainer import AIExplanationEngine
-from app.engines.signals.generator import SignalGenerationEngine
-from app.engines.smc.smart_money import SmartMoneyConceptsEngine
 from app.engines.strategies.base import StrategyContext
-from app.engines.strategies.registry import StrategyRegistry
-from app.engines.strategies.selector import DynamicStrategySelector
-from app.engines.technical.indicators import TechnicalAnalysisEngine
-from app.models.instrument import Instrument
-from app.models.signal import TradingSignal
 from app.schemas.screener import ExcludedStockOut, ScreenerItem, ScreenerResponse
-from app.services.decision_ledger import get_shared_decision_ledger
-from app.services.portfolio_service import get_shared_portfolio_service
-from app.services.state_store import get_state_store
-from app.schemas.signal import (
-    BacktestSummaryOut,
-    ChartLevelOut,
-    ChartMarkerOut,
-    ChartOverlaysOut,
-    ChartPointOut,
-    ChartZoneOut,
-    HorizonType,
-    MTFAlignmentItem,
-    RiskPlanOut,
-    SignalAction,
-    SignalOut,
-    StockAnalysisResponse,
-    StrategySetupOut,
+from app.schemas.signal import HorizonType, SignalAction
+from app.services.signal_presets import (
+    HORIZON_DEFAULT_TIMEFRAME,
+    HORIZON_HOLDING_PERIOD,
+    classify_decision_tier,
+    freshness_state,
+    resolve_scanner_preset,
 )
 
 logger = get_logger(__name__)
 
 
+def _filter_rank_and_constrain(
+    service,
+    items: List[ScreenerItem],
+    *,
+    closes_by_symbol: Optional[Dict[str, pd.Series]],
+    action_filter: Optional[SignalAction],
+    category_filter: Optional[str],
+    sector_filter: Optional[str],
+    market_cap_filter: Optional[str],
+    strategy_filter: Optional[str],
+    holding_period_filter: Optional[str],
+    regime_filter: Optional[str],
+    min_expected_return: Optional[float],
+    min_rr: Optional[float],
+    min_reliability: Optional[float],
+    min_rel_volume: Optional[float],
+) -> List[ScreenerItem]:
+    """Apply user filters, rank candidates, and enforce portfolio correlation/sector caps."""
+    ranked = service.screener_engine.filter_and_rank(
+        items=items,
+        action_filter=action_filter,
+        category_filter=category_filter,
+        sector_filter=sector_filter,
+        market_cap_filter=market_cap_filter,
+        strategy_filter=strategy_filter,
+        holding_period_filter=holding_period_filter,
+        regime_filter=regime_filter,
+        min_expected_return=min_expected_return,
+        min_rr=min_rr,
+        min_reliability=min_reliability,
+        min_rel_volume=min_rel_volume,
+    )
+    return apply_portfolio_constraints(ranked, closes_by_symbol=closes_by_symbol)
 
-from app.services.signal_service import (
-    HORIZON_DEFAULT_TIMEFRAME,
-    HORIZON_HOLDING_PERIOD,
-    assert_strategy_ownership,
-    classify_decision_tier,
-    freshness_state,
-    resolve_scanner_preset,
-)
+
+def _flush_decision_ledger(service, ledger_pending: List[Any]) -> None:
+    """Persist pending screener decisions in one batch write."""
+    if not ledger_pending:
+        return
+    try:
+        record_many = getattr(service.decision_ledger, "record_decisions", None)
+        if callable(record_many):
+            record_many(ledger_pending, data_source="screener_batch")
+        else:
+            for sig in ledger_pending:
+                service.decision_ledger.record_decision(sig, data_source="screener_batch")
+    except Exception:
+        logger.exception("screener_decision_ledger_write_failed", decisions=len(ledger_pending))
+
+
+def _enrich_ranked_with_ai(
+    service,
+    ranked: List[ScreenerItem],
+    horizon: HorizonType,
+    total_scanned: int,
+) -> tuple[Optional[str], List[Dict[str, Any]]]:
+    """Fetch cached catalyst sentiment for top candidates and rank them with the LLM ranker."""
+    if not ranked:
+        return None, []
+
+    top_for_ai = sorted(
+        ranked,
+        key=lambda x: (
+            1 if x.action in (SignalAction.BUY, SignalAction.SELL) else 0,
+            float(x.ranking_score or 0.0),
+        ),
+        reverse=True,
+    )[:18]
+
+    def _fetch_cat(it: ScreenerItem) -> tuple[str, Dict[str, Any]]:
+        try:
+            return it.symbol, service.catalyst_engine.analyze(it.symbol, exchange=it.exchange, use_llm=False)
+        except Exception:
+            return it.symbol, {}
+
+    cat_by_sym: Dict[str, Dict[str, Any]] = {}
+    with ThreadPoolExecutor(max_workers=min(6, len(top_for_ai))) as cat_pool:
+        for sym_k, cat_res in cat_pool.map(_fetch_cat, top_for_ai):
+            cat_by_sym[sym_k] = cat_res
+
+    ai_payload = []
+    for it in top_for_ai:
+        c_info = cat_by_sym.get(it.symbol, {})
+        it.catalyst_sentiment = c_info.get("sentiment_score")
+        it.catalyst_event_risk = c_info.get("event_risk")
+        ai_payload.append(
+            {
+                "symbol": it.symbol,
+                "action": it.action.value,
+                "decision_tier": it.decision_tier,
+                "strategy_name": it.strategy_name,
+                "ranking_score": it.ranking_score,
+                "calibrated_ml_probability": it.calibrated_ml_probability,
+                "prob_target1_before_sl": it.prob_target1_before_sl,
+                "risk_reward_ratio": it.risk_reward_ratio,
+                "mtf_alignment": it.mtf_alignment_summary,
+                "rsi_14": it.rsi_14,
+                "relative_volume": it.relative_volume,
+                "regime": it.regime,
+                "catalyst_sentiment": it.catalyst_sentiment,
+                "catalyst_event_risk": it.catalyst_event_risk,
+                "catalyst_summary": c_info.get("catalyst_summary"),
+            }
+        )
+
+    llm_rank_res = service.catalyst_engine.rank_screener_candidates(
+        ai_payload,
+        horizon=horizon.value,
+        total_scanned=total_scanned,
+    )
+    ai_market_summary = llm_rank_res.get("market_summary")
+    rank_map = llm_rank_res.get("rankings") or {}
+    for it in ranked:
+        r_info = rank_map.get(it.symbol.upper())
+        if r_info:
+            it.ai_rank = r_info.get("ai_rank")
+            it.ai_conviction_score = r_info.get("ai_conviction_score")
+            it.ai_pick_rationale = r_info.get("ai_pick_rationale")
+    ranked.sort(
+        key=lambda x: (
+            1 if x.action in (SignalAction.BUY, SignalAction.SELL) else 0,
+            -(x.ai_rank if x.ai_rank is not None else 9999),
+            float(x.ai_conviction_score if x.ai_conviction_score is not None else x.ranking_score),
+        ),
+        reverse=True,
+    )
+    ai_top_picks = [
+        {
+            "symbol": it.symbol,
+            "action": it.action.value,
+            "ai_rank": it.ai_rank,
+            "ai_conviction_score": it.ai_conviction_score,
+            "ai_pick_rationale": it.ai_pick_rationale,
+            "calibrated_ml_probability": it.calibrated_ml_probability,
+            "risk_reward_ratio": it.risk_reward_ratio,
+        }
+        for it in ranked[:5]
+        if it.ai_rank is not None
+    ]
+    return ai_market_summary, ai_top_picks
 
 
 def run_screener_sync(
@@ -107,8 +193,12 @@ def run_screener_sync(
     limit: int = 12,
     preset: Optional[str] = None,
     max_deep_candidates: Optional[int] = None,
-) -> ScreenerResponse:
-    """Scan eligible Indian equities via parallel batch fetch, cached benchmarks & fast ML inference."""
+    cache_only: bool = False,
+) -> Optional[ScreenerResponse]:
+    """Scan eligible Indian equities via parallel batch fetch, cached benchmarks & fast ML inference.
+
+    With cache_only=True, return the cached result or None on a miss. No scan is started.
+    """
     t_scan_start = time.perf_counter()
     resolved = resolve_scanner_preset(
         preset,
@@ -146,6 +236,15 @@ def run_screener_sync(
         candidates = [c for c in candidates if (c.market_cap_tier or "").lower() == mc_l]
 
     use_funnel = len(candidates) > 80
+    settings = get_settings()
+    if max_deep_candidates is not None:
+        # An explicit cap from the caller (e.g. the lightweight dashboard preview) must
+        # override the universe floor; otherwise a 20-symbol preview still runs 80+.
+        deep_cap = max(1, int(max_deep_candidates))
+        MAX_STAGE2_DEEP = deep_cap
+    else:
+        deep_cap = max(1, int(settings.SCREENER_MAX_DEEP_CANDIDATES))
+        MAX_STAGE2_DEEP = max(deep_cap, 300 if universe.upper() == "NIFTY300" else 80)
     cache_key = (
         horizon.value,
         universe.upper(),
@@ -154,13 +253,16 @@ def run_screener_sync(
         (market_cap_filter or "").strip().lower(),
         (action_filter.value if (use_funnel and action_filter is not None) else ""),
         (category_filter.upper() if (use_funnel and category_filter) else ""),
+        int(MAX_STAGE2_DEEP),
     )
     now_utc = datetime.now(timezone.utc)
     if unmocked_batch and cache_key in service._screener_scan_cache:
         cached_at, bundle = service._screener_scan_cache[cache_key]
         if (now_utc - cached_at).total_seconds() < 300.0:
-            ranked = service.screener_engine.filter_and_rank(
-                items=bundle["items"],
+            ranked = _filter_rank_and_constrain(
+                service,
+                bundle["items"],
+                closes_by_symbol=bundle.get("closes"),
                 action_filter=action_filter,
                 category_filter=category_filter,
                 sector_filter=sector_filter,
@@ -173,7 +275,6 @@ def run_screener_sync(
                 min_reliability=min_reliability,
                 min_rel_volume=min_rel_volume,
             )
-            ranked = apply_portfolio_constraints(ranked, closes_by_symbol=bundle.get("closes"))
             return ScreenerResponse(
                 horizon=horizon,
                 timeframe=tf,
@@ -190,6 +291,8 @@ def run_screener_sync(
                 validation=bundle.get("validation"),
                 gate_histogram=bundle.get("gate_histogram", {}),
             )
+    if cache_only:
+        return None
 
     batch_items = [(inst.symbol, inst.exchange) for inst in candidates]
     profile = get_horizon_profile(horizon.value)
@@ -197,12 +300,19 @@ def run_screener_sync(
     # Warm the benchmark regime + sector momentum benchmarks concurrently with the
     # (much longer) universe fetch instead of paying for them one-by-one afterwards.
     sector_names = sorted({inst.sector for inst in candidates if inst.sector})
-    settings = get_settings()
+
+    def _load_benchmark() -> tuple[Optional[pd.DataFrame], Dict[str, Any]]:
+        bench_df = service._get_cached_nifty_df()
+        bench_regime = service.intel_engine.classify_regime(
+            service.tech_engine.compute_dataframe(bench_df) if bench_df is not None else pd.DataFrame()
+        )
+        return bench_df, bench_regime
+
     prewarm_pool = ThreadPoolExecutor(
         max_workers=max(1, min(settings.SCREENER_FETCH_WORKERS, len(sector_names) + 1))
     )
     sector_futs = [prewarm_pool.submit(service._get_sector_momentum_pct, sec) for sec in sector_names]
-    nifty_fut = prewarm_pool.submit(service._get_cached_nifty_df)
+    bench_fut = prewarm_pool.submit(_load_benchmark)
     try:
         batch_reports = service.data_engine.fetch_batch_ohlcv(
             items=batch_items,
@@ -212,7 +322,7 @@ def run_screener_sync(
             enforce_freshness=True,
             max_workers=settings.SCREENER_FETCH_WORKERS,
         )
-        nifty_df = nifty_fut.result()
+        nifty_df, regime_info = bench_fut.result()
         for fut in sector_futs:
             fut.result()
     finally:
@@ -226,9 +336,6 @@ def run_screener_sync(
         seconds=round(time.perf_counter() - t_scan_start, 1),
     )
 
-    regime_info = service.intel_engine.classify_regime(
-        service.tech_engine.compute_dataframe(nifty_df) if nifty_df is not None else pd.DataFrame()
-    )
     regime = regime_info["regime"]
     breadth_pct = service._get_cached_breadth_pct()
 
@@ -257,8 +364,9 @@ def run_screener_sync(
                 elig.eligible = False
                 elig.reason = "Consolidation range not met"
                 return (inst, elig, None, None, 0.0, 0.0, 0.0)
-        enriched = service.tech_engine.compute_dataframe(df, benchmark_df=nifty_df)
-        tech = service.tech_engine.summarize(enriched)
+        # Cheap stage-1 features only: full technical enrichment runs just for the
+        # top deep candidates below, not every symbol in the universe.
+        tech = service.tech_engine.stage1_screen_features(df)
         roc10 = float(tech.get("roc_10", 0.0))
         rel_vol = float(tech.get("relative_volume", 1.0))
         adx = float(tech.get("adx_14", 15.0))
@@ -267,9 +375,10 @@ def run_screener_sync(
         bull_score = roc10 * 2.0 + trend_dir * 8.0 + (rsi - 50.0) * 0.25 + min(rel_vol, 4.0) * 6.0 + adx * 0.25
         bear_score = -roc10 * 2.0 - trend_dir * 8.0 + (50.0 - rsi) * 0.25 + min(rel_vol, 4.0) * 6.0 + adx * 0.25
         activity_score = abs(roc10) * 1.5 + min(rel_vol, 6.0) * 14.0 + min(elig.avg_daily_turnover_cr, 500.0) * 0.03
-        return (inst, elig, enriched, tech, bull_score, bear_score, activity_score)
+        return (inst, elig, df, tech, bull_score, bear_score, activity_score)
 
     stage1_workers = max(1, min(settings.SCREENER_STAGE1_WORKERS, len(candidates)))
+    t_stage1 = time.perf_counter()
     with ThreadPoolExecutor(max_workers=stage1_workers) as pool:
         for res1 in pool.map(_stage1_eval, candidates):
             inst, elig, enriched, tech, bull_s, bear_s, act_s = res1
@@ -283,15 +392,12 @@ def run_screener_sync(
                 )
             else:
                 stage1_eligible.append((inst, elig, enriched, tech, bull_s, bear_s, act_s))
+    stage1_seconds = time.perf_counter() - t_stage1
 
     # Two-Stage Screener Funnel: for broad universes, select the top balanced candidates
     # for the full AI/ML evaluation. The cap is configurable because every stock above it
-    # can never produce a signal, however good its setup is.
-    deep_cap = int(
-        max_deep_candidates
-        or get_settings().SCREENER_MAX_DEEP_CANDIDATES
-    )
-    MAX_STAGE2_DEEP = max(deep_cap, 300 if universe.upper() == "NIFTY300" else 80)
+    # can never produce a signal, however good its setup is. `MAX_STAGE2_DEEP` was resolved
+    # above and is part of the cache key.
     if len(stage1_eligible) > MAX_STAGE2_DEEP:
         seen_deep: set[tuple[str, str]] = set()
         promoted: List[tuple] = []
@@ -299,6 +405,8 @@ def run_screener_sync(
         def _add_top(sorted_rows: List[tuple], cap: int) -> None:
             added = 0
             for row in sorted_rows:
+                if len(promoted) >= MAX_STAGE2_DEEP:
+                    break
                 key = (row[0].symbol, row[0].exchange)
                 if key in seen_deep:
                     continue
@@ -312,7 +420,11 @@ def run_screener_sync(
         by_bear = sorted(stage1_eligible, key=lambda r: r[5], reverse=True)
         by_act = sorted(stage1_eligible, key=lambda r: r[6], reverse=True)
 
-        side_share = max(32, MAX_STAGE2_DEEP // 4)
+        side_share = (
+            max(2, MAX_STAGE2_DEEP // 4)
+            if MAX_STAGE2_DEEP < 32
+            else max(32, MAX_STAGE2_DEEP // 4)
+        )
         if action_filter == SignalAction.BUY:
             _add_top(by_bull, max(60, side_share))
             _add_top(by_act, MAX_STAGE2_DEEP)
@@ -327,6 +439,23 @@ def run_screener_sync(
     else:
         deep_candidates = stage1_eligible
 
+    t_deep_enrich = time.perf_counter()
+    if deep_candidates:
+        # Full technical enrichment is expensive; only the shortlisted deep candidates
+        # need every indicator for the canonical analysis snapshot.
+        def _enrich_deep(row):
+            inst, elig, raw_df, _light_tech, bull_s, bear_s, act_s = row
+            enriched = service.tech_engine.compute_dataframe(raw_df, benchmark_df=nifty_df)
+            tech = service.tech_engine.summarize(enriched)
+            return (inst, elig, enriched, tech, bull_s, bear_s, act_s)
+
+        with ThreadPoolExecutor(
+            max_workers=max(1, min(settings.SCREENER_STAGE1_WORKERS, len(deep_candidates)))
+        ) as pool:
+            deep_candidates = list(pool.map(_enrich_deep, deep_candidates))
+    deep_enrich_seconds = time.perf_counter() - t_deep_enrich
+
+    t_cross = time.perf_counter()
     if deep_candidates and tf == "1d":
         cs_panel = {
             row[0].symbol: row[2]
@@ -339,10 +468,13 @@ def run_screener_sync(
             (row[0], row[1], cs_enriched.get(row[0].symbol, row[2]), row[3], row[4], row[5], row[6])
             for row in deep_candidates
         ]
+    cross_seconds = time.perf_counter() - t_cross
 
     def _stage2_eval(row):
-        inst, elig, stage1_enriched, _stage1_tech, _, _, _ = row
+        inst, elig, stage1_enriched, stage1_tech, _, _, _ = row
         # Same canonical snapshot the stock-detail page uses, fed by the batch report.
+        # The benchmark regime and the stage-1 technical summary are computed once per
+        # scan instead of once per symbol.
         snapshot = build_analysis_snapshot(
             service.data_engine,
             inst.symbol,
@@ -352,6 +484,8 @@ def run_screener_sync(
             benchmark_df=nifty_df,
             sector_momentum_pct=service._get_sector_momentum_pct(inst.sector),
             preloaded_enriched=stage1_enriched,
+            preloaded_technical=stage1_tech,
+            preloaded_regime_info=regime_info,
         )
         df = snapshot.primary_df
         enriched = snapshot.enriched
@@ -524,6 +658,7 @@ def run_screener_sync(
         )
 
     deep_bundles: List[tuple] = []
+    t_stage2 = time.perf_counter()
     if deep_candidates:
         stage2_workers = max(1, min(settings.SCREENER_STAGE2_WORKERS, len(deep_candidates)))
         with ThreadPoolExecutor(max_workers=stage2_workers) as pool:
@@ -531,6 +666,16 @@ def run_screener_sync(
                 deep_bundles.append(b)
         # Direction memory was updated in RAM by every symbol; write it once here.
         service.arbiter.flush()
+    stage2_seconds = time.perf_counter() - t_stage2
+    logger.info(
+        "screener_stage_timing",
+        horizon=horizon.value,
+        stage1_seconds=round(stage1_seconds, 1),
+        deep_enrich_seconds=round(deep_enrich_seconds, 1),
+        cross_section_seconds=round(cross_seconds, 1),
+        stage2_seconds=round(stage2_seconds, 1),
+        deep_candidates=len(deep_candidates),
+    )
 
     items: List[ScreenerItem] = []
     category_counts: Dict[str, int] = {}
@@ -780,20 +925,7 @@ def run_screener_sync(
             )
         )
 
-    # One ledger write per scan instead of one per symbol.
-    if ledger_pending:
-        try:
-            record_many = getattr(service.decision_ledger, "record_decisions", None)
-            if callable(record_many):
-                record_many(ledger_pending, data_source="screener_batch")
-            else:
-                for sig in ledger_pending:
-                    service.decision_ledger.record_decision(sig, data_source="screener_batch")
-        except Exception:
-            logger.exception(
-                "screener_decision_ledger_write_failed",
-                decisions=len(ledger_pending),
-            )
+    _flush_decision_ledger(service, ledger_pending)
 
     # Close series for the correlation guard: same bars the items were scored on.
     closes_by_symbol = {
@@ -848,8 +980,10 @@ def run_screener_sync(
             },
         )
 
-    ranked = service.screener_engine.filter_and_rank(
-        items=items,
+    ranked = _filter_rank_and_constrain(
+        service,
+        items,
+        closes_by_symbol=closes_by_symbol,
         action_filter=action_filter,
         category_filter=category_filter,
         sector_filter=sector_filter,
@@ -862,91 +996,10 @@ def run_screener_sync(
         min_reliability=min_reliability,
         min_rel_volume=min_rel_volume,
     )
-    ranked = apply_portfolio_constraints(ranked, closes_by_symbol=closes_by_symbol)
 
-    # Accumulate top candidates across all evaluated stocks, enrich with cached
-    # catalyst sentiment, and let the LLM rank the best setups side-by-side.
-    ai_market_summary: Optional[str] = None
-    ai_top_picks: List[Dict[str, Any]] = []
-    if ranked:
-        top_for_ai = sorted(
-            ranked,
-            key=lambda x: (
-                1 if x.action in (SignalAction.BUY, SignalAction.SELL) else 0,
-                float(x.ranking_score or 0.0),
-            ),
-            reverse=True,
-        )[:18]
-
-        def _fetch_cat(it):
-            try:
-                return it.symbol, service.catalyst_engine.analyze(it.symbol, exchange=it.exchange, use_llm=False)
-            except Exception:
-                return it.symbol, {}
-
-        cat_by_sym: Dict[str, Dict[str, Any]] = {}
-        with ThreadPoolExecutor(max_workers=min(6, len(top_for_ai))) as cat_pool:
-            for sym_k, cat_res in cat_pool.map(_fetch_cat, top_for_ai):
-                cat_by_sym[sym_k] = cat_res
-
-        ai_payload = []
-        for it in top_for_ai:
-            c_info = cat_by_sym.get(it.symbol, {})
-            it.catalyst_sentiment = c_info.get("sentiment_score")
-            it.catalyst_event_risk = c_info.get("event_risk")
-            ai_payload.append(
-                {
-                    "symbol": it.symbol,
-                    "action": it.action.value,
-                    "decision_tier": it.decision_tier,
-                    "strategy_name": it.strategy_name,
-                    "ranking_score": it.ranking_score,
-                    "calibrated_ml_probability": it.calibrated_ml_probability,
-                    "prob_target1_before_sl": it.prob_target1_before_sl,
-                    "risk_reward_ratio": it.risk_reward_ratio,
-                    "mtf_alignment": it.mtf_alignment_summary,
-                    "rsi_14": it.rsi_14,
-                    "relative_volume": it.relative_volume,
-                    "regime": it.regime,
-                    "catalyst_sentiment": it.catalyst_sentiment,
-                    "catalyst_event_risk": it.catalyst_event_risk,
-                    "catalyst_summary": c_info.get("catalyst_summary"),
-                }
-            )
-        llm_rank_res = service.catalyst_engine.rank_screener_candidates(
-            ai_payload,
-            horizon=horizon.value,
-            total_scanned=len(candidates),
-        )
-        ai_market_summary = llm_rank_res.get("market_summary")
-        rank_map = llm_rank_res.get("rankings") or {}
-        for it in ranked:
-            r_info = rank_map.get(it.symbol.upper())
-            if r_info:
-                it.ai_rank = r_info.get("ai_rank")
-                it.ai_conviction_score = r_info.get("ai_conviction_score")
-                it.ai_pick_rationale = r_info.get("ai_pick_rationale")
-        ranked.sort(
-            key=lambda x: (
-                1 if x.action in (SignalAction.BUY, SignalAction.SELL) else 0,
-                -(x.ai_rank if x.ai_rank is not None else 9999),
-                float(x.ai_conviction_score if x.ai_conviction_score is not None else x.ranking_score),
-            ),
-            reverse=True,
-        )
-        ai_top_picks = [
-            {
-                "symbol": it.symbol,
-                "action": it.action.value,
-                "ai_rank": it.ai_rank,
-                "ai_conviction_score": it.ai_conviction_score,
-                "ai_pick_rationale": it.ai_pick_rationale,
-                "calibrated_ml_probability": it.calibrated_ml_probability,
-                "risk_reward_ratio": it.risk_reward_ratio,
-            }
-            for it in ranked[:5]
-            if it.ai_rank is not None
-        ]
+    ai_market_summary, ai_top_picks = _enrich_ranked_with_ai(
+        service, ranked, horizon=horizon, total_scanned=len(candidates)
+    )
 
     logger.info(
         "screener_scan_complete",

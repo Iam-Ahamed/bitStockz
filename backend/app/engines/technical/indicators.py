@@ -283,6 +283,53 @@ class TechnicalAnalysisEngine:
             "fib_786": round(rng_hi - 0.786 * span, 2),
         }
 
+    def stage1_screen_features(self, df: pd.DataFrame) -> Dict[str, Any]:
+        """Cheap stage-1 ranking features (RSI, relative volume, ADX) without full enrichment.
+
+        Matches the latest-bar values produced by :meth:`compute_dataframe` +
+        :meth:`summarize` for the three fields the screener funnel ranks on, but skips the
+        expensive supertrend loop, volume profile, pivots, beta and all unused indicators.
+        For a 200-symbol universe this is the difference between ~30 s and ~1 s of CPU.
+        """
+        if df is None or df.empty:
+            return {"rsi_14": 50.0, "relative_volume": 1.0, "adx_14": 15.0}
+        close = df["close"].astype(float)
+        high = df["high"].astype(float)
+        low = df["low"].astype(float)
+        volume = df["volume"].astype(float)
+
+        delta = close.diff()
+        gain = delta.clip(lower=0.0)
+        loss = (-delta).clip(lower=0.0)
+        avg_gain = gain.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean()
+        avg_loss = loss.ewm(alpha=1 / 14, min_periods=14, adjust=False).mean()
+        rs = avg_gain / avg_loss.replace(0.0, np.nan)
+        rsi_series = (100.0 - (100.0 / (1.0 + rs))).fillna(50.0)
+
+        vol_sma20 = volume.rolling(window=20, min_periods=1).mean().replace(0.0, np.nan)
+        rel_vol_series = (volume / vol_sma20).fillna(1.0)
+
+        prev_close = close.shift(1)
+        tr = pd.concat(
+            [high - low, (high - prev_close).abs(), (low - prev_close).abs()],
+            axis=1,
+        ).max(axis=1)
+        atr_safe = tr.ewm(alpha=1 / 14, min_periods=1, adjust=False).mean().replace(0.0, np.nan)
+        up_move = high.diff()
+        down_move = -low.diff()
+        plus_dm = np.where((up_move > down_move) & (up_move > 0), up_move, 0.0)
+        minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
+        plus_di = 100.0 * pd.Series(plus_dm, index=df.index).ewm(alpha=1 / 14, adjust=False).mean() / atr_safe
+        minus_di = 100.0 * pd.Series(minus_dm, index=df.index).ewm(alpha=1 / 14, adjust=False).mean() / atr_safe
+        dx = (100.0 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0.0, np.nan)).fillna(0.0)
+        adx_series = dx.ewm(alpha=1 / 14, adjust=False).mean()
+
+        return {
+            "rsi_14": round(float(rsi_series.iloc[-1]), 2),
+            "relative_volume": round(float(rel_vol_series.iloc[-1]), 2),
+            "adx_14": round(float(adx_series.iloc[-1]), 2),
+        }
+
     def summarize(self, enriched_df: pd.DataFrame) -> Dict[str, Any]:
         """Extract latest indicator snapshot and normalized [-100, +100] technical score."""
         latest = enriched_df.iloc[-1]

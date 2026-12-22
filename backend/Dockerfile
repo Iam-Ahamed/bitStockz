@@ -24,6 +24,9 @@ RUN pip install --upgrade pip && \
     --index-url https://download.pytorch.org/whl/cpu && \
     pip install -r requirements.txt
 
+# Pin kombu<5.5 so celery==5.4.0 works with redis==5.2.0 (kombu 5.7+ requires redis>=6.1.0)
+RUN pip install --no-cache-dir "kombu==5.4.2"
+
 # Copy application
 COPY . .
 

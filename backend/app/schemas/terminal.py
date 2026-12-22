@@ -227,4 +227,30 @@ class DashboardSummaryResponse(BaseModel):
     swing_opportunities: List[ScreenerItem] = Field(default_factory=list)
     unusual_volume_stocks: List[ScreenerItem] = Field(default_factory=list)
     recent_alerts: List[Dict[str, Any]] = Field(default_factory=list)
+    # True while the background intraday and swing scans are still running.
+    horizons_pending: bool = False
+    # True while the background short-term preview scan is still running.
+    signals_pending: bool = False
+    generated_at_iso: str
+
+
+class DashboardHorizonsResponse(BaseModel):
+    """Light dashboard response for polling the intraday and swing lists."""
+
+    universe: str
+    intraday_opportunities: List[ScreenerItem] = Field(default_factory=list)
+    swing_opportunities: List[ScreenerItem] = Field(default_factory=list)
+    horizons_pending: bool = False
+    generated_at_iso: str
+
+
+class DashboardSignalsResponse(BaseModel):
+    """Light dashboard response for polling the short-term preview lists."""
+
+    universe: str
+    top_bullish: List[ScreenerItem] = Field(default_factory=list)
+    top_bearish: List[ScreenerItem] = Field(default_factory=list)
+    short_term_signals: List[ScreenerItem] = Field(default_factory=list)
+    unusual_volume_stocks: List[ScreenerItem] = Field(default_factory=list)
+    signals_pending: bool = False
     generated_at_iso: str

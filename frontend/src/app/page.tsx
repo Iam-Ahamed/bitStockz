@@ -14,29 +14,24 @@ import { ResearchLabView } from "@/components/terminal/ResearchLabView";
 import { TopBar } from "@/components/terminal/TopBar";
 import { useMarketStream } from "@/hooks/useMarketStream";
 import { useSymbolWorkspace } from "@/hooks/useSymbolWorkspace";
+import { useTerminalMeta } from "@/hooks/useTerminalMeta";
 import { quantApi } from "@/lib/api";
 import type {
   AlertPreferences,
-  CandleBar,
+  DashboardHorizonsResponse,
+  DashboardSignalsResponse,
   DashboardSummaryResponse,
-  DataQualityOut,
   FreshnessStatus,
-  HealthResponse,
   HorizonType,
-  InstrumentItem,
   MLOpsSummaryResponse,
-  MarketOverview,
   MonitoringAlertItem,
   MonitoringStatusResponse,
   PerformanceSummaryResponse,
   PortfolioSummaryResponse,
-  ProviderCapability,
   SavedScreenerItem,
   ScreenerCategoryInfo,
   ScreenerFilterParams,
   ScreenerResponse,
-  SignalOut,
-  StockAnalysisResponse,
   TerminalTab,
   TrackedSignalItem,
 } from "@/types/market";
@@ -55,10 +50,15 @@ export default function QuantTerminalPage() {
   const [horizon, setHorizon] = useState<HorizonType>("short_term");
   const [timeframe, setTimeframe] = useState("1d");
 
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [overview, setOverview] = useState<MarketOverview | null>(null);
-  const [instruments, setInstruments] = useState<InstrumentItem[]>([]);
-  const [providers, setProviders] = useState<ProviderCapability[]>([]);
+  const {
+    health,
+    overview,
+    instruments,
+    providers,
+    setOverview,
+    setProviders,
+    loadMeta,
+  } = useTerminalMeta();
 
   const {
     candles,
@@ -73,7 +73,6 @@ export default function QuantTerminalPage() {
     setFreshnessStatus,
     setDataSource,
     setLastUpdated,
-    setErrorMsg: setWorkspaceErrorMsg,
     reload: loadSymbolWorkspace,
   } = useSymbolWorkspace(symbol, exchange, horizon, timeframe);
 
@@ -102,9 +101,10 @@ export default function QuantTerminalPage() {
   const [alertPreferences, setAlertPreferences] = useState<AlertPreferences | null>(null);
   const [mlopsSummary, setMlopsSummary] = useState<MLOpsSummaryResponse | null>(null);
 
-  const [loadingScreener, setLoadingScreener] = useState(true);
+  const [loadingScreener, setLoadingScreener] = useState(false);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [loadingHorizons, setLoadingHorizons] = useState(false);
+  const [loadingSignals, setLoadingSignals] = useState(false);
   const [loadingPortfolio, setLoadingPortfolio] = useState(false);
   const [loadingPerformance, setLoadingPerformance] = useState(false);
   const [loadingMonitoring, setLoadingMonitoring] = useState(false);
@@ -128,36 +128,61 @@ export default function QuantTerminalPage() {
   }, []);
 
   const loadBootstrap = useCallback(async () => {
-    const [h, inst, ov, prov, cats, saved] = await Promise.allSettled([
-      quantApi.getHealth(),
-      quantApi.getInstruments(),
-      quantApi.getOverview(),
-      quantApi.getProviders(),
+    const [, cats, saved] = await Promise.allSettled([
+      loadMeta((ov) => {
+        setFreshnessStatus((prev) =>
+          prev === "DELAYED" || prev === "UNAVAILABLE" ? ov.freshness_status : prev
+        );
+        setDataSource((prev) => (prev === "initializing" ? ov.data_source : prev));
+        setLastUpdated(ov.last_successful_update);
+      }),
       quantApi.getScreenerCategories(),
       quantApi.listSavedScreeners(),
     ]);
-    if (h.status === "fulfilled") setHealth(h.value);
-    if (inst.status === "fulfilled") setInstruments(inst.value);
-    if (ov.status === "fulfilled") {
-      setOverview(ov.value);
-      setFreshnessStatus((prev) => (prev === "DELAYED" || prev === "UNAVAILABLE" ? ov.value.freshness_status : prev));
-      setDataSource((prev) => (prev === "initializing" ? ov.value.data_source : prev));
-      setLastUpdated(ov.value.last_successful_update);
-    }
-    if (prov.status === "fulfilled") setProviders(prov.value);
     if (cats.status === "fulfilled") setScreenerCategories(cats.value);
     if (saved.status === "fulfilled") setSavedScreeners(saved.value);
-  }, []);
+  }, [loadMeta, setDataSource, setFreshnessStatus, setLastUpdated]);
 
   const dashboardRequestId = useRef(0);
 
-  const applyDashboard = useCallback((res: DashboardSummaryResponse) => {
-    setDashboardData(res);
-    setOverview(res.overview);
-    setProviders(res.providers);
-    if (res.overview.last_successful_update) {
-      setLastUpdated(res.overview.last_successful_update);
-    }
+  const applyDashboard = useCallback(
+    (res: DashboardSummaryResponse) => {
+      setDashboardData(res);
+      setOverview(res.overview);
+      setProviders(res.providers);
+      if (res.overview.last_successful_update) {
+        setLastUpdated(res.overview.last_successful_update);
+      }
+    },
+    [setLastUpdated, setOverview, setProviders]
+  );
+
+  const applyHorizons = useCallback((res: DashboardHorizonsResponse) => {
+    setDashboardData((prev) =>
+      prev
+        ? {
+            ...prev,
+            intraday_opportunities: res.intraday_opportunities,
+            swing_opportunities: res.swing_opportunities,
+            horizons_pending: res.horizons_pending,
+          }
+        : prev
+    );
+  }, []);
+
+  const applySignals = useCallback((res: DashboardSignalsResponse) => {
+    setDashboardData((prev) =>
+      prev
+        ? {
+            ...prev,
+            top_bullish: res.top_bullish,
+            top_bearish: res.top_bearish,
+            short_term_signals: res.short_term_signals,
+            unusual_volume_stocks: res.unusual_volume_stocks,
+            signals_pending: res.signals_pending,
+          }
+        : prev
+    );
   }, []);
 
   const loadDashboard = useCallback(async () => {
@@ -165,31 +190,54 @@ export default function QuantTerminalPage() {
     const requestId = dashboardRequestId.current + 1;
     dashboardRequestId.current = requestId;
 
-    // Phase 1: short-term scan only. This shows the dashboard sooner.
+    // Phase 1: market overview only. The server serves the cached short-term preview or
+    // starts a lightweight background scan and returns immediately with signals_pending.
     setLoadingDashboard(true);
+    let signalsPending = false;
     try {
       const quick = await quantApi.getDashboardSummary("NIFTY200", false);
       if (requestId !== dashboardRequestId.current) return;
       applyDashboard(quick);
+      signalsPending = Boolean(quick.signals_pending);
+      setLoadingSignals(signalsPending);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to load dashboard summary");
     } finally {
       if (requestId === dashboardRequestId.current) setLoadingDashboard(false);
     }
 
-    // Phase 2: intraday and swing scans run now and fill the last two lists when done.
-    // The short-term scan is already cached on the server, so it is not repeated.
+    // Phase 2: poll the light signal/horizon endpoints until the background scans finish.
     setLoadingHorizons(true);
     try {
-      const full = await quantApi.getDashboardSummary("NIFTY200", true);
+      let panel = await quantApi.getDashboardHorizons("NIFTY200");
       if (requestId !== dashboardRequestId.current) return;
-      applyDashboard(full);
+      applyHorizons(panel);
+      const pollUntil = Date.now() + 30 * 60 * 1000;
+      while ((panel.horizons_pending || signalsPending) && Date.now() < pollUntil) {
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+        if (requestId !== dashboardRequestId.current) return;
+        if (signalsPending) {
+          const sig = await quantApi.getDashboardSignals("NIFTY200");
+          if (requestId !== dashboardRequestId.current) return;
+          applySignals(sig);
+          signalsPending = sig.signals_pending;
+          setLoadingSignals(signalsPending);
+        }
+        if (panel.horizons_pending) {
+          panel = await quantApi.getDashboardHorizons("NIFTY200");
+          if (requestId !== dashboardRequestId.current) return;
+          applyHorizons(panel);
+        }
+      }
     } catch {
       // Keep the short-term view; the lists stay empty until the next load.
     } finally {
-      if (requestId === dashboardRequestId.current) setLoadingHorizons(false);
+      if (requestId === dashboardRequestId.current) {
+        setLoadingHorizons(false);
+        setLoadingSignals(false);
+      }
     }
-  }, [applyDashboard]);
+  }, [applyDashboard, applyHorizons, applySignals]);
 
   const loadScreener = useCallback(
     async (hor: HorizonType, filters: ScreenerFilterParams, customText: string) => {
@@ -288,8 +336,10 @@ export default function QuantTerminalPage() {
         loadBootstrap(),
         loadDashboard(),
         loadSymbolWorkspace(),
-        loadScreener(horizon, screenerFilters, customSymbolsText),
         loadMonitoring(symbol, horizon),
+        ...(activeTab === "screener" && screenerFilters.universe !== "CUSTOM"
+          ? [loadScreener(horizon, screenerFilters, customSymbolsText)]
+          : []),
       ]);
       flashToast(
         `Refresh ${job.status} (${job.job_id}) at ${job.exact_update_timestamp ? new Date(job.exact_update_timestamp).toLocaleTimeString() : "now"}`
@@ -301,6 +351,7 @@ export default function QuantTerminalPage() {
       setRefreshStepLabel(null);
     }
   }, [
+    activeTab,
     symbol,
     timeframe,
     exchange,
@@ -313,19 +364,21 @@ export default function QuantTerminalPage() {
     loadScreener,
     loadMonitoring,
     flashToast,
+    setFreshnessStatus,
+    setDataSource,
+    setLastUpdated,
   ]);
 
   useEffect(() => {
-    loadBootstrap();
-    loadDashboard();
-    loadMonitoring(symbol, horizon);
-  }, [loadBootstrap, loadDashboard, loadMonitoring, symbol, horizon]);
+    void loadBootstrap();
+    void loadDashboard();
+  }, [loadBootstrap, loadDashboard]);
 
   useEffect(() => {
-    if (screenerFilters.universe !== "CUSTOM") {
-      loadScreener(horizon, screenerFilters, customSymbolsText);
+    if (activeTab === "screener" && screenerFilters.universe !== "CUSTOM") {
+      void loadScreener(horizon, screenerFilters, customSymbolsText);
     }
-  }, [horizon, screenerFilters, customSymbolsText, loadScreener]);
+  }, [activeTab, horizon, screenerFilters, customSymbolsText, loadScreener]);
 
   useEffect(() => {
     if (activeTab === "portfolio") loadPortfolio();
@@ -499,6 +552,7 @@ export default function QuantTerminalPage() {
             dashboard={dashboardData}
             loading={loadingDashboard}
             horizonsLoading={loadingHorizons}
+            signalsLoading={loadingSignals}
             onSelectStock={handleSelectSymbolAndResearch}
             onNavigateTab={setActiveTab}
             onRefresh={() => void handleIncrementalRefresh()}

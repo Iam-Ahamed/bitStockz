@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logging import get_logger
 from app.core.security import require_auth, validate_symbol_input
 from app.db.session import get_db
 from app.engines.risk.manager import RiskManagementEngine
@@ -30,6 +31,7 @@ from app.services.portfolio_service import get_shared_portfolio_service
 from app.services.signal_service import get_shared_signal_service
 
 router = APIRouter(prefix="/portfolio", tags=["Portfolio & Watchlists"])
+logger = get_logger(__name__)
 _portfolio_service = get_shared_portfolio_service()
 _signal_service = get_shared_signal_service()
 _risk_engine = RiskManagementEngine()
@@ -172,8 +174,8 @@ async def open_paper_trade(req: PaperTradeOpenRequest, _: str = Depends(require_
                     _signal_service.tech_engine.compute_dataframe(rep.cleaned_df)
                 )
                 regime = str(reg_info.get("regime", regime))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("paper_trade_regime_lookup_failed", symbol=req.symbol, error=str(exc))
         return _portfolio_service.open_paper_trade(req, regime=regime)
 
     try:
@@ -231,8 +233,8 @@ async def calculate_position_size(req: PositionSizeRequest) -> Dict[str, Any]:
             if rep.passed and not rep.cleaned_df.empty:
                 df_cand = rep.cleaned_df
                 avg_turnover_inr = float((df_cand["close"].tail(20) * df_cand["volume"].tail(20)).mean())
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("position_size_turnover_lookup_failed", symbol=clean_sym, error=str(exc))
 
         sizing = _risk_engine.calculate_position_size(
             capital_inr=req.capital_inr,

@@ -1,5 +1,7 @@
 """Full Signal Decision Ledger & Daily Rolling 30-Trade Strategy Auto-Disable Service."""
 
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -32,6 +34,12 @@ class SignalDecisionLedgerService:
         # reload it only when the file on disk changes.
         self._cache_state: Optional[Dict[str, Any]] = None
         self._cache_mtime_ns: Optional[int] = None
+        # Postgres-backed stores have no file mtime to poll. Cache the parsed document for a
+        # short window instead, and invalidate immediately on local writes.
+        self._cache_loaded_monotonic: Optional[float] = None
+        self._cache_lock = threading.RLock()
+
+    CACHE_TTL_SECONDS = 15.0
 
     def _file_mtime_ns(self) -> Optional[int]:
         path = getattr(self._store, "path", None)
@@ -43,31 +51,42 @@ class SignalDecisionLedgerService:
             return None
 
     def _load(self) -> Dict[str, Any]:
-        mtime = self._file_mtime_ns()
-        if self._cache_state is not None and mtime is not None and mtime == self._cache_mtime_ns:
-            return self._cache_state
-        data = self._store.read()
-        if not isinstance(data, dict):
-            data = {
-                "entries": [],
-                "disabled_strategies": {},
-                "strategy_rolling_metrics": {},
-                "last_health_check_at": None,
-            }
-        else:
-            data.setdefault("entries", [])
-            data.setdefault("disabled_strategies", {})
-            data.setdefault("strategy_rolling_metrics", {})
-            data.setdefault("last_health_check_at", None)
-        self._cache_state = data
-        self._cache_mtime_ns = mtime
-        return data
+        with self._cache_lock:
+            mtime = self._file_mtime_ns()
+            if self._cache_state is not None:
+                if mtime is not None:
+                    if mtime == self._cache_mtime_ns:
+                        return self._cache_state
+                elif (
+                    self._cache_loaded_monotonic is not None
+                    and (time.monotonic() - self._cache_loaded_monotonic) < self.CACHE_TTL_SECONDS
+                ):
+                    return self._cache_state
+            data = self._store.read()
+            if not isinstance(data, dict):
+                data = {
+                    "entries": [],
+                    "disabled_strategies": {},
+                    "strategy_rolling_metrics": {},
+                    "last_health_check_at": None,
+                }
+            else:
+                data.setdefault("entries", [])
+                data.setdefault("disabled_strategies", {})
+                data.setdefault("strategy_rolling_metrics", {})
+                data.setdefault("last_health_check_at", None)
+            self._cache_state = data
+            self._cache_mtime_ns = mtime
+            self._cache_loaded_monotonic = time.monotonic()
+            return data
 
     def _save(self, state: Dict[str, Any]) -> None:
         state["entries"] = list(state.get("entries", []))[:2500]
-        self._store.write(state)
-        self._cache_state = state
-        self._cache_mtime_ns = self._file_mtime_ns()
+        with self._cache_lock:
+            self._store.write(state)
+            self._cache_state = state
+            self._cache_mtime_ns = self._file_mtime_ns()
+            self._cache_loaded_monotonic = time.monotonic()
 
     @staticmethod
     def _build_entry_dict(signal: SignalOut, data_source: str = "") -> Dict[str, Any]:

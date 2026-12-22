@@ -302,3 +302,86 @@ class BaseStrategy(ABC):
         sl_dist = (risk / entry) * 100.0
         rr = reward / risk
         return round(exp_ret, 2), round(rr, 2), round(sl_dist, 2)
+
+    @staticmethod
+    def _htf_ok(direction: str, htf_bias: str) -> bool:
+        return htf_bias == "NEUTRAL" or htf_bias == direction
+
+    def _finalize_setup(
+        self,
+        ctx: StrategyContext,
+        direction: str,
+        sigs: pd.Series,
+        entry_cond: str,
+        inval_cond: str,
+        base_conf: float,
+        *,
+        confirmed: bool = True,
+        atr_mult: float = 1.6,
+        rr_t1: float = 1.8,
+        rr_t2: float = 2.8,
+        holding_bars: int = 5,
+        vol_threshold: float = 1.15,
+        htf_bonus: float = 10.0,
+        min_conf: float = 0.0,
+        levels: Optional[tuple[float, float, float]] = None,
+        hist_perf: Optional[Dict[str, Any]] = None,
+        extra_conf_delta: float = 0.0,
+        execution_feasibility: Optional[Dict[str, Any]] = None,
+        target_probability: Optional[float] = None,
+        short_term_evaluation: Optional[Dict[str, Any]] = None,
+    ) -> StrategySetup:
+        t = ctx.technical
+        entry = float(t["close"])
+        if levels is not None:
+            sl, t1, t2 = levels
+        else:
+            sl, t1, t2 = self._build_levels(
+                direction,
+                entry,
+                float(t["atr_14"]),
+                ctx.price_action.get("nearest_support"),
+                ctx.price_action.get("nearest_resistance"),
+                atr_mult=atr_mult,
+                rr_t1=rr_t1,
+                rr_t2=rr_t2,
+            )
+        exp_ret, rr, sl_dist = self._risk_metrics(entry, sl, t1)
+        vol_ok = float(t["relative_volume"]) >= vol_threshold
+        htf_ok = self._htf_ok(direction, ctx.htf_bias)
+        conf_score = max(
+            min_conf,
+            min(
+                95.0,
+                base_conf + (8.0 if vol_ok else 0.0) + (htf_bonus if htf_ok else 0.0) + extra_conf_delta,
+            ),
+        )
+        return StrategySetup(
+            strategy_name=self.strategy_name,
+            detection_timestamp=ctx.enriched_df.index[-1].isoformat(),
+            timeframe=ctx.timeframe,
+            direction=direction,
+            confirmed=confirmed,
+            confidence_score=conf_score,
+            entry_condition=entry_cond,
+            entry_price=entry,
+            invalidating_condition=inval_cond,
+            stop_loss_reference=sl,
+            target_reference=t1,
+            target_2_reference=t2,
+            volume_confirmation=vol_ok,
+            higher_timeframe_confirmation=htf_ok,
+            historical_performance=(
+                hist_perf
+                if hist_perf is not None
+                else self.evaluate_historical_performance(ctx.enriched_df, sigs, holding_bars=holding_bars)
+            ),
+            horizon=self.horizon,
+            expected_holding_period=self.holding_period,
+            expected_return_pct=exp_ret,
+            risk_reward_ratio=rr,
+            stop_loss_distance_pct=sl_dist,
+            target_probability=target_probability,
+            execution_feasibility=execution_feasibility,
+            short_term_evaluation=short_term_evaluation,
+        )

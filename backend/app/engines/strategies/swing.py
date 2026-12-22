@@ -8,10 +8,6 @@ import pandas as pd
 from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategySetup
 
 
-def _htf_ok(direction: str, htf_bias: str) -> bool:
-    return htf_bias == "NEUTRAL" or htf_bias == direction
-
-
 class _BaseSwingStrategy(BaseStrategy):
     horizon = "swing"
     holding_period = "1-8 weeks"
@@ -26,43 +22,20 @@ class _BaseSwingStrategy(BaseStrategy):
         base_conf: float,
         confirmed: bool = True,
     ) -> StrategySetup:
-        t = ctx.technical
-        entry = float(t["close"])
-        sl, t1, t2 = self._build_levels(
+        return self._finalize_setup(
+            ctx,
             direction,
-            entry,
-            float(t["atr_14"]),
-            ctx.price_action.get("nearest_support"),
-            ctx.price_action.get("nearest_resistance"),
+            sigs,
+            entry_cond,
+            inval_cond,
+            base_conf,
+            confirmed=confirmed,
             atr_mult=2.2,
             rr_t1=2.0,
             rr_t2=3.2,
-        )
-        exp_ret, rr, sl_dist = self._risk_metrics(entry, sl, t1)
-        vol_ok = float(t["relative_volume"]) >= 1.1
-        htf_ok = _htf_ok(direction, ctx.htf_bias)
-        conf_score = min(95.0, base_conf + (8.0 if vol_ok else 0.0) + (12.0 if htf_ok else 0.0))
-        return StrategySetup(
-            strategy_name=self.strategy_name,
-            detection_timestamp=ctx.enriched_df.index[-1].isoformat(),
-            timeframe=ctx.timeframe,
-            direction=direction,
-            confirmed=confirmed,
-            confidence_score=conf_score,
-            entry_condition=entry_cond,
-            entry_price=entry,
-            invalidating_condition=inval_cond,
-            stop_loss_reference=sl,
-            target_reference=t1,
-            target_2_reference=t2,
-            volume_confirmation=vol_ok,
-            higher_timeframe_confirmation=htf_ok,
-            historical_performance=self.evaluate_historical_performance(ctx.enriched_df, sigs, holding_bars=15),
-            horizon=self.horizon,
-            expected_holding_period=self.holding_period,
-            expected_return_pct=exp_ret,
-            risk_reward_ratio=rr,
-            stop_loss_distance_pct=sl_dist,
+            holding_bars=15,
+            vol_threshold=1.1,
+            htf_bonus=12.0,
         )
 
 

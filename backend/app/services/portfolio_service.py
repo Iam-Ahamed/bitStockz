@@ -1,6 +1,5 @@
 """Real Backend Persistence Service for Watchlists, Saved Screeners, Paper Portfolio & Performance."""
 
-import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,7 +8,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from app.engines.backtesting.costs import ExecutionCostCalculator, ExecutionCostConfig
+from app.engines.backtesting.costs import ExecutionCostCalculator
 from app.engines.data_ingestion.indian_stock_data import IndianStockDataEngine, get_shared_data_engine
 from app.services.state_store import get_state_store
 from app.schemas.terminal import (

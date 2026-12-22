@@ -9,10 +9,6 @@ from app.core.config import get_settings
 from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategySetup
 
 
-def _htf_ok(direction: str, htf_bias: str) -> bool:
-    return htf_bias == "NEUTRAL" or htf_bias == direction
-
-
 class ShortTermOpportunityEvaluator:
     """Validates 2-7 day ~2-3% upside opportunities without selecting unvalidated 3% targets."""
 
@@ -170,39 +166,20 @@ class _BaseShortTermStrategy(BaseStrategy):
 
         hist_perf = self.evaluate_historical_performance(ctx.enriched_df, sigs, holding_bars=5)
         st_eval = ShortTermOpportunityEvaluator.evaluate(ctx, direction, entry, sl, t1, hist_perf)
-        exp_ret, rr, sl_dist = self._risk_metrics(entry, sl, t1)
-        vol_ok = float(t["relative_volume"]) >= 1.1
-        htf_ok = _htf_ok(direction, ctx.htf_bias)
-        final_confirmed = confirmed and bool(st_eval["validated"])
-
-        conf = min(
-            95.0,
-            base_conf
-            + (8.0 if vol_ok else 0.0)
-            + (10.0 if htf_ok else 0.0)
-            + (5.0 if st_eval["validated"] else -18.0),
-        )
-        return StrategySetup(
-            strategy_name=self.strategy_name,
-            detection_timestamp=ctx.enriched_df.index[-1].isoformat(),
-            timeframe=ctx.timeframe,
-            direction=direction,
-            confirmed=final_confirmed,
-            confidence_score=max(15.0, conf),
-            entry_condition=entry_cond,
-            entry_price=entry,
-            invalidating_condition=inval_cond,
-            stop_loss_reference=sl,
-            target_reference=t1,
-            target_2_reference=t2,
-            volume_confirmation=vol_ok,
-            higher_timeframe_confirmation=htf_ok,
-            historical_performance=hist_perf,
-            horizon=self.horizon,
-            expected_holding_period=self.holding_period,
-            expected_return_pct=exp_ret,
-            risk_reward_ratio=rr,
-            stop_loss_distance_pct=sl_dist,
+        return self._finalize_setup(
+            ctx,
+            direction,
+            sigs,
+            entry_cond,
+            inval_cond,
+            base_conf,
+            confirmed=confirmed and bool(st_eval["validated"]),
+            vol_threshold=1.1,
+            htf_bonus=10.0,
+            min_conf=15.0,
+            levels=(sl, t1, t2),
+            hist_perf=hist_perf,
+            extra_conf_delta=5.0 if st_eval["validated"] else -18.0,
             target_probability=st_eval["target_probability"],
             short_term_evaluation=st_eval,
         )

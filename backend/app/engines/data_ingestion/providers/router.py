@@ -64,7 +64,12 @@ class MarketDataProviderRouter:
         if provider_name == "kite_connect":
             return inst.kite_token
         if provider_name == "upstox_v3":
-            return inst.upstox_instrument_key
+            if inst.upstox_instrument_key:
+                return inst.upstox_instrument_key
+            if inst.instrument_type == "EQUITY" and inst.isin:
+                prefix = "BSE_EQ" if inst.exchange.upper() == "BSE" else "NSE_EQ"
+                return f"{prefix}|{inst.isin.strip()}"
+            return None
         if provider_name == "angel_smartapi":
             return inst.angel_token
         if provider_name == "dhan_v2":

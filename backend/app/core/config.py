@@ -161,6 +161,12 @@ class Settings(BaseSettings):
     SCREENER_FETCH_WORKERS: int = 16
     SCREENER_STAGE1_WORKERS: int = 12
     SCREENER_STAGE2_WORKERS: int = 12
+    # How long the dashboard reuses its cached intraday/swing panel before it starts a
+    # background refresh again (seconds). A longer value means fewer long scans.
+    DASHBOARD_HORIZON_PANEL_TTL_SECONDS: int = 1800
+    # The dashboard short-term preview is a lightweight background scan: the request never
+    # waits for it, and it deep-scores only this many stage-1 candidates.
+    DASHBOARD_PREVIEW_MAX_DEEP_CANDIDATES: int = 8
 
     # Configurable Phase 5 Portfolio Constraints for the tiered scanner
     PORTFOLIO_MAX_CONCURRENT_SIGNALS: int = 25

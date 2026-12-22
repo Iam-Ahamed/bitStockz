@@ -1039,6 +1039,26 @@ export interface DashboardSummaryResponse {
   swing_opportunities: ScreenerItem[];
   unusual_volume_stocks: ScreenerItem[];
   recent_alerts: DashboardAlertItem[];
+  horizons_pending?: boolean;
+  signals_pending?: boolean;
+  generated_at_iso: string;
+}
+
+export interface DashboardSignalsResponse {
+  universe: string;
+  top_bullish: ScreenerItem[];
+  top_bearish: ScreenerItem[];
+  short_term_signals: ScreenerItem[];
+  unusual_volume_stocks: ScreenerItem[];
+  signals_pending: boolean;
+  generated_at_iso: string;
+}
+
+export interface DashboardHorizonsResponse {
+  universe: string;
+  intraday_opportunities: ScreenerItem[];
+  swing_opportunities: ScreenerItem[];
+  horizons_pending: boolean;
   generated_at_iso: string;
 }
 

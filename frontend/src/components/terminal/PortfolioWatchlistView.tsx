@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { fmtPrice } from "@/lib/format";
 import type { PaperTradeItem, PortfolioSummaryResponse } from "@/types/market";
 
 interface PortfolioWatchlistViewProps {
@@ -24,10 +25,7 @@ interface PortfolioWatchlistViewProps {
   }) => Promise<void> | void;
 }
 
-function formatINR(val: number | null | undefined): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "—";
-  return `₹${val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+const formatINR = fmtPrice;
 
 export function PortfolioWatchlistView({
   portfolio,
