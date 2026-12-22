@@ -343,7 +343,7 @@ class MultiTimeframeSmcStrategy(_BaseShortTermStrategy):
         if abs(smc_score) < 20.0:
             return None
         d = "BULLISH" if smc_score > 0 else "BEARISH"
-        if not _htf_ok(d, ctx.htf_bias):
+        if not self._htf_ok(d, ctx.htf_bias):
             return None
         return self._finalize(ctx, d, self.signal_series(ctx), f"MTF SMC confluence (score={smc_score:+.1f}, HTF={ctx.htf_bias})", "HTF structure or OB invalidation", 76.0)
 

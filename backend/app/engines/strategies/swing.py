@@ -60,9 +60,9 @@ class WeeklyBosDailyRetestStrategy(_BaseSwingStrategy):
             wk_hi = float(wk["high"].iloc[-10:-1].max())
             wk_lo = float(wk["low"].iloc[-10:-1].min())
             close = float(ctx.technical["close"])
-            if close > wk_hi * 0.995 and _htf_ok("BULLISH", ctx.htf_bias):
+            if close > wk_hi * 0.995 and self._htf_ok("BULLISH", ctx.htf_bias):
                 return self._finalize(ctx, "BULLISH", sigs, f"Weekly BOS above ₹{wk_hi:.2f} with daily retest", f"Weekly close below ₹{wk_hi:.2f}", 76.0)
-            if close < wk_lo * 1.005 and _htf_ok("BEARISH", ctx.htf_bias):
+            if close < wk_lo * 1.005 and self._htf_ok("BEARISH", ctx.htf_bias):
                 return self._finalize(ctx, "BEARISH", sigs, f"Weekly BOS below ₹{wk_lo:.2f} with daily retest", f"Weekly close above ₹{wk_lo:.2f}", 76.0)
         if val == 0:
             return None
@@ -82,9 +82,9 @@ class WeeklyDailyOrderBlockStrategy(_BaseSwingStrategy):
     def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
         bull_ob = ctx.smc.get("active_bullish_ob")
         bear_ob = ctx.smc.get("active_bearish_ob")
-        if bull_ob and _htf_ok("BULLISH", ctx.htf_bias):
+        if bull_ob and self._htf_ok("BULLISH", ctx.htf_bias):
             return self._finalize(ctx, "BULLISH", self.signal_series(ctx), f"Daily/Weekly Bullish Order Block ({bull_ob['zone_low']}-{bull_ob['zone_high']})", f"Close below OB ₹{bull_ob['zone_low']}", 72.0)
-        if bear_ob and _htf_ok("BEARISH", ctx.htf_bias):
+        if bear_ob and self._htf_ok("BEARISH", ctx.htf_bias):
             return self._finalize(ctx, "BEARISH", self.signal_series(ctx), f"Daily/Weekly Bearish Order Block ({bear_ob['zone_low']}-{bear_ob['zone_high']})", f"Close above OB ₹{bear_ob['zone_high']}", 72.0)
         return None
 
