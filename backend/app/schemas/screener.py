@@ -78,6 +78,9 @@ class ScreenerItem(BaseModel):
     prediction_uncertainty: Optional[float] = None
     model_agreement: Optional[float] = None
     prediction_reliability: Optional[float] = None
+    model_version: Optional[str] = None
+    model_scope: Optional[str] = None
+    ml_production_ready: Optional[bool] = None
     evidence_sample_size: Optional[int] = None
     evidence_ci_low_pct: Optional[float] = None
     evidence_ci_high_pct: Optional[float] = None

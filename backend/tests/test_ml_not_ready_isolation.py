@@ -162,7 +162,19 @@ def test_ranking_matches_no_model_when_not_ready(ready_val) -> None:
 
 
 def test_mlops_summary_hides_v11_and_v7_probabilities(tmp_path) -> None:
+    from app.engines.ml.model_manager import POOLED_SYMBOL
+
     svc = ContinuousLearningService(state_path=tmp_path / "mlops.json", artifacts_root=tmp_path / "artifacts")
+    v8_dir = svc.model_manager._model_dir(POOLED_SYMBOL, "short_term") / "v8"
+    v8_dir.mkdir(parents=True, exist_ok=True)
+    (v8_dir / "metadata.json").write_text('{"production_ready": true}', encoding="utf-8")
+    v11_dir = svc.model_manager._model_dir(POOLED_SYMBOL, "short_term") / "v11"
+    v11_dir.mkdir(parents=True, exist_ok=True)
+    (v11_dir / "metadata.json").write_text('{"production_ready": false}', encoding="utf-8")
+    v7_dir = svc.model_manager._model_dir(POOLED_SYMBOL, "swing") / "v7"
+    v7_dir.mkdir(parents=True, exist_ok=True)
+    (v7_dir / "metadata.json").write_text('{"production_ready": false}', encoding="utf-8")
+
     state = svc._load()
     state["predictions"] = [
         {"symbol": "RELIANCE", "horizon": "short_term", "model_version": "v11", "bullish_prob": 0.3607},
@@ -177,41 +189,65 @@ def test_mlops_summary_hides_v11_and_v7_probabilities(tmp_path) -> None:
     assert probs_by_sym["INFY"] == 0.61
 
 
-def test_signals_history_hides_historical_v11_rows_777_to_781() -> None:
+def test_signals_history_hides_non_ready_and_keeps_ready_probabilities(tmp_path, monkeypatch) -> None:
+    from app.api.v1 import signals as signals_mod
     from app.db.session import get_db
+    from app.engines.ml.model_manager import ModelManager, POOLED_SYMBOL
 
-    fake_sig = SimpleNamespace(
-        id=777,
-        signal_id="SIG-RELIANCE-777",
-        horizon="short_term",
-        timeframe="1d",
-        action="WAIT",
-        strategy_name="TEST",
-        signal_status="ACTIVE",
-        invalidation_condition="",
-        expires_at=None,
-        confidence_score=40.0,
-        composite_score=10.0,
-        ml_probability=0.3607,
-        regime="WEAK_BULLISH_TREND",
-        stop_loss=2450.0,
-        entry_price=2500.0,
-        entry_zone={"range": [2495.0, 2505.0]},
-        target_1=2600.0,
-        target_2=2650.0,
-        risk_reward_ratio=2.0,
-        expected_return_pct=4.0,
-        suggested_position_qty=0,
-        rationale="test",
-        component_scores={"technical": 50.0},
-        shap_drivers={},
-        generated_at=datetime.now(timezone.utc),
+    mm = ModelManager(artifacts_root=tmp_path / "artifacts")
+    # Record v99 as production_ready=True, v11 as production_ready=False
+    v99_dir = mm._model_dir(POOLED_SYMBOL, "short_term") / "v99"
+    v99_dir.mkdir(parents=True, exist_ok=True)
+    (v99_dir / "metadata.json").write_text('{"production_ready": true}', encoding="utf-8")
+    v11_dir = mm._model_dir(POOLED_SYMBOL, "short_term") / "v11"
+    v11_dir.mkdir(parents=True, exist_ok=True)
+    (v11_dir / "metadata.json").write_text('{"production_ready": false}', encoding="utf-8")
+
+    monkeypatch.setattr(signals_mod._signal_service.ml_engine, "model_manager", mm)
+    fake_ledger = SimpleNamespace(
+        _load=lambda: {
+            "entries": [
+                {"signal_id": "SIG-REL-1", "model_version": "v11", "model_scope": "pooled"},
+                {"signal_id": "SIG-REL-2", "model_version": "v99", "model_scope": "pooled"},
+            ]
+        }
     )
+    monkeypatch.setattr(signals_mod, "get_shared_decision_ledger", lambda: fake_ledger)
+
+    def _mk_sig(sid: str, prob: float):
+        return SimpleNamespace(
+            id=1,
+            signal_id=sid,
+            horizon="short_term",
+            timeframe="1d",
+            action="WAIT",
+            strategy_name="TEST",
+            signal_status="ACTIVE",
+            invalidation_condition="",
+            expires_at=None,
+            confidence_score=40.0,
+            composite_score=10.0,
+            ml_probability=prob,
+            regime="WEAK_BULLISH_TREND",
+            stop_loss=2450.0,
+            entry_price=2500.0,
+            entry_zone={"range": [2495.0, 2505.0]},
+            target_1=2600.0,
+            target_2=2650.0,
+            risk_reward_ratio=2.0,
+            expected_return_pct=4.0,
+            suggested_position_qty=0,
+            rationale="test",
+            component_scores={"technical": 50.0},
+            shap_drivers={},
+            generated_at=datetime.now(timezone.utc),
+        )
+
     fake_inst = SimpleNamespace(id=1, symbol="RELIANCE", exchange="NSE")
 
     class _FakeRes:
         def all(self):
-            return [(fake_sig, fake_inst)]
+            return [(_mk_sig("SIG-REL-1", 0.3607), fake_inst), (_mk_sig("SIG-REL-2", 0.64), fake_inst)]
 
     class _FakeDB:
         async def execute(self, stmt):
@@ -225,8 +261,91 @@ def test_signals_history_hides_historical_v11_rows_777_to_781() -> None:
         client = TestClient(app)
         resp = client.get("/api/v1/signals/history?limit=5")
         assert resp.status_code == 200
-        data = resp.json()
-        assert len(data) == 1
-        assert data[0]["ml_probability"] is None
+        by_id = {r["signal_id"]: r["ml_probability"] for r in resp.json()}
+        assert by_id["SIG-REL-1"] is None
+        assert by_id["SIG-REL-2"] == 0.64
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_ledger_and_dashboard_redact_unless_model_recorded_production_ready(tmp_path, monkeypatch) -> None:
+    from app.api.v1 import dashboard as dash_mod
+    from app.engines.ml.model_manager import ModelManager, POOLED_SYMBOL
+    from app.schemas.screener import ScreenerItem
+    from app.services import decision_ledger as dl_mod
+
+    mm = ModelManager(artifacts_root=tmp_path / "artifacts")
+    v99_dir = mm._model_dir(POOLED_SYMBOL, "short_term") / "v99"
+    v99_dir.mkdir(parents=True, exist_ok=True)
+    (v99_dir / "metadata.json").write_text('{"production_ready": true}', encoding="utf-8")
+    v11_dir = mm._model_dir(POOLED_SYMBOL, "short_term") / "v11"
+    v11_dir.mkdir(parents=True, exist_ok=True)
+    (v11_dir / "metadata.json").write_text('{"production_ready": false}', encoding="utf-8")
+
+    # Ledger test
+    monkeypatch.setattr("app.engines.ml.model_manager.ModelManager", lambda *a, **kw: mm)
+    ledger = dl_mod.SignalDecisionLedgerService(state_path=tmp_path / "ledger.json")
+    ledger._save(
+        {
+            "entries": [
+                {"signal_id": "S1", "symbol": "RELIANCE", "horizon": "short_term", "model_version": "v11", "model_scope": "pooled", "ml_probability": 0.36},
+                {"signal_id": "S2", "symbol": "RELIANCE", "horizon": "short_term", "model_version": "v99", "model_scope": "pooled", "ml_probability": 0.64},
+            ],
+            "disabled_strategies": {},
+            "strategy_rolling_metrics": {},
+            "last_health_check_at": None,
+            "rolling_outcome_analytics": {},
+            "degradation_flags": [],
+        }
+    )
+    entries = {e["signal_id"]: e["ml_probability"] for e in ledger.list_entries(limit=10)}
+    assert entries["S1"] is None
+    assert entries["S2"] == 0.64
+
+    # Dashboard redaction test
+    monkeypatch.setattr(dash_mod._signal_service.ml_engine, "model_manager", mm)
+    common_item = dict(
+        signal_id="SIG-1",
+        symbol="RELIANCE",
+        name="Reliance",
+        exchange="NSE",
+        last_price=2500.0,
+        change_pct=0.5,
+        action=SignalAction.WAIT,
+        horizon=HorizonType.SHORT_TERM,
+        strategy_name="TEST",
+        quality_level="Moderate-quality setup",
+        ranking_score=50.0,
+        confidence_score=60.0,
+        composite_score=20.0,
+        entry_price=2500.0,
+        expected_holding_period="2-7 trading days",
+        regime="WEAK_BULLISH_TREND",
+        mtf_alignment_summary="MODERATE",
+        primary_driver="Technical",
+        last_data_update="2026-12-23T10:00:00Z",
+        created_at="2026-12-23T10:00:00Z",
+        expires_at="2026-12-30T10:00:00Z",
+        invalidation_condition="Close below 2450",
+    )
+    item_not_ready = ScreenerItem(
+        **common_item,
+        calibrated_ml_probability=0.36,
+        prob_target1_before_sl=0.30,
+        model_version="v11",
+        model_scope="pooled",
+        ml_production_ready=False,
+    )
+    item_ready = ScreenerItem(
+        **{**common_item, "signal_id": "SIG-2"},
+        calibrated_ml_probability=0.64,
+        prob_target1_before_sl=0.58,
+        model_version="v99",
+        model_scope="pooled",
+        ml_production_ready=True,
+    )
+    redacted = dash_mod._redact_non_ready_dashboard_items([item_not_ready, item_ready])
+    assert redacted[0].calibrated_ml_probability is None
+    assert redacted[0].prob_target1_before_sl is None
+    assert redacted[1].calibrated_ml_probability == 0.64
+    assert redacted[1].prob_target1_before_sl == 0.58

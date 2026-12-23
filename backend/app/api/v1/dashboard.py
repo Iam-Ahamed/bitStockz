@@ -22,6 +22,42 @@ _market_service = get_shared_market_service()
 _signal_service = get_shared_signal_service()
 
 
+def _redact_non_ready_dashboard_items(items: list) -> list:
+    """Hide stored ML probabilities unless the item's model is recorded as production-ready."""
+    mm = _signal_service.ml_engine.model_manager
+    out = []
+    for item in items or []:
+        ver = getattr(item, "model_version", None)
+        scope = getattr(item, "model_scope", None)
+        sym = getattr(item, "symbol", "")
+        hor = getattr(getattr(item, "horizon", None), "value", getattr(item, "horizon", "short_term"))
+        ready = bool(getattr(item, "ml_production_ready", False)) and mm.is_version_production_ready(
+            sym, str(hor), ver, scope
+        )
+        if not ready and any(
+            getattr(item, f, None) is not None
+            for f in (
+                "calibrated_ml_probability",
+                "prob_target1_before_sl",
+                "prediction_uncertainty",
+                "model_agreement",
+                "prediction_reliability",
+            )
+        ):
+            item = item.model_copy(
+                update={
+                    "calibrated_ml_probability": None,
+                    "prob_target1_before_sl": None,
+                    "prediction_uncertainty": None,
+                    "model_agreement": None,
+                    "prediction_reliability": None,
+                    "ml_production_ready": False,
+                }
+            )
+        out.append(item)
+    return out
+
+
 def _read_or_start_horizon_panel(universe: str):
     """Return (intraday, swing, pending) from cache, or start the background job."""
     panel = _signal_service.get_cached_horizon_panel(universe)
@@ -59,8 +95,8 @@ async def get_dashboard_horizons(universe: str = Query("NIFTY50")) -> DashboardH
     intraday_items, swing_items, pending = _read_or_start_horizon_panel(universe)
     return DashboardHorizonsResponse(
         universe=universe,
-        intraday_opportunities=intraday_items,
-        swing_opportunities=swing_items,
+        intraday_opportunities=_redact_non_ready_dashboard_items(intraday_items),
+        swing_opportunities=_redact_non_ready_dashboard_items(swing_items),
         horizons_pending=pending,
         generated_at_iso=datetime.now(timezone.utc).isoformat(),
     )
@@ -75,10 +111,10 @@ async def get_dashboard_signals(universe: str = Query("NIFTY50")) -> DashboardSi
     panel, pending = await _read_or_start_short_panel(universe)
     return DashboardSignalsResponse(
         universe=universe,
-        top_bullish=panel["top_bullish"],
-        top_bearish=panel["top_bearish"],
-        short_term_signals=panel["short_term_signals"],
-        unusual_volume_stocks=panel["unusual_volume_stocks"],
+        top_bullish=_redact_non_ready_dashboard_items(panel["top_bullish"]),
+        top_bearish=_redact_non_ready_dashboard_items(panel["top_bearish"]),
+        short_term_signals=_redact_non_ready_dashboard_items(panel["short_term_signals"]),
+        unusual_volume_stocks=_redact_non_ready_dashboard_items(panel["unusual_volume_stocks"]),
         signals_pending=pending,
         generated_at_iso=datetime.now(timezone.utc).isoformat(),
     )
@@ -133,12 +169,12 @@ async def get_dashboard_summary(
     return DashboardSummaryResponse(
         overview=overview,
         providers=providers,
-        top_bullish=short_panel["top_bullish"],
-        top_bearish=short_panel["top_bearish"],
-        short_term_signals=short_panel["short_term_signals"],
-        intraday_opportunities=intraday_items,
-        swing_opportunities=swing_items,
-        unusual_volume_stocks=short_panel["unusual_volume_stocks"],
+        top_bullish=_redact_non_ready_dashboard_items(short_panel["top_bullish"]),
+        top_bearish=_redact_non_ready_dashboard_items(short_panel["top_bearish"]),
+        short_term_signals=_redact_non_ready_dashboard_items(short_panel["short_term_signals"]),
+        intraday_opportunities=_redact_non_ready_dashboard_items(intraday_items),
+        swing_opportunities=_redact_non_ready_dashboard_items(swing_items),
+        unusual_volume_stocks=_redact_non_ready_dashboard_items(short_panel["unusual_volume_stocks"]),
         recent_alerts=recent_alerts,
         horizons_pending=horizons_pending,
         signals_pending=signals_pending,

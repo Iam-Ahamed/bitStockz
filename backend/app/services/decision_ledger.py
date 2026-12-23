@@ -526,12 +526,26 @@ class SignalDecisionLedgerService:
         return dict(state.get("disabled_strategies") or {})
 
     def list_entries(self, symbol: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        from app.engines.ml.model_manager import ModelManager
+
         state = self._load()
         entries = list(state.get("entries") or [])
         if symbol:
             sym_u = symbol.upper()
             entries = [e for e in entries if str(e.get("symbol", "")).upper() == sym_u]
-        return entries[:limit]
+        mm = ModelManager()
+        sanitized: List[Dict[str, Any]] = []
+        for entry in entries[:limit]:
+            if entry.get("ml_probability") is not None and not mm.is_version_production_ready(
+                str(entry.get("symbol", "")),
+                str(entry.get("horizon", "short_term")),
+                entry.get("model_version"),
+                entry.get("model_scope"),
+            ):
+                sanitized.append({**entry, "ml_probability": None})
+            else:
+                sanitized.append(entry)
+        return sanitized
 
     def get_arbitration_summary(self) -> Dict[str, Any]:
         """Aggregate the arbitration audit already stored on every ledger entry.

@@ -178,7 +178,19 @@ class SignalService:
         if symbol:
             sym_u = symbol.strip().upper()
             items = [s for s in items if s.symbol.upper() == sym_u]
-        return items[:limit]
+        mm = self.ml_engine.model_manager
+        out: List[SignalOut] = []
+        for s in items[:limit]:
+            if s.ml_probability is not None and not mm.is_version_production_ready(
+                s.symbol,
+                s.horizon.value,
+                getattr(s, "model_version", None),
+                getattr(s, "model_scope", None),
+            ):
+                out.append(s.model_copy(update={"ml_probability": None}))
+            else:
+                out.append(s)
+        return out
 
     def _get_sector_momentum_pct(self, sector: Optional[str]) -> float:
         idx_sym = SECTOR_INDEX_MAP.get(sector or "")

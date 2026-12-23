@@ -205,6 +205,51 @@ class ModelManager:
             "versions": versions,
         }
 
+    def is_version_production_ready(
+        self,
+        symbol: str,
+        horizon: str,
+        version: Optional[str],
+        model_scope: Optional[str] = None,
+    ) -> bool:
+        """Return True iff ``version`` is recorded with ``production_ready=True`` in metadata."""
+        ver = str(version or "").strip()
+        if not ver or ver.lower() in ("unavailable", "unknown", "none"):
+            return False
+        scope = str(model_scope or "").strip().lower()
+        hor = str(horizon or "short_term").strip().lower()
+        sym = str(symbol or "").strip().upper()
+        if scope == "pooled":
+            candidates = [POOLED_SYMBOL]
+        elif scope == "symbol":
+            candidates = [sym] if sym else []
+        elif hor in ("short_term", "swing"):
+            candidates = [POOLED_SYMBOL, sym] if sym else [POOLED_SYMBOL]
+        else:
+            candidates = [sym, POOLED_SYMBOL] if sym else [POOLED_SYMBOL]
+
+        for cand in candidates:
+            try:
+                base_dir = self._model_dir(cand, hor)
+            except ValueError:
+                continue
+            meta_file = base_dir / ver / "metadata.json"
+            if meta_file.exists():
+                try:
+                    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                    return meta.get("production_ready") is True
+                except Exception:
+                    return False
+            active_file = base_dir / "active.json"
+            if active_file.exists():
+                try:
+                    active_meta = json.loads(active_file.read_text(encoding="utf-8"))
+                    if active_meta.get("active_version") == ver:
+                        return active_meta.get("production_ready") is True
+                except Exception:
+                    return False
+        return False
+
     def get_active_version(self, symbol: str, horizon: str) -> Optional[str]:
         """Return the active bundle version by reading the pointer only (no bundle load)."""
         try:

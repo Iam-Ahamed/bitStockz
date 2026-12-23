@@ -1211,7 +1211,13 @@ class ContinuousLearningService:
             "recent_cycles": state.get("cycle_history", [])[:10],
             "recent_predictions": [
                 {**p, "bullish_prob": None}
-                if str(p.get("model_version", "")) in ("v11", "v7")
+                if p.get("bullish_prob") is not None
+                and not self.model_manager.is_version_production_ready(
+                    str(p.get("symbol", "")),
+                    str(p.get("horizon", "short_term")),
+                    p.get("model_version"),
+                    p.get("model_scope"),
+                )
                 else p
                 for p in state["predictions"][:15]
             ],

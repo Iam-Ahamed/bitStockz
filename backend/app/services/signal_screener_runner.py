@@ -914,6 +914,9 @@ def run_screener_sync(
                 prediction_uncertainty=ml.get("prediction_uncertainty") if ml.get("production_ready") is True else None,
                 model_agreement=ml.get("model_agreement") if ml.get("production_ready") is True else None,
                 prediction_reliability=ml.get("prediction_reliability") if ml.get("production_ready") is True else None,
+                model_version=str(ml.get("model_version")) if ml.get("model_version") else None,
+                model_scope=str(ml.get("model_scope")) if ml.get("model_scope") else None,
+                ml_production_ready=ml.get("production_ready") is True,
                 **(
                     lambda ev: {
                         "evidence_sample_size": ev[0],
