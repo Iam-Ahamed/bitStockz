@@ -1,5 +1,7 @@
 import type {
   AlertPreferences,
+  DashboardHorizonsResponse,
+  DashboardSignalsResponse,
   DashboardSummaryResponse,
   HealthResponse,
   HorizonType,
@@ -78,7 +80,10 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const quantApi = {
   getHealth: async (): Promise<HealthResponse> => {
-    const res = await fetch(`${API_V1}/health`, { cache: "no-store" });
+    const res = await fetch(`${API_V1}/health`, {
+      cache: "no-store",
+      headers: buildHeaders(),
+    });
     const raw = await res.text();
     try {
       return JSON.parse(raw) as HealthResponse;
@@ -125,14 +130,22 @@ export const quantApi = {
         recalculate_signals: true,
       }),
     }),
-  getOHLCV: (symbol: string, timeframe: string, exchange = "NSE") =>
+  getOHLCV: (symbol: string, timeframe: string, exchange = "NSE", signal?: AbortSignal) =>
     requestJson<OHLCVResponse>(
-      `/market/ohlcv/${encodeURIComponent(symbol)}?timeframe=${timeframe}&exchange=${exchange}&limit=200`
+      `/market/ohlcv/${encodeURIComponent(symbol)}?timeframe=${timeframe}&exchange=${exchange}&limit=200`,
+      signal ? { signal } : undefined
     ),
-  getAnalysis: (symbol: string, horizon: HorizonType, timeframe?: string, exchange = "NSE") => {
+  getAnalysis: (
+    symbol: string,
+    horizon: HorizonType,
+    timeframe?: string,
+    exchange = "NSE",
+    signal?: AbortSignal
+  ) => {
     const tfParam = timeframe ? `&timeframe=${timeframe}` : "";
     return requestJson<StockAnalysisResponse>(
-      `/analysis/${encodeURIComponent(symbol)}?horizon=${horizon}${tfParam}&exchange=${exchange}`
+      `/analysis/${encodeURIComponent(symbol)}?horizon=${horizon}${tfParam}&exchange=${exchange}`,
+      signal ? { signal } : undefined
     );
   },
   getScreenerCategories: () =>
@@ -155,13 +168,24 @@ export const quantApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  getSignalHistory: (limit = 20, symbol?: string) => {
+  getSignalHistory: (limit = 20, symbol?: string, signal?: AbortSignal) => {
     const symParam = symbol ? `&symbol=${encodeURIComponent(symbol)}` : "";
-    return requestJson<SignalOut[]>(`/signals/history?limit=${limit}${symParam}`);
+    return requestJson<SignalOut[]>(
+      `/signals/history?limit=${limit}${symParam}`,
+      signal ? { signal } : undefined
+    );
   },
   getDashboardSummary: (universe = "NIFTY50", includeMultiHorizon = true) =>
     requestJson<DashboardSummaryResponse>(
       `/dashboard/summary?universe=${encodeURIComponent(universe)}&include_multi_horizon=${includeMultiHorizon}`
+    ),
+  getDashboardHorizons: (universe = "NIFTY50") =>
+    requestJson<DashboardHorizonsResponse>(
+      `/dashboard/horizons?universe=${encodeURIComponent(universe)}`
+    ),
+  getDashboardSignals: (universe = "NIFTY50") =>
+    requestJson<DashboardSignalsResponse>(
+      `/dashboard/signals?universe=${encodeURIComponent(universe)}`
     ),
   getPortfolioSummary: () =>
     requestJson<PortfolioSummaryResponse>("/portfolio/summary"),

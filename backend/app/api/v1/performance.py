@@ -9,6 +9,7 @@ import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.concurrency import heavy_job_slot
+from app.core.logging import get_logger
 from app.core.security import require_auth, validate_symbol_input
 from app.db.session import try_get_db_session
 from app.engines.backtesting.acceptance import (
@@ -35,6 +36,7 @@ from app.services.portfolio_service import get_shared_portfolio_service
 from app.services.signal_service import get_shared_signal_service
 
 router = APIRouter(prefix="/performance", tags=["Performance & Validation"])
+logger = get_logger(__name__)
 _signal_service = get_shared_signal_service()
 _portfolio_service = get_shared_portfolio_service()
 _validator = StrategyValidationEngine(_signal_service.backtester)
@@ -238,7 +240,8 @@ async def validate_strategy(req: ValidationRunRequest, request: Request) -> Dict
                 sec_name = meta.sector or "Equity"
                 stock_perf.append({"symbol": sym, "sector": sec_name, **b_summ})
                 sector_agg.setdefault(sec_name, []).append(float(b_summ["net_return_pct"]))
-            except Exception:
+            except Exception as exc:
+                logger.debug("basket_backtest_skipped", symbol=sym, error=str(exc))
                 continue
 
         sector_perf = [

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -18,7 +19,6 @@ from app.engines.market_intelligence.regime_models import QuantitativeRegimeDete
 from app.engines.ml.features import (
     CLEAN_FEATURE_COLUMNS,
     CLEAN_FEATURE_SCHEMA_VERSION,
-    FEATURE_COLUMNS,
     REGIME_CODE_MAP,
 )
 from app.engines.ml.meta_labeling import (
@@ -29,11 +29,7 @@ from app.engines.ml.meta_labeling import (
 )
 from app.engines.ml.model_manager import ModelManager, POOLED_SYMBOL
 from app.engines.ml.models_meta import MetaLabelModelSuite
-from app.engines.ml.models_tabular import (
-    TabularModelSuite,
-    calibrate_oof_probabilities,
-    purged_embargoed_splits,
-)
+from app.engines.ml.models_tabular import TabularModelSuite
 from app.engines.ml.predictor import MLPredictionEngine
 from app.engines.monitoring.monitor import ModelMonitoringEngine
 from app.engines.screener.eligibility import StockEligibilityFilter
@@ -261,11 +257,12 @@ class ContinuousLearningService:
         self.tech_engine = TechnicalAnalysisEngine()
         self.smc_engine = SmartMoneyConceptsEngine()
         self.regime_detector = QuantitativeRegimeDetector()
-        self.ml_engine = MLPredictionEngine(model_manager=ModelManager(artifacts_root=artifacts_root))
         self.model_manager = ModelManager(artifacts_root=artifacts_root)
+        self.ml_engine = MLPredictionEngine(model_manager=self.model_manager)
         self.monitor = ModelMonitoringEngine()
         self.tabular_suite = TabularModelSuite()
         self._runtime_errors: List[Dict[str, str]] = []
+        self._last_opportunity_state_flush: float = 0.0
 
     def _record_error(self, op: str, exc: Exception | str) -> None:
         err_msg = f"{type(exc).__name__}: {exc}" if isinstance(exc, Exception) else str(exc)
@@ -380,10 +377,17 @@ class ContinuousLearningService:
             target_1=target_1,
             target_2=target_2,
         )
-        now_iso = datetime.now(timezone.utc).isoformat()
-        state = self._load()
-        state["last_model_prediction_at"] = now_iso
-        self._save(state)
+        # The durable prediction record above is written for every opportunity; only the
+        # small operational state cache (last timestamp) used to be re-read and re-written
+        # for every symbol, paying a Postgres round-trip + Redis lock each time. Throttle it
+        # to at most one write per 15 s per process.
+        now_mono = time.monotonic()
+        if (now_mono - self._last_opportunity_state_flush) >= 15.0:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            state = self._load()
+            state["last_model_prediction_at"] = now_iso
+            self._save(state)
+            self._last_opportunity_state_flush = now_mono
         return rec
 
     def record_prediction(

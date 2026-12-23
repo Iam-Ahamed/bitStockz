@@ -1,31 +1,22 @@
 """Signal & Analysis Orchestration Service uniting all engines, screener, ranking & deduplication."""
 
 import asyncio
-import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
-from app.services.signal_overlays import build_confirmed_overlays
-from app.services.signal_persistence import (
-    hydrate_recent_signals,
-    record_recent_signal,
-    save_signal_to_db,
-)
-from app.engines.alerts.notifier import AlertNotificationEngine, get_shared_alert_engine
-from app.engines.arbitration import SignalArbiter
+from app.engines.alerts.notifier import get_shared_alert_engine
 from app.engines.analysis.snapshot import (
     DIAGNOSTIC_TIMEFRAMES,
     build_analysis_snapshot,
     get_horizon_profile,
 )
+from app.engines.arbitration import SignalArbiter
 from app.engines.backtesting.engine import BacktestingEngine
 from app.engines.data_ingestion.event_guard import EventAndCorporateActionGuard
 from app.engines.data_ingestion.indian_stock_data import get_shared_data_engine
@@ -36,12 +27,8 @@ from app.engines.market_intelligence.intelligence import MarketIntelligenceEngin
 from app.engines.ml.predictor import MLPredictionEngine
 from app.engines.mtf.analyzer import MultiTimeframeEngine
 from app.engines.price_action.detector import PriceActionEngine
-from app.engines.screener.categories import classify_screener_categories
-from app.engines.screener.eligibility import StockEligibilityFilter
-from app.engines.screener.portfolio_constraints import apply_portfolio_constraints
 from app.engines.screener.ranking import RiskAdjustedRankingEngine
 from app.engines.screener.screener import StockScreeningEngine
-from app.engines.screener.validation import validate_scan_rows
 from app.engines.signals.deduplicator import SignalDuplicateController
 from app.engines.signals.explainer import AIExplanationEngine
 from app.engines.signals.generator import SignalGenerationEngine
@@ -50,19 +37,10 @@ from app.engines.strategies.base import StrategyContext
 from app.engines.strategies.registry import StrategyRegistry
 from app.engines.strategies.selector import DynamicStrategySelector
 from app.engines.technical.indicators import TechnicalAnalysisEngine
-from app.models.instrument import Instrument
-from app.models.signal import TradingSignal
-from app.schemas.screener import ExcludedStockOut, ScreenerItem, ScreenerResponse
-from app.services.decision_ledger import get_shared_decision_ledger
-from app.services.portfolio_service import get_shared_portfolio_service
-from app.services.state_store import get_state_store
+from app.schemas.screener import ScreenerResponse
 from app.schemas.signal import (
     BacktestSummaryOut,
-    ChartLevelOut,
-    ChartMarkerOut,
     ChartOverlaysOut,
-    ChartPointOut,
-    ChartZoneOut,
     HorizonType,
     MTFAlignmentItem,
     RiskPlanOut,
@@ -71,207 +49,30 @@ from app.schemas.signal import (
     StockAnalysisResponse,
     StrategySetupOut,
 )
+from app.services.decision_ledger import get_shared_decision_ledger
+from app.services.portfolio_service import get_shared_portfolio_service
+from app.services.signal_overlays import build_confirmed_overlays
+from app.services.signal_persistence import (
+    hydrate_recent_signals,
+    record_recent_signal,
+    save_signal_to_db,
+)
+from app.services.signal_presets import (
+    DELAYED_PROVIDER_TOKENS,
+    HORIZON_DEFAULT_TIMEFRAME,
+    HORIZON_HOLDING_PERIOD,
+    SCANNER_PRESETS,
+    SECTOR_INDEX_MAP,
+    StrategyOwnershipError,
+    assert_strategy_ownership,
+    classify_decision_tier,
+    freshness_state,
+    resolve_scanner_preset,
+)
+from app.services.signal_screener_runner import run_screener_sync
+from app.services.state_store import get_state_store
 
 logger = get_logger(__name__)
-
-
-def classify_decision_tier(
-    action: SignalAction,
-    setup: Any,
-    pre_arbitration_blocks: List[str],
-    stage_trace: Optional[List[Dict[str, Any]]],
-) -> tuple[str, Optional[str]]:
-    """Return (decision_tier, idea_direction) for one adjudicated candidate.
-
-    An IDEA is a real setup that failed only the statistical confirmation stage (SETUP).
-    If any other gate (data, HTF, trigger, risk, model) blocked it, it stays a WAIT.
-    """
-    if action in (SignalAction.BUY, SignalAction.SELL):
-        return action.value, None
-    failed_stages = {
-        str(trace.get("stage"))
-        for trace in (stage_trace or [])
-        if not trace.get("passed") and not trace.get("skipped")
-    }
-    idea_ok = (
-        setup is not None
-        and bool((getattr(setup, "historical_performance", None) or {}).get("idea_eligible"))
-        and not pre_arbitration_blocks
-        and failed_stages <= {"SETUP"}
-    )
-    if not idea_ok:
-        return "WAIT", None
-    return "IDEA", getattr(setup, "direction", None)
-
-
-class StrategyOwnershipError(RuntimeError):
-    """Raised when more than one strategy would own the entry/stop/target levels of a signal.
-
-    This is a hard contract of the arbitration layer (one strategy owns the levels), so it
-    must never be swallowed by an ``assert`` that ``python -O`` would strip away.
-    """
-
-
-def assert_strategy_ownership(signal, selected_strategy_name: str) -> None:
-    """Enforce that the signal, its risk plan and the selected setup name one strategy.
-
-    Raises :class:`StrategyOwnershipError` instead of asserting, so the guarantee survives
-    optimised (``python -O``) builds where ``assert`` statements are removed entirely.
-    """
-    if signal.strategy_id != selected_strategy_name:
-        raise StrategyOwnershipError(
-            f"Strategy mismatch: signal.strategy_id={signal.strategy_id} != selected={selected_strategy_name}"
-        )
-    if signal.risk_plan.strategy_id != selected_strategy_name:
-        raise StrategyOwnershipError(
-            f"RiskPlan mismatch: risk_plan.strategy_id={signal.risk_plan.strategy_id} "
-            f"!= selected={selected_strategy_name}"
-        )
-
-
-# Providers that only serve end-of-day bars. Their signals are delayed data, never live.
-DELAYED_PROVIDER_TOKENS: tuple[str, ...] = ("yfinance", "yahoo", "bhavcopy", "udiff", "nse_eod")
-
-
-def freshness_state(
-    report: Any = None, meta: Optional[Dict[str, Any]] = None
-) -> tuple[bool, bool, str]:
-    """Return ``(is_stale, is_delayed, label)`` for one symbol's data.
-
-    One rule for every scan path: a stale report is ``STALE_BLOCKED``; bars from a delayed
-    EOD provider (yfinance / NSE bhavcopy) are ``DELAYED_EOD``; only a live broker feed is
-    ``LIVE``. ``report`` is a ``ValidationReport``; ``meta`` is a ``last_fetch_meta`` dict.
-    """
-    meta = meta or {}
-    provider = str(
-        getattr(report, "source_provider", "") or meta.get("provider_name", "") or ""
-    ).lower()
-    declared = str(
-        getattr(report, "freshness_status", "") or meta.get("freshness_status", "") or ""
-    ).upper()
-    is_stale = bool(getattr(report, "is_stale", False) or meta.get("is_stale", False))
-    is_delayed = (
-        is_stale
-        or any(token in provider for token in DELAYED_PROVIDER_TOKENS)
-        or "DELAYED" in declared
-        or "HISTORICAL" in declared
-        or "EOD" in declared
-    )
-    label = "STALE_BLOCKED" if is_stale else ("DELAYED_EOD" if is_delayed else "LIVE")
-    return is_stale, is_delayed, label
-
-
-# Derived, never hand-maintained: the canonical snapshot owns the horizon -> timeframe map.
-HORIZON_DEFAULT_TIMEFRAME: Dict[HorizonType, str] = {
-    h: str(get_horizon_profile(h.value)["timeframe"]) for h in HorizonType
-}
-
-HORIZON_HOLDING_PERIOD: Dict[HorizonType, str] = {
-    HorizonType.SCALPING: "5-30 minutes",
-    HorizonType.INTRADAY: "Same-day intraday",
-    HorizonType.SHORT_TERM: "2-7 trading days",
-    HorizonType.SWING: "1-8 weeks",
-}
-
-SECTOR_INDEX_MAP: Dict[str, str] = {
-    "Banking": "BANKNIFTY",
-    "Financial Services": "NIFTYFINSERVICE",
-    "IT": "NIFTYIT",
-    "Auto": "NIFTYAUTO",
-    "Pharma": "NIFTYPHARMA",
-    "FMCG": "NIFTYFMCG",
-}
-
-# Phase 5 scanner presets: named filter bundles over the same canonical pipeline.
-# A preset only fills arguments the caller left unset; ``horizon`` is always applied
-# because the preset name implies the holding period.
-SCANNER_PRESETS: Dict[str, Dict[str, Any]] = {
-    "INTRADAY_MOMENTUM": {
-        "horizon": HorizonType.INTRADAY,
-        "min_rel_volume": 1.5,
-        "min_rr": 1.5,
-    },
-    "BREAKOUT_WATCH": {
-        "min_rr": 1.8,
-        "min_rel_volume": 1.3,
-    },
-    "PULLBACK_BUYS": {
-        "action": SignalAction.BUY,
-        "min_rr": 1.5,
-    },
-    "MEAN_REVERSION": {
-        "regime": "SIDEWAYS_MARKET",
-        "min_rr": 1.5,
-    },
-    "SWING_LEADERS": {
-        "horizon": HorizonType.SWING,
-        "min_expected_return": 3.0,
-        "min_rr": 1.8,
-    },
-    "HIGH_PROBABILITY_ONLY": {
-        "min_reliability": 0.60,
-        "min_rr": 1.8,
-    },
-    "MINERVINI_TREND": {
-        "horizon": HorizonType.SWING,
-        "min_rr": 1.8,
-        "minervini_only": True,
-    },
-    "CANSLIM_RS": {
-        "horizon": HorizonType.SWING,
-        "min_expected_return": 3.0,
-        "min_rel_volume": 1.3,
-        "minervini_only": True,
-    },
-    "CONSOLIDATION_BREAKOUT": {
-        "horizon": HorizonType.SHORT_TERM,
-        "min_rel_volume": 1.3,
-        "min_rr": 1.8,
-        "consolidation_only": True,
-    },
-}
-
-
-def resolve_scanner_preset(
-    preset: Optional[str],
-    *,
-    horizon: HorizonType,
-    action_filter: Optional[SignalAction],
-    regime_filter: Optional[str],
-    min_expected_return: Optional[float],
-    min_rr: Optional[float],
-    min_reliability: Optional[float],
-    min_rel_volume: Optional[float],
-) -> Dict[str, Any]:
-    """Merge a named preset into scan arguments (explicit args always win)."""
-    cfg = SCANNER_PRESETS.get((preset or "").strip().upper())
-    if not cfg:
-        return {
-            "horizon": horizon,
-            "action_filter": action_filter,
-            "regime_filter": regime_filter,
-            "min_expected_return": min_expected_return,
-            "min_rr": min_rr,
-            "min_reliability": min_reliability,
-            "min_rel_volume": min_rel_volume,
-            "minervini_only": False,
-            "consolidation_only": False,
-        }
-    return {
-        "horizon": cfg.get("horizon", horizon),
-        "action_filter": action_filter if action_filter is not None else cfg.get("action"),
-        "regime_filter": regime_filter if regime_filter is not None else cfg.get("regime"),
-        "min_expected_return": (
-            min_expected_return if min_expected_return is not None else cfg.get("min_expected_return")
-        ),
-        "min_rr": min_rr if min_rr is not None else cfg.get("min_rr"),
-        "min_reliability": (
-            min_reliability if min_reliability is not None else cfg.get("min_reliability")
-        ),
-        "min_rel_volume": min_rel_volume if min_rel_volume is not None else cfg.get("min_rel_volume"),
-        "minervini_only": bool(cfg.get("minervini_only", False)),
-        "consolidation_only": bool(cfg.get("consolidation_only", False)),
-    }
 
 
 class SignalService:
@@ -307,6 +108,12 @@ class SignalService:
         self._screener_scan_cache: Dict[tuple, tuple[datetime, dict]] = {}
         # One lock per identical scan request so concurrent callers share the work.
         self._scan_locks: Dict[tuple, asyncio.Lock] = {}
+        # Dashboard horizon panel: the slow intraday + swing scans run as one background
+        # job and the dashboard reads the finished pair here.
+        self._horizon_panel_cache: Dict[str, tuple] = {}
+        self._horizon_panel_tasks: Dict[str, asyncio.Task] = {}
+        # Dashboard short-term preview: never blocks the summary request.
+        self._short_panel_tasks: Dict[tuple, asyncio.Task] = {}
         self._recent_signals: List[SignalOut] = []
         self._recent_hydrated: bool = False
         # Recent signals are shared state: API and workers must see the same feed.
@@ -318,6 +125,7 @@ class SignalService:
         """Invalidate cached screener scan bundles after market data refresh."""
         n = len(self._screener_scan_cache)
         self._screener_scan_cache.clear()
+        self._horizon_panel_cache.clear()
         self._sector_mom_cache.clear()
         self._nifty_cache = None
         self._breadth_cache = None
@@ -536,7 +344,7 @@ class SignalService:
         unconfirmed_watch = [StrategySetupOut(**s.__dict__) for s in strat_eval["unconfirmed"]]
         selected_strategy_out = StrategySetupOut(**best_setup.__dict__) if best_setup else None
 
-        chart_overlays = self._build_confirmed_overlays(
+        chart_overlays = build_confirmed_overlays(
             enriched=enriched,
             price_action=price_action,
             smc=smc,
@@ -824,24 +632,11 @@ class SignalService:
             include_diagnostics,
         )
         if persist_signal and db is not None and allow_gen and not is_dup:
-            await self._save_signal(db, symbol, exchange, resp.signal)
+            await save_signal_to_db(db, self.data_engine, symbol, exchange, resp.signal)
 
-        self._record_recent_signal(resp.signal)
+        self._recent_signals = record_recent_signal(self._recent_signals, self._recent_store, resp.signal)
         await self.alert_engine.publish_signal_alert(resp.signal)
         return resp
-
-    @staticmethod
-    def _build_confirmed_overlays(
-        enriched: pd.DataFrame,
-        price_action: Dict[str, object],
-        smc: Dict[str, object],
-        allow_confirmed: bool,
-    ) -> ChartOverlaysOut:
-        """Assemble strictly confirmed TradingView chart overlay primitives."""
-        return build_confirmed_overlays(enriched, price_action, smc, allow_confirmed)
-
-    async def _save_signal(self, db: AsyncSession, symbol: str, exchange: str, signal) -> None:
-        await save_signal_to_db(db, self.data_engine, symbol, exchange, signal)
 
     def _run_screener_sync(
         self,
@@ -862,10 +657,9 @@ class SignalService:
         limit: int = 12,
         preset: Optional[str] = None,
         max_deep_candidates: Optional[int] = None,
-    ) -> ScreenerResponse:
+        cache_only: bool = False,
+    ) -> Optional[ScreenerResponse]:
         """Scan eligible Indian equities via parallel batch fetch, cached benchmarks & fast ML inference."""
-        from app.services.signal_screener_runner import run_screener_sync
-
         return run_screener_sync(
             self,
             horizon=horizon,
@@ -885,6 +679,7 @@ class SignalService:
             limit=limit,
             preset=preset,
             max_deep_candidates=max_deep_candidates,
+            cache_only=cache_only,
         )
 
     async def run_screener(
@@ -906,8 +701,35 @@ class SignalService:
         limit: int = 12,
         preset: Optional[str] = None,
         max_deep_candidates: Optional[int] = None,
-    ) -> ScreenerResponse:
-        """Scan eligible Indian equities off the async event loop."""
+        cache_only: bool = False,
+    ) -> Optional[ScreenerResponse]:
+        """Scan eligible Indian equities off the async event loop.
+
+        With cache_only=True, read the cached result or get None. It never waits on a
+        running scan and never starts one.
+        """
+        if cache_only:
+            return await asyncio.to_thread(
+                self._run_screener_sync,
+                horizon,
+                universe,
+                custom_symbols,
+                category_filter,
+                action_filter,
+                sector_filter,
+                market_cap_filter,
+                strategy_filter,
+                holding_period_filter,
+                regime_filter,
+                min_expected_return,
+                min_rr,
+                min_reliability,
+                min_rel_volume,
+                limit,
+                preset,
+                max_deep_candidates,
+                cache_only=True,
+            )
         # Single-flight: on the first page load the dashboard summary and the screener tab
         # request the same NIFTY50 short-term scan at the same time. Without this lock both
         # miss the scan cache and the whole universe is scanned twice. The second caller now
@@ -928,6 +750,7 @@ class SignalService:
             min_reliability,
             min_rel_volume,
             preset,
+            int(max_deep_candidates) if max_deep_candidates is not None else None,
         )
         lock = self._scan_locks.get(scan_key)
         if lock is None:
@@ -955,6 +778,125 @@ class SignalService:
                 preset,
                 max_deep_candidates,
             )
+
+    async def get_cached_short_panel(self, universe: str, max_deep_candidates: int) -> Optional[Dict[str, Any]]:
+        """Read the cached dashboard short-term preview without starting any scan."""
+        res = await asyncio.to_thread(
+            self._run_screener_sync,
+            horizon=HorizonType.SHORT_TERM,
+            universe=universe,
+            limit=6,
+            max_deep_candidates=int(max_deep_candidates),
+            cache_only=True,
+        )
+        if res is None:
+            return None
+        return self._short_panel_payload(res.items)
+
+    @staticmethod
+    def _short_panel_payload(items: List[Any]) -> Dict[str, Any]:
+        all_short = list(items)
+        top_bullish = [item for item in all_short if item.action == SignalAction.BUY][:5]
+        top_bearish = [item for item in all_short if item.action == SignalAction.SELL][:5]
+        unusual_volume = sorted(
+            [item for item in all_short if item.relative_volume >= 1.25],
+            key=lambda x: x.relative_volume,
+            reverse=True,
+        )[:5]
+        return {
+            "top_bullish": top_bullish,
+            "top_bearish": top_bearish,
+            "short_term_signals": all_short[:6],
+            "unusual_volume_stocks": unusual_volume,
+        }
+
+    def start_short_panel_scan(self, universe: str, max_deep_candidates: int, limit: int = 6) -> bool:
+        """Run the lightweight dashboard short-term preview in the background. No-op if running."""
+        key = (universe.upper(), int(max_deep_candidates))
+        task = self._short_panel_tasks.get(key)
+        if task is not None and not task.done():
+            return False
+
+        async def _run() -> None:
+            try:
+                await self.run_screener(
+                    horizon=HorizonType.SHORT_TERM,
+                    universe=universe,
+                    limit=limit,
+                    max_deep_candidates=int(max_deep_candidates),
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning(
+                    "short_panel_scan_failed",
+                    universe=universe,
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+            finally:
+                self._short_panel_tasks.pop(key, None)
+
+        self._short_panel_tasks[key] = asyncio.create_task(_run())
+        return True
+
+    def get_cached_horizon_panel(self, universe: str) -> Optional[Dict[str, list]]:
+        """Return the cached intraday/swing panel for a universe while it is inside its TTL."""
+        key = universe.upper()
+        entry = self._horizon_panel_cache.get(key)
+        if entry is None:
+            return None
+        cached_at, panel = entry
+        ttl = float(get_settings().DASHBOARD_HORIZON_PANEL_TTL_SECONDS)
+        if (datetime.now(timezone.utc) - cached_at).total_seconds() >= ttl:
+            self._horizon_panel_cache.pop(key, None)
+            return None
+        return panel
+
+    def start_horizon_panel_scan(
+        self,
+        universe: str,
+        limit: int = 4,
+        max_deep_candidates: Optional[int] = None,
+    ) -> bool:
+        """Run the intraday then swing scan as one background job. No-op if one is running."""
+        key = universe.upper()
+        task = self._horizon_panel_tasks.get(key)
+        if task is not None and not task.done():
+            return False
+
+        async def _run() -> None:
+            try:
+                intraday = await self.run_screener(
+                    horizon=HorizonType.INTRADAY,
+                    universe=universe,
+                    limit=limit,
+                    max_deep_candidates=max_deep_candidates,
+                )
+                swing = await self.run_screener(
+                    horizon=HorizonType.SWING,
+                    universe=universe,
+                    limit=limit,
+                    max_deep_candidates=max_deep_candidates,
+                )
+                if intraday is None or swing is None:
+                    return
+                self._horizon_panel_cache[key] = (
+                    datetime.now(timezone.utc),
+                    {"intraday": list(intraday.items[:5]), "swing": list(swing.items[:5])},
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning(
+                    "horizon_panel_scan_failed",
+                    universe=universe,
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+            finally:
+                self._horizon_panel_tasks.pop(key, None)
+
+        self._horizon_panel_tasks[key] = asyncio.create_task(_run())
+        return True
 
 
 _SHARED_SIGNAL_SERVICE: Optional[SignalService] = None

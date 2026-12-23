@@ -9,7 +9,19 @@ import type {
   ScreenerResponse,
   SignalAction,
 } from "@/types/market";
-import { friendlyAction, friendlyCategory, friendlyStrategy, humanize, toneOf, toneText } from "@/lib/format";
+import {
+  fmtPct,
+  fmtPrice,
+  fmtProb,
+  friendlyAction,
+  friendlyCategory,
+  friendlyStrategy,
+  humanize,
+  toneOf,
+  toneText,
+} from "@/lib/format";
+import { SignalDetailDrawer, freshnessLabel, freshnessTone } from "./SignalDetailDrawer";
+import { SkeletonRows } from "./primitives";
 
 interface SignalsTableProps {
   screener: ScreenerResponse | null;
@@ -141,205 +153,6 @@ function qualityClass(qualityLevel: string): string {
   return "text-ink-3";
 }
 
-function freshness(item: ScreenerItem): string {
-  if (item.data_freshness_label) return humanize(item.data_freshness_label);
-  if (item.is_stale) return "Stale, blocked";
-  if (item.is_delayed_data) return "Delayed end of day";
-  return "Live";
-}
-
-function freshnessClass(item: ScreenerItem): string {
-  if (item.data_freshness_label === "STALE_BLOCKED" || item.is_stale) return "text-loss";
-  if (item.data_freshness_label === "DELAYED_EOD" || item.is_delayed_data) return "text-warn";
-  return "text-gain";
-}
-
-function price(val: number | null | undefined): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "—";
-  return `₹${val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-/** Probabilities arrive as 0..1. */
-function prob(val: number | null | undefined, digits = 0): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "—";
-  return `${(val * 100).toFixed(digits)}%`;
-}
-
-function signedPct(val: number | null | undefined, digits = 2): string {
-  if (val === null || val === undefined || Number.isNaN(val)) return "—";
-  return `${val > 0 ? "+" : ""}${val.toFixed(digits)}%`;
-}
-
-function timeOf(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-}
-
-/* ---------------------------------------------------------------- *
- * Detail blocks
- * ---------------------------------------------------------------- */
-
-function DetailCard({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="rounded-lg border border-line bg-canvas/60 p-3">
-      <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-2">{title}</div>
-      {children}
-    </div>
-  );
-}
-
-function KeyValue({ label, value, tone = "" }: { label: string; value: ReactNode; tone?: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-0.5 text-xs">
-      <span className="text-ink-3">{label}</span>
-      <span className={`num min-w-0 truncate text-right ${tone || "text-ink"}`}>{value}</span>
-    </div>
-  );
-}
-
-function SignalDetail({ item }: { item: ScreenerItem }) {
-  const blocked = item.reasons_block ?? [];
-  const passed = item.reasons_pass ?? [];
-  const gates = item.entry_quality_gates ?? [];
-
-  return (
-    <div className="space-y-3">
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <DetailCard title="Why this stock">
-          {item.why_selected.length === 0 ? (
-            <p className="text-xs text-ink-3">No reasons were recorded.</p>
-          ) : (
-            <ul className="space-y-1 text-xs text-ink-2">
-              {item.why_selected.slice(0, 6).map((reason, i) => (
-                <li key={i} className="flex gap-1.5">
-                  <span className="text-accent">•</span>
-                  <span>{reason}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DetailCard>
-
-        <DetailCard title="Trade plan">
-          <KeyValue
-            label="Entry zone"
-            value={
-              item.entry_zone.length === 2
-                ? `${price(item.entry_zone[0])} – ${price(item.entry_zone[1])}`
-                : price(item.entry_price)
-            }
-          />
-          <KeyValue label="Stop loss" value={price(item.stop_loss)} tone="text-loss" />
-          <KeyValue label="Target 1" value={price(item.target_1)} tone="text-gain" />
-          <KeyValue label="Target 2" value={price(item.target_2)} tone="text-gain" />
-          <KeyValue label="Target 3" value={price(item.target_3)} tone="text-gain" />
-          <KeyValue
-            label="Risk : reward"
-            value={item.risk_reward_ratio !== null ? `1 : ${item.risk_reward_ratio.toFixed(2)}` : "—"}
-            tone="text-accent"
-          />
-        </DetailCard>
-
-        <DetailCard title="Model and data">
-          <KeyValue label="Ranking score" value={`${item.ranking_score.toFixed(1)} / 100`} />
-          <KeyValue label="AI probability" value={prob(item.calibrated_ml_probability, 1)} />
-          <KeyValue label="Target 1 before stop" value={prob(item.prob_target1_before_sl)} />
-          <KeyValue label="Model agreement" value={prob(item.model_agreement)} />
-          <KeyValue label="Prediction uncertainty" value={prob(item.prediction_uncertainty)} />
-          <KeyValue
-            label="Ledger sample"
-            value={
-              item.evidence_sample_size != null && item.evidence_sample_size > 0
-                ? `n=${item.evidence_sample_size}`
-                : "n=0 (unvalidated)"
-            }
-          />
-          <KeyValue
-            label="95% Wilson CI"
-            value={
-              item.evidence_ci_low_pct != null && item.evidence_ci_high_pct != null
-                ? `${item.evidence_ci_low_pct.toFixed(1)}%–${item.evidence_ci_high_pct.toFixed(1)}%`
-                : "—"
-            }
-          />
-          <KeyValue
-            label="Prediction reliability"
-            value={
-              item.prediction_reliability !== null
-                ? `${item.prediction_reliability.toFixed(0)} / 100`
-                : "—"
-            }
-          />
-          <KeyValue label="Relative volume" value={`${item.relative_volume.toFixed(2)}×`} />
-          <KeyValue label="Avg turnover" value={`₹${item.avg_daily_turnover_cr.toFixed(1)} Cr`} />
-        </DetailCard>
-
-        <DetailCard title="Validation">
-          <KeyValue label="MTF alignment" value={humanize(item.mtf_alignment_summary)} />
-          <KeyValue label="Sector strength" value={signedPct(item.sector_strength_pct)} />
-          <KeyValue label="Relative strength" value={signedPct(item.relative_strength_pct)} />
-          <KeyValue label="Lifecycle" value={humanize(item.lifecycle_state) || "—"} />
-          <KeyValue label="Signal status" value={humanize(item.signal_status)} />
-          <KeyValue label="Data freshness" value={freshness(item)} tone={freshnessClass(item)} />
-          <KeyValue label="Last update" value={timeOf(item.last_data_update)} />
-        </DetailCard>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        <DetailCard title="Invalidation">
-          <p className="text-xs text-ink-2">{item.invalidation_condition || "Not recorded."}</p>
-        </DetailCard>
-
-        <DetailCard title="Entry quality gates">
-          {gates.length === 0 ? (
-            <p className="text-xs text-ink-3">No gates recorded.</p>
-          ) : (
-            <ul className="space-y-1 text-xs">
-              {gates.map((g, i) => (
-                <li key={`${g.gate}-${i}`} className="flex gap-1.5">
-                  <span className={g.passed === false ? "text-loss" : "text-gain"}>
-                    {g.passed === false ? "✕" : "✓"}
-                  </span>
-                  <span className="text-ink-2">
-                    <span className="num text-ink">{g.gate ?? "Gate"}</span>
-                    {g.reason ? ` — ${g.reason}` : ""}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DetailCard>
-
-        <DetailCard title={item.action === "WAIT" ? "Why wait" : "Passed checks"}>
-          {item.action === "WAIT" && blocked.length > 0 ? (
-            <ul className="space-y-1 text-xs text-ink-2">
-              {blocked.map((reason, i) => (
-                <li key={i} className="flex gap-1.5">
-                  <span className="text-warn">•</span>
-                  <span>{reason}</span>
-                </li>
-              ))}
-            </ul>
-          ) : passed.length > 0 ? (
-            <ul className="space-y-1 text-xs text-ink-2">
-              {passed.slice(0, 4).map((reason, i) => (
-                <li key={i} className="flex gap-1.5">
-                  <span className="text-gain">•</span>
-                  <span>{reason}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-ink-3">No extra checks were recorded.</p>
-          )}
-        </DetailCard>
-      </div>
-    </div>
-  );
-}
-
 /* ---------------------------------------------------------------- *
  * Row
  * ---------------------------------------------------------------- */
@@ -367,12 +180,12 @@ function Ribbon({
           {item.name} · {friendlyStrategy(item.strategy_name)}
         </div>
         <div className="mt-0.5 text-[11px] text-ink-3">
-          {humanize(item.horizon)} · {item.expected_holding_period} · AI chance {prob(item.calibrated_ml_probability)}
+          {styleLabel(item.horizon)} · {item.expected_holding_period} · AI {fmtProb(item.calibrated_ml_probability)}
         </div>
       </div>
       <div className="shrink-0 text-right">
-        <div className="num text-sm text-ink">{price(item.last_price)}</div>
-        <div className={`num text-xs ${toneText[tone]}`}>{signedPct(item.change_pct)}</div>
+        <div className="num text-sm text-ink">{fmtPrice(item.last_price)}</div>
+        <div className={`num text-xs ${toneText[tone]}`}>{fmtPct(item.change_pct)}</div>
         <div className="mt-1 flex justify-end gap-1.5">
           {onSaveStock && (
             <button
@@ -398,22 +211,6 @@ function Ribbon({
 
 function styleLabel(value: string): string {
   return value.replace(/_/g, "-").toUpperCase();
-}
-
-function SkeletonRows({ count = 6 }: { count?: number }) {
-  return (
-    <div className="space-y-3 px-4 py-4" aria-busy="true">
-      {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="flex items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="h-3 w-28 animate-pulse rounded bg-raised" />
-            <div className="h-2.5 w-44 animate-pulse rounded bg-raised/70" />
-          </div>
-          <div className="h-3 w-20 animate-pulse rounded bg-raised" />
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /* ---------------------------------------------------------------- *
@@ -1145,9 +942,9 @@ export function SignalsTable({
                             {item.name || item.exchange}
                           </div>
                         </td>
-                        <td className="num px-3 py-2.5 text-right text-ink">{price(item.last_price)}</td>
+                        <td className="num px-3 py-2.5 text-right text-ink">{fmtPrice(item.last_price)}</td>
                         <td className={`num px-3 py-2.5 text-right ${toneText[tone]}`}>
-                          {signedPct(item.change_pct)}
+                          {fmtPct(item.change_pct)}
                         </td>
                         <td className="px-3 py-2.5">
                           <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${decisionClass(item)}`}>
@@ -1164,8 +961,8 @@ export function SignalsTable({
                           </div>
                         </td>
                         <td className="hidden px-3 py-2.5 text-right lg:table-cell">
-                          <div className="num text-ink-2">{prob(item.calibrated_ml_probability)}</div>
-                          <div className="num text-[10px] text-ink-3">T1 {prob(item.prob_target1_before_sl)}</div>
+                          <div className="num text-ink-2">{fmtProb(item.calibrated_ml_probability)}</div>
+                          <div className="num text-[10px] text-ink-3">T1 {fmtProb(item.prob_target1_before_sl)}</div>
                         </td>
                         <td className="px-3 py-2.5 text-right">
                           <div
@@ -1177,17 +974,17 @@ export function SignalsTable({
                                   : "text-loss"
                             }`}
                           >
-                            {signedPct(item.expected_return_pct)}
+                            {fmtPct(item.expected_return_pct)}
                           </div>
-                          <div className={`num text-[10px] lg:hidden ${freshnessClass(item)}`}>
-                            {freshness(item)}
+                          <div className={`num text-[10px] lg:hidden ${freshnessTone(item)}`}>
+                            {freshnessLabel(item)}
                           </div>
                         </td>
                         <td className="hidden px-3 py-2.5 text-right lg:table-cell">
                           <div className="num text-accent">
                             {item.risk_reward_ratio !== null ? `1:${item.risk_reward_ratio.toFixed(1)}` : "—"}
                           </div>
-                          <div className={`text-[10px] ${freshnessClass(item)}`}>{freshness(item)}</div>
+                          <div className={`text-[10px] ${freshnessTone(item)}`}>{freshnessLabel(item)}</div>
                         </td>
                         <td className="px-3 py-2.5 text-right">
                           <div className="flex justify-end gap-1">
@@ -1224,7 +1021,7 @@ export function SignalsTable({
                       {isOpen && (
                         <tr className="bg-canvas/50">
                           <td colSpan={10} className="px-4 py-3">
-                            <SignalDetail item={item} />
+                            <SignalDetailDrawer item={item} />
                           </td>
                         </tr>
                       )}
@@ -1262,7 +1059,7 @@ export function SignalsTable({
                   </button>
                   {expandedSignalId === item.signal_id && (
                     <div className="mt-2">
-                      <SignalDetail item={item} />
+                      <SignalDetailDrawer item={item} />
                     </div>
                   )}
                 </div>
@@ -1271,7 +1068,7 @@ export function SignalsTable({
           )}
         </div>
 
-        {loading && pagedItems.length > 0 && <SkeletonRows count={2} />}
+        {loading && pagedItems.length > 0 && <SkeletonRows rows={2} />}
 
         {/* Pagination */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-[11px] text-ink-3">

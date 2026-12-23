@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -34,6 +35,11 @@ class ModelManager:
         self.mlruns_dir.mkdir(parents=True, exist_ok=True)
         self.models_dir.mkdir(parents=True, exist_ok=True)
         self.monitor = ModelMonitoringEngine()
+        # Loading a pickled ensemble bundle costs ~0.65 s; a scan asks for the same active
+        # symbol/horizon bundle once per candidate. Cache it until the active pointer or
+        # bundle file changes.
+        self._bundle_cache: Dict[tuple[str, str], tuple[tuple, Dict[str, Any], Dict[str, Any]]] = {}
+        self._bundle_cache_lock = threading.RLock()
 
         mlflow.set_tracking_uri(f"sqlite:///{self.mlflow_db.as_posix()}")
 
@@ -157,7 +163,13 @@ class ModelManager:
             **metadata,
         }
         active_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        self._invalidate_bundle_cache(symbol, horizon)
         return payload
+
+    def _invalidate_bundle_cache(self, symbol: str, horizon: str) -> None:
+        key = (str(symbol).upper(), str(horizon).lower())
+        with self._bundle_cache_lock:
+            self._bundle_cache.pop(key, None)
 
     def list_versions(self, symbol: str, horizon: str) -> Dict[str, Any]:
         """List all persisted versions and active pointer for a symbol/horizon."""
@@ -204,19 +216,44 @@ class ModelManager:
             return None
 
     def load_active_bundle_with_meta(self, symbol: str, horizon: str) -> tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
-        """Load the currently active versioned model bundle together with its metadata."""
+        """Load the currently active versioned model bundle together with its metadata.
+
+        The unpickled bundle is cached per (symbol, horizon) and invalidated whenever the
+        active pointer or the bundle file moves/changes (promotion, rollback, retrain).
+        """
         base_dir = self._model_dir(symbol, horizon)
         active_file = base_dir / "active.json"
-        if not active_file.exists():
+        try:
+            active_stat = active_file.stat()
+        except OSError:
+            self._invalidate_bundle_cache(symbol, horizon)
             return None, None
         active_meta = json.loads(active_file.read_text(encoding="utf-8"))
         active_ver = active_meta.get("active_version")
         if not active_ver:
+            self._invalidate_bundle_cache(symbol, horizon)
             return None, None
         bundle_path = base_dir / active_ver / "ensemble_bundle.joblib"
-        if not bundle_path.exists():
+        try:
+            bundle_stat = bundle_path.stat()
+        except OSError:
+            self._invalidate_bundle_cache(symbol, horizon)
             return None, None
-        return joblib.load(bundle_path), active_meta
+        cache_key = (str(symbol).upper(), str(horizon).lower())
+        signature = (
+            active_ver,
+            active_stat.st_mtime_ns,
+            active_stat.st_size,
+            bundle_stat.st_mtime_ns,
+            bundle_stat.st_size,
+        )
+        with self._bundle_cache_lock:
+            cached = self._bundle_cache.get(cache_key)
+            if cached is not None and cached[0] == signature:
+                return cached[1], cached[2]
+            bundle = joblib.load(bundle_path)
+            self._bundle_cache[cache_key] = (signature, bundle, active_meta)
+            return bundle, active_meta
 
     def load_active_bundle(self, symbol: str, horizon: str) -> Optional[Dict[str, Any]]:
         """Load the currently active versioned model bundle."""

@@ -8,10 +8,6 @@ import pandas as pd
 from app.engines.strategies.base import BaseStrategy, StrategyContext, StrategySetup
 
 
-def _htf_ok(direction: str, htf_bias: str) -> bool:
-    return htf_bias == "NEUTRAL" or htf_bias == direction
-
-
 class _BaseSwingStrategy(BaseStrategy):
     horizon = "swing"
     holding_period = "1-8 weeks"
@@ -26,43 +22,20 @@ class _BaseSwingStrategy(BaseStrategy):
         base_conf: float,
         confirmed: bool = True,
     ) -> StrategySetup:
-        t = ctx.technical
-        entry = float(t["close"])
-        sl, t1, t2 = self._build_levels(
+        return self._finalize_setup(
+            ctx,
             direction,
-            entry,
-            float(t["atr_14"]),
-            ctx.price_action.get("nearest_support"),
-            ctx.price_action.get("nearest_resistance"),
+            sigs,
+            entry_cond,
+            inval_cond,
+            base_conf,
+            confirmed=confirmed,
             atr_mult=2.2,
             rr_t1=2.0,
             rr_t2=3.2,
-        )
-        exp_ret, rr, sl_dist = self._risk_metrics(entry, sl, t1)
-        vol_ok = float(t["relative_volume"]) >= 1.1
-        htf_ok = _htf_ok(direction, ctx.htf_bias)
-        conf_score = min(95.0, base_conf + (8.0 if vol_ok else 0.0) + (12.0 if htf_ok else 0.0))
-        return StrategySetup(
-            strategy_name=self.strategy_name,
-            detection_timestamp=ctx.enriched_df.index[-1].isoformat(),
-            timeframe=ctx.timeframe,
-            direction=direction,
-            confirmed=confirmed,
-            confidence_score=conf_score,
-            entry_condition=entry_cond,
-            entry_price=entry,
-            invalidating_condition=inval_cond,
-            stop_loss_reference=sl,
-            target_reference=t1,
-            target_2_reference=t2,
-            volume_confirmation=vol_ok,
-            higher_timeframe_confirmation=htf_ok,
-            historical_performance=self.evaluate_historical_performance(ctx.enriched_df, sigs, holding_bars=15),
-            horizon=self.horizon,
-            expected_holding_period=self.holding_period,
-            expected_return_pct=exp_ret,
-            risk_reward_ratio=rr,
-            stop_loss_distance_pct=sl_dist,
+            holding_bars=15,
+            vol_threshold=1.1,
+            htf_bonus=12.0,
         )
 
 
@@ -87,9 +60,9 @@ class WeeklyBosDailyRetestStrategy(_BaseSwingStrategy):
             wk_hi = float(wk["high"].iloc[-10:-1].max())
             wk_lo = float(wk["low"].iloc[-10:-1].min())
             close = float(ctx.technical["close"])
-            if close > wk_hi * 0.995 and _htf_ok("BULLISH", ctx.htf_bias):
+            if close > wk_hi * 0.995 and self._htf_ok("BULLISH", ctx.htf_bias):
                 return self._finalize(ctx, "BULLISH", sigs, f"Weekly BOS above ₹{wk_hi:.2f} with daily retest", f"Weekly close below ₹{wk_hi:.2f}", 76.0)
-            if close < wk_lo * 1.005 and _htf_ok("BEARISH", ctx.htf_bias):
+            if close < wk_lo * 1.005 and self._htf_ok("BEARISH", ctx.htf_bias):
                 return self._finalize(ctx, "BEARISH", sigs, f"Weekly BOS below ₹{wk_lo:.2f} with daily retest", f"Weekly close above ₹{wk_lo:.2f}", 76.0)
         if val == 0:
             return None
@@ -109,9 +82,9 @@ class WeeklyDailyOrderBlockStrategy(_BaseSwingStrategy):
     def evaluate(self, ctx: StrategyContext) -> Optional[StrategySetup]:
         bull_ob = ctx.smc.get("active_bullish_ob")
         bear_ob = ctx.smc.get("active_bearish_ob")
-        if bull_ob and _htf_ok("BULLISH", ctx.htf_bias):
+        if bull_ob and self._htf_ok("BULLISH", ctx.htf_bias):
             return self._finalize(ctx, "BULLISH", self.signal_series(ctx), f"Daily/Weekly Bullish Order Block ({bull_ob['zone_low']}-{bull_ob['zone_high']})", f"Close below OB ₹{bull_ob['zone_low']}", 72.0)
-        if bear_ob and _htf_ok("BEARISH", ctx.htf_bias):
+        if bear_ob and self._htf_ok("BEARISH", ctx.htf_bias):
             return self._finalize(ctx, "BEARISH", self.signal_series(ctx), f"Daily/Weekly Bearish Order Block ({bear_ob['zone_low']}-{bear_ob['zone_high']})", f"Close above OB ₹{bear_ob['zone_high']}", 72.0)
         return None
 

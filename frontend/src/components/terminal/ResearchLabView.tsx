@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { quantApi } from "@/lib/api";
+import { fmtDateTime, fmtPct } from "@/lib/format";
 import type {
   HorizonType,
   ResearchExperiment,
@@ -30,8 +31,7 @@ const DEFAULT_SYMBOLS = "HDFCBANK,RELIANCE,ICICIBANK,INFY,SBIN,TCS,LT,ITC";
 
 function pct(value: number | undefined | null, sign = true): string {
   if (value === undefined || value === null || Number.isNaN(value)) return "—";
-  const s = sign && value > 0 ? "+" : "";
-  return `${s}${value.toFixed(2)}%`;
+  return sign ? fmtPct(value) : `${value.toFixed(2)}%`;
 }
 
 function num(value: number | undefined | null, digits = 2): string {
@@ -57,14 +57,7 @@ function karmaColor(value: number | undefined | null): string {
   return value > 0 ? "text-emerald-400" : value < 0 ? "text-red-400" : "text-slate-300";
 }
 
-function fmtTs(ts?: string | null): string {
-  if (!ts) return "—";
-  try {
-    return new Date(ts).toLocaleString();
-  } catch {
-    return ts;
-  }
-}
+const fmtTs = fmtDateTime;
 
 const METRIC_ROWS: { key: keyof ResearchMetrics; label: string; render: (v: number | undefined) => string }[] = [
   { key: "trades", label: "Trades", render: (v) => (v === undefined ? "—" : String(v)) },

@@ -117,7 +117,10 @@ def build_beat_schedule() -> Dict[str, Dict[str, Any]]:
 
     schedule: Dict[str, Dict[str, Any]] = {}
     for interval, cfg in SCAN_INTERVALS.items():
-        if cfg["task"] == "scan":
+        # Respect the same default_enabled flag the automation settings expose. Scheduling
+        # the disabled 1m/3m/30m intervals made Celery enqueue overlapping full-universe
+        # scans every few seconds, pegging the worker CPU during normal browsing.
+        if cfg["task"] == "scan" and cfg.get("default_enabled", True):
             schedule[f"scan-{interval}-{cfg['horizon']}"] = {
                 "task": "app.workers.tasks.scheduled_interval_scan",
                 "schedule": crontab(**cfg["cron"]),

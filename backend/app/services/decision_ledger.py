@@ -2,6 +2,7 @@
 
 import copy
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -34,7 +35,12 @@ class SignalDecisionLedgerService:
         # reload it only when the file on disk changes.
         self._cache_state: Optional[Dict[str, Any]] = None
         self._cache_mtime_ns: Optional[int] = None
-        self._lock = threading.RLock()
+        # Postgres-backed stores have no file mtime to poll. Cache the parsed document for a
+        # short window instead, and invalidate immediately on local writes.
+        self._cache_loaded_monotonic: Optional[float] = None
+        self._cache_lock = threading.RLock()
+
+    CACHE_TTL_SECONDS = 15.0
 
     def _file_mtime_ns(self) -> Optional[int]:
         path = getattr(self._store, "path", None)
@@ -46,10 +52,17 @@ class SignalDecisionLedgerService:
             return None
 
     def _load(self) -> Dict[str, Any]:
-        with self._lock:
+        with self._cache_lock:
             mtime = self._file_mtime_ns()
-            if self._cache_state is not None and mtime is not None and mtime == self._cache_mtime_ns:
-                return copy.deepcopy(self._cache_state)
+            if self._cache_state is not None:
+                if mtime is not None:
+                    if mtime == self._cache_mtime_ns:
+                        return copy.deepcopy(self._cache_state)
+                elif (
+                    self._cache_loaded_monotonic is not None
+                    and (time.monotonic() - self._cache_loaded_monotonic) < self.CACHE_TTL_SECONDS
+                ):
+                    return copy.deepcopy(self._cache_state)
             data = self._store.read()
             if not isinstance(data, dict):
                 data = {
@@ -65,15 +78,17 @@ class SignalDecisionLedgerService:
                 data.setdefault("last_health_check_at", None)
             self._cache_state = data
             self._cache_mtime_ns = mtime
+            self._cache_loaded_monotonic = time.monotonic()
             return copy.deepcopy(data)
 
     def _save(self, state: Dict[str, Any]) -> None:
-        with self._lock:
+        with self._cache_lock:
             snapshot = copy.deepcopy(state)
             snapshot["entries"] = list(snapshot.get("entries", []))[:2500]
             self._store.write(snapshot)
             self._cache_state = snapshot
             self._cache_mtime_ns = self._file_mtime_ns()
+            self._cache_loaded_monotonic = time.monotonic()
 
     @staticmethod
     def _build_entry_dict(signal: SignalOut, data_source: str = "") -> Dict[str, Any]:

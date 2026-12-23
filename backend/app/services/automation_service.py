@@ -1,11 +1,10 @@
 """Continuous Market Monitoring, Configurable Interval Scanner & Automation Safety Service."""
 
 import asyncio
-import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo
 
 from app.api.ws import broadcast_ws_event
@@ -25,7 +24,6 @@ from app.services.state_store import get_state_store
 from app.workers.scan_schedule import (
     INTERVAL_HORIZON_NAME,
     INTERVAL_SECONDS as INTERVAL_SECONDS_TABLE,
-    SCAN_INTERVALS,
 )
 
 logger = get_logger(__name__)

@@ -1,6 +1,6 @@
 """Quantitative Strategy Validation: Walk-Forward, Purged Time-Series CV, Sensitivity & Monte Carlo."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import numpy as np

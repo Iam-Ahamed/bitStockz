@@ -65,9 +65,9 @@ export function useSymbolWorkspace(
 
     const fetchOnce = async () => {
       const [ohlcvRes, analysisRes, histRes] = await Promise.all([
-        quantApi.getOHLCV(symbol, timeframe, exchange),
-        quantApi.getAnalysis(symbol, horizon, timeframe, exchange),
-        quantApi.getSignalHistory(15, symbol).catch(() => []),
+        quantApi.getOHLCV(symbol, timeframe, exchange, controller.signal),
+        quantApi.getAnalysis(symbol, horizon, timeframe, exchange, controller.signal),
+        quantApi.getSignalHistory(15, symbol, controller.signal).catch(() => []),
       ]);
       return { ohlcvRes, analysisRes, histRes };
     };

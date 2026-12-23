@@ -87,6 +87,12 @@ def test_screener_and_detail_agree_on_direction_score_and_levels(monkeypatch) ->
         def record_decision(self, signal, data_source=""):
             return {}
 
+        def get_strategy_feedback_multiplier(self, **kwargs):
+            return 1.0, {}
+
+        def get_strategy_evidence_context(self, **kwargs):
+            return 0, None, None
+
     svc.decision_ledger = _NoopLedger()
     monkeypatch.setattr(
         "app.services.mlops_service.get_shared_mlops_service",
@@ -129,7 +135,20 @@ def test_single_scheduler_mode_and_shared_interval_table() -> None:
 
     beat = build_beat_schedule()
     scan_entries = [k for k, v in beat.items() if v["task"] == "app.workers.tasks.scheduled_interval_scan"]
-    assert len(scan_entries) == sum(1 for c in SCAN_INTERVALS.values() if c["task"] == "scan")
+    # Only intervals enabled by default are scheduled; disabled 1m/3m/30m scans must not
+    # flood the worker every few seconds.
+    assert len(scan_entries) == sum(
+        1 for c in SCAN_INTERVALS.values() if c["task"] == "scan" and c.get("default_enabled", True)
+    )
+    for interval, cfg in SCAN_INTERVALS.items():
+        key = f"scan-{interval}-{cfg['horizon']}"
+        if cfg["task"] == "scan" and not cfg.get("default_enabled", True):
+            assert key not in beat
+    assert "scan-1m-scalping" not in beat
+    assert "scan-3m-scalping" not in beat
+    assert "scan-30m-intraday" not in beat
+    assert "scan-5m-scalping" in beat
+    assert "scan-15m-intraday" in beat
 
     from app.services.automation_service import INTERVAL_SECONDS as service_seconds
 

@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 from lightgbm import LGBMClassifier, LGBMRegressor
 from scipy.stats import pearsonr, spearmanr
-from sklearn.metrics import accuracy_score, brier_score_loss, roc_auc_score
-from xgboost import XGBClassifier, XGBRegressor
+from sklearn.metrics import accuracy_score, roc_auc_score
+from xgboost import XGBClassifier
 from catboost import CatBoostClassifier
 
 from app.core.config import get_settings

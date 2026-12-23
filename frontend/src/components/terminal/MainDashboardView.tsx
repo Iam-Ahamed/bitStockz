@@ -20,11 +20,13 @@ import {
   toneText,
 } from "@/lib/format";
 import { HelpTip } from "./HelpTip";
+import { SkeletonRows } from "./primitives";
 
 interface MainDashboardViewProps {
   dashboard: DashboardSummaryResponse | null;
   loading: boolean;
   horizonsLoading?: boolean;
+  signalsLoading?: boolean;
   onSelectStock: (symbol: string, exchange: string) => void;
   onNavigateTab: (tab: TerminalTab) => void;
   onRefresh: () => void;
@@ -116,32 +118,16 @@ function SignalRow({
   );
 }
 
-function SkeletonRows({ count = 5 }: { count?: number }) {
-  return (
-    <div className="space-y-3 px-4 py-3" aria-busy="true">
-      {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="flex items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="h-3 w-24 animate-pulse rounded bg-raised" />
-            <div className="h-2.5 w-40 animate-pulse rounded bg-raised/70" />
-          </div>
-          <div className="h-3 w-16 animate-pulse rounded bg-raised" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function DashboardSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
       <div className="h-[196px] animate-pulse rounded-xl border border-line bg-panel" />
       <div className="grid gap-4 xl:grid-cols-12">
         <div className="rounded-xl border border-line bg-panel xl:col-span-8">
-          <SkeletonRows count={7} />
+          <SkeletonRows rows={7} />
         </div>
         <div className="rounded-xl border border-line bg-panel xl:col-span-4">
-          <SkeletonRows count={6} />
+          <SkeletonRows rows={6} />
         </div>
       </div>
     </div>
@@ -158,6 +144,7 @@ export function MainDashboardView({
   dashboard,
   loading,
   horizonsLoading = false,
+  signalsLoading = false,
   onSelectStock,
   onNavigateTab,
   onRefresh,
@@ -258,6 +245,7 @@ export function MainDashboardView({
       hint: "2–7 day stock ideas balanced for upside vs risk",
       items: actionableFirst(dashboard.short_term_signals),
       empty: "No short-term setups are active right now.",
+      scanning: signalsLoading,
     },
     {
       id: "bull",
@@ -265,6 +253,7 @@ export function MainDashboardView({
       hint: "Highest-rated stocks showing buying strength",
       items: actionableFirst(dashboard.top_bullish),
       empty: "No strong buy ideas right now — waiting for clearer signals.",
+      scanning: signalsLoading,
     },
     {
       id: "bear",
@@ -272,6 +261,7 @@ export function MainDashboardView({
       hint: "Stocks showing selling pressure or weakness",
       items: actionableFirst(dashboard.top_bearish),
       empty: "No strong sell setups confirmed right now.",
+      scanning: signalsLoading,
     },
     {
       id: "intraday",
@@ -295,6 +285,7 @@ export function MainDashboardView({
       hint: "Stocks trading with much higher volume than usual",
       items: actionableFirst(dashboard.unusual_volume_stocks),
       empty: "No unusual trading spikes across scanned stocks.",
+      scanning: signalsLoading,
     },
   ];
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
@@ -551,7 +542,7 @@ export function MainDashboardView({
               current.scanning ? (
                 <div>
                   <p className="px-4 pt-3 text-[13px] text-ink-2">Scanning the NIFTY 200 in the background…</p>
-                  <SkeletonRows count={4} />
+                  <SkeletonRows rows={4} />
                 </div>
               ) : (
                 <p className="px-4 py-10 text-center text-[13px] text-ink-3">{current.empty}</p>

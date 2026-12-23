@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { HelpTip } from "./HelpTip";
-import { friendlyRegime } from "@/lib/format";
+import { fmtDateTime, friendlyRegime } from "@/lib/format";
 import { quantApi } from "@/lib/api";
 import type {
   AlertPreferences,
@@ -36,12 +36,7 @@ interface MonitoringOpsViewProps {
 }
 
 function fmtTs(ts: string | null | undefined): string {
-  if (!ts) return "Never";
-  try {
-    return new Date(ts).toLocaleString();
-  } catch {
-    return ts;
-  }
+  return ts ? fmtDateTime(ts) : "Never";
 }
 
 export function MonitoringOpsView({

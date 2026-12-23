@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { quantApi } from "@/lib/api";
-import { friendlyAction, friendlyRegime, friendlyStrategy } from "@/lib/format";
+import { fmtPrice, friendlyAction, friendlyRegime, friendlyStrategy } from "@/lib/format";
 import type { PositionSizeAuditResponse, RiskPlan, SignalOut } from "@/types/market";
 
 interface SignalDetailPanelProps {
@@ -18,10 +18,7 @@ interface SignalDetailPanelProps {
   onSaveToWatchlist?: (symbol: string, exchange: string) => void;
 }
 
-function formatINR(val: number | null | undefined): string {
-  if (val === null || val === undefined) return "—";
-  return `₹${val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+const formatINR = fmtPrice;
 
 function RiskRow({
   label,

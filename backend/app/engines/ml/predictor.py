@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 import shap
 from sklearn.ensemble import GradientBoostingRegressor
-from sklearn.linear_model import LogisticRegression
 from xgboost import XGBClassifier
 
 from app.core.config import get_settings
@@ -254,6 +253,15 @@ class MLPredictionEngine:
             "sides": sides,
             "_fitted_meta_models": fitted_meta_models,
         }
+
+    @staticmethod
+    def _bundle_is_compatible(bundle: Optional[Dict[str, Any]]) -> bool:
+        """Cheap check before building features: bundle must match the current schema."""
+        return bool(
+            isinstance(bundle, dict)
+            and bundle.get("models")
+            and bundle.get("feature_schema_version") == FEATURE_SCHEMA_VERSION
+        )
 
     def _predict_from_bundle(
         self,
@@ -588,17 +596,25 @@ class MLPredictionEngine:
         #    for intraday horizons, prefer per-symbol first with pooled fallback.
         if symbol and use_saved_model:
             if horizon in ("short_term", "swing"):
-                bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(POOLED_SYMBOL, horizon)
-                model_scope = "pooled"
-                if not bundle:
-                    bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(symbol, horizon)
-                    model_scope = "symbol"
+                candidates = (
+                    (POOLED_SYMBOL, "pooled"),
+                    (symbol, "symbol"),
+                )
             else:
-                bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(symbol, horizon)
-                model_scope = "symbol"
-                if not bundle:
-                    bundle, bundle_meta = self.model_manager.load_active_bundle_with_meta(POOLED_SYMBOL, horizon)
-                    model_scope = "pooled"
+                candidates = (
+                    (symbol, "symbol"),
+                    (POOLED_SYMBOL, "pooled"),
+                )
+            bundle: Optional[Dict[str, Any]] = None
+            bundle_meta: Optional[Dict[str, Any]] = None
+            model_scope = "unavailable"
+            for candidate_symbol, candidate_scope in candidates:
+                cand_bundle, cand_meta = self.model_manager.load_active_bundle_with_meta(
+                    candidate_symbol, horizon
+                )
+                if self._bundle_is_compatible(cand_bundle):
+                    bundle, bundle_meta, model_scope = cand_bundle, cand_meta, candidate_scope
+                    break
             if bundle:
                 feat_df = self.feature_engineer.build_features(enriched_df, context_meta=meta)
                 if not feat_df.empty:
@@ -766,7 +782,7 @@ class MLPredictionEngine:
             ensemble_bear_prob = round(1.0 - ensemble_bull_prob, 4)
         oof_ens = ens_cal["oof_calibrated"]
         if valid_mask.sum() >= 15 and len(np.unique(y_arr[valid_mask])) == 2:
-            from sklearn.metrics import accuracy_score, brier_score_loss, roc_auc_score
+            from sklearn.metrics import accuracy_score, roc_auc_score
 
             ens_acc = round(float(accuracy_score(y_arr[valid_mask], (oof_ens[valid_mask] >= 0.5).astype(int))), 4)
             ens_auc = round(float(roc_auc_score(y_arr[valid_mask], oof_ens[valid_mask])), 4)

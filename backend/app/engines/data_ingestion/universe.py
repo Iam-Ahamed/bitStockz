@@ -37,22 +37,22 @@ class UniverseInstrument:
 
 # Broad, Midcap, Smallcap, Volatility & Sectoral Indian Indices
 INDIAN_INDICES: List[UniverseInstrument] = [
-    UniverseInstrument("NIFTY50", "^NSEI", "NIFTY 50", "NSE", "Broad Index", "INDEX", index_memberships=("BENCHMARK",)),
-    UniverseInstrument("NIFTYNEXT50", "^NSMIDCP", "NIFTY Next 50", "NSE", "Broad Index", "INDEX", index_memberships=("BROAD",)),
-    UniverseInstrument("NIFTY100", "^CNX100", "NIFTY 100", "NSE", "Broad Index", "INDEX", index_memberships=("BROAD",)),
-    UniverseInstrument("NIFTY200", "^CNX200", "NIFTY 200", "NSE", "Broad Index", "INDEX", index_memberships=("BROAD",)),
-    UniverseInstrument("NIFTY500", "^CRSLDX", "NIFTY 500", "NSE", "Broad Index", "INDEX", index_memberships=("BROAD",)),
-    UniverseInstrument("NIFTYMIDCAP150", "NIFTYMIDCAP150.NS", "NIFTY Midcap 150", "NSE", "Midcap Index", "INDEX", index_memberships=("MIDCAP",)),
-    UniverseInstrument("NIFTYSMALLCAP250", "NIFTYSMLCAP250.NS", "NIFTY Smallcap 250", "NSE", "Smallcap Index", "INDEX", index_memberships=("SMALLCAP",)),
-    UniverseInstrument("BANKNIFTY", "^NSEBANK", "NIFTY Bank", "NSE", "Banking Index", "INDEX", index_memberships=("SECTORAL",)),
-    UniverseInstrument("NIFTYIT", "^CNXIT", "NIFTY IT", "NSE", "IT Index", "INDEX", index_memberships=("SECTORAL",)),
-    UniverseInstrument("NIFTYAUTO", "^CNXAUTO", "NIFTY Auto", "NSE", "Auto Index", "INDEX", index_memberships=("SECTORAL",)),
-    UniverseInstrument("NIFTYPHARMA", "^CNXPHARMA", "NIFTY Pharma", "NSE", "Pharma Index", "INDEX", index_memberships=("SECTORAL",)),
-    UniverseInstrument("NIFTYFINSERVICE", "^CNXFIN", "NIFTY Financial Services", "NSE", "Financials Index", "INDEX", index_memberships=("SECTORAL",)),
-    UniverseInstrument("NIFTYFMCG", "^CNXFMCG", "NIFTY FMCG", "NSE", "FMCG Index", "INDEX", index_memberships=("SECTORAL",)),
-    UniverseInstrument("NIFTYMETAL", "^CNXMETAL", "NIFTY Metal", "NSE", "Metals Index", "INDEX", index_memberships=("SECTORAL",)),
-    UniverseInstrument("INDIAVIX", "^INDIAVIX", "India VIX Volatility Index", "NSE", "Volatility", "INDEX", index_memberships=("VOLATILITY",)),
-    UniverseInstrument("SENSEX", "^BSESN", "BSE SENSEX", "BSE", "Broad Index", "INDEX", index_memberships=("BENCHMARK",)),
+    UniverseInstrument("NIFTY50", "^NSEI", "NIFTY 50", "NSE", "Broad Index", "INDEX", index_memberships=("BENCHMARK",), upstox_instrument_key="NSE_INDEX|Nifty 50"),
+    UniverseInstrument("NIFTYNEXT50", "^NSMIDCP", "NIFTY Next 50", "NSE", "Broad Index", "INDEX", index_memberships=("BROAD",), upstox_instrument_key="NSE_INDEX|Nifty Next 50"),
+    UniverseInstrument("NIFTY100", "^CNX100", "NIFTY 100", "NSE", "Broad Index", "INDEX", index_memberships=("BROAD",), upstox_instrument_key="NSE_INDEX|Nifty 100"),
+    UniverseInstrument("NIFTY200", "^CNX200", "NIFTY 200", "NSE", "Broad Index", "INDEX", index_memberships=("BROAD",), upstox_instrument_key="NSE_INDEX|Nifty 200"),
+    UniverseInstrument("NIFTY500", "^CRSLDX", "NIFTY 500", "NSE", "Broad Index", "INDEX", index_memberships=("BROAD",), upstox_instrument_key="NSE_INDEX|Nifty 500"),
+    UniverseInstrument("NIFTYMIDCAP150", "NIFTYMIDCAP150.NS", "NIFTY Midcap 150", "NSE", "Midcap Index", "INDEX", index_memberships=("MIDCAP",), upstox_instrument_key="NSE_INDEX|NIFTY MIDCAP 150"),
+    UniverseInstrument("NIFTYSMALLCAP250", "NIFTYSMLCAP250.NS", "NIFTY Smallcap 250", "NSE", "Smallcap Index", "INDEX", index_memberships=("SMALLCAP",), upstox_instrument_key="NSE_INDEX|NIFTY SMLCAP 250"),
+    UniverseInstrument("BANKNIFTY", "^NSEBANK", "NIFTY Bank", "NSE", "Banking Index", "INDEX", index_memberships=("SECTORAL",), upstox_instrument_key="NSE_INDEX|Nifty Bank"),
+    UniverseInstrument("NIFTYIT", "^CNXIT", "NIFTY IT", "NSE", "IT Index", "INDEX", index_memberships=("SECTORAL",), upstox_instrument_key="NSE_INDEX|Nifty IT"),
+    UniverseInstrument("NIFTYAUTO", "^CNXAUTO", "NIFTY Auto", "NSE", "Auto Index", "INDEX", index_memberships=("SECTORAL",), upstox_instrument_key="NSE_INDEX|Nifty Auto"),
+    UniverseInstrument("NIFTYPHARMA", "^CNXPHARMA", "NIFTY Pharma", "NSE", "Pharma Index", "INDEX", index_memberships=("SECTORAL",), upstox_instrument_key="NSE_INDEX|Nifty Pharma"),
+    UniverseInstrument("NIFTYFINSERVICE", "^CNXFIN", "NIFTY Financial Services", "NSE", "Financials Index", "INDEX", index_memberships=("SECTORAL",), upstox_instrument_key="NSE_INDEX|Nifty Fin Service"),
+    UniverseInstrument("NIFTYFMCG", "^CNXFMCG", "NIFTY FMCG", "NSE", "FMCG Index", "INDEX", index_memberships=("SECTORAL",), upstox_instrument_key="NSE_INDEX|Nifty FMCG"),
+    UniverseInstrument("NIFTYMETAL", "^CNXMETAL", "NIFTY Metal", "NSE", "Metals Index", "INDEX", index_memberships=("SECTORAL",), upstox_instrument_key="NSE_INDEX|Nifty Metal"),
+    UniverseInstrument("INDIAVIX", "^INDIAVIX", "India VIX Volatility Index", "NSE", "Volatility", "INDEX", index_memberships=("VOLATILITY",), upstox_instrument_key="NSE_INDEX|India VIX"),
+    UniverseInstrument("SENSEX", "^BSESN", "BSE SENSEX", "BSE", "Broad Index", "INDEX", index_memberships=("BENCHMARK",), upstox_instrument_key="BSE_INDEX|SENSEX"),
 ]
 
 # Core liquid NSE + BSE equities spanning NIFTY50, NIFTY Next 50, Midcap 150 & Smallcap
@@ -84,13 +84,38 @@ INDIAN_EQUITIES: List[UniverseInstrument] = [
     UniverseInstrument("INFY", "INFY.BO", "Infosys Ltd (BSE)", "BSE", "IT", isin="INE009A01021", bse_code="500209", index_memberships=("SENSEX",), market_cap_tier="LARGE_CAP"),
 ]
 
+def _default_upstox_key(
+    exchange: str,
+    instrument_type: str,
+    isin: Optional[str],
+    existing: Optional[str] = None,
+) -> Optional[str]:
+    if existing:
+        return existing
+    if instrument_type == "EQUITY" and isin:
+        prefix = "BSE_EQ" if exchange.upper() == "BSE" else "NSE_EQ"
+        return f"{prefix}|{isin.strip()}"
+    return None
+
+
 def _load_top_nse_snapshot() -> List[UniverseInstrument]:
     """Load verified Top-1300 NSE active EQ equity snapshot (including index tiers & IPOs like GROWW)."""
+    seeded_equities = [
+        UniverseInstrument(
+            **{
+                **item.__dict__,
+                "upstox_instrument_key": _default_upstox_key(
+                    item.exchange, item.instrument_type, item.isin, item.upstox_instrument_key
+                ),
+            }
+        )
+        for item in INDIAN_EQUITIES
+    ]
     curated_by_key: Dict[str, UniverseInstrument] = {
-        f"{item.exchange}:{item.symbol.upper()}": item for item in INDIAN_EQUITIES
+        f"{item.exchange}:{item.symbol.upper()}": item for item in seeded_equities
     }
     snap_path = Path(__file__).resolve().parent / "data" / "nse_top1300.json"
-    merged: List[UniverseInstrument] = list(INDIAN_EQUITIES)
+    merged: List[UniverseInstrument] = list(seeded_equities)
     seen_keys = set(curated_by_key.keys())
 
     if not snap_path.exists():
@@ -113,15 +138,20 @@ def _load_top_nse_snapshot() -> List[UniverseInstrument]:
             # Enrich curated seed row's index memberships while preserving curated sector/tier metadata
             existing = merged[idx_by_key[key]]
             combined_idx = tuple(dict.fromkeys((*existing.index_memberships, *snap_memberships)))
+            merged_isin = existing.isin or rec.get("isin")
             merged[idx_by_key[key]] = UniverseInstrument(
                 **{
                     **existing.__dict__,
                     "index_memberships": combined_idx,
-                    "isin": existing.isin or rec.get("isin"),
+                    "isin": merged_isin,
+                    "upstox_instrument_key": _default_upstox_key(
+                        existing.exchange, existing.instrument_type, merged_isin, existing.upstox_instrument_key
+                    ),
                 }
             )
             continue
 
+        rec_isin = rec.get("isin")
         merged.append(
             UniverseInstrument(
                 symbol=sym,
@@ -130,11 +160,12 @@ def _load_top_nse_snapshot() -> List[UniverseInstrument]:
                 exchange=exch,
                 sector=str(rec.get("sector") or "Equities"),
                 instrument_type="EQUITY",
-                isin=rec.get("isin"),
+                isin=rec_isin,
                 series=str(rec.get("series") or "EQ"),
                 lot_size=int(rec.get("lot_size") or 1),
                 tick_size=float(rec.get("tick_size") or 0.05),
                 index_memberships=snap_memberships,
+                upstox_instrument_key=_default_upstox_key(exch, "EQUITY", rec_isin),
                 market_cap_tier=str(rec.get("market_cap_tier") or "SMALL_CAP"),
             )
         )
