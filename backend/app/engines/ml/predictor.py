@@ -1,8 +1,9 @@
 """Ensemble Intelligence Engine: Regime-Weighted, Calibrated Multi-Model ML Predictor."""
 
 import copy
+import threading
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -11,6 +12,7 @@ from sklearn.ensemble import GradientBoostingRegressor
 from xgboost import XGBClassifier
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
 from app.engines.ml.ai_indicators import compute_custom_ai_indicators
 from app.engines.ml.features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION, FeatureEngineer, REGIME_CODE_MAP
@@ -29,6 +31,8 @@ from app.engines.ml.models_tabular import (
     calibrate_oof_probabilities,
     purged_embargoed_splits,
 )
+
+logger = get_logger(__name__)
 
 
 class MLPredictionEngine:
@@ -52,14 +56,16 @@ class MLPredictionEngine:
         # because every estimator uses a fixed random_state. Reuse them for a short window so
         # one screener pass does not retrain 50-500 ensembles per refresh.
         self._predict_cache: Dict[tuple, tuple[float, Dict[str, Any]]] = {}
+        self._predict_cache_lock = threading.Lock()
 
     PREDICTION_CACHE_TTL_SECONDS = 300.0
     PREDICTION_CACHE_MAX_ENTRIES = 512
 
     def clear_prediction_cache(self) -> int:
         """Drop cached predictions (called when a data refresh changes the input bars)."""
-        n = len(self._predict_cache)
-        self._predict_cache.clear()
+        with self._predict_cache_lock:
+            n = len(self._predict_cache)
+            self._predict_cache.clear()
         return n
 
     # -------------------------------------------------------------- meta-labeling
@@ -278,15 +284,21 @@ class MLPredictionEngine:
         models = bundle.get("models") or {}
         weights = bundle.get("weights") or {}
         cols = bundle.get("feature_columns") or FEATURE_COLUMNS
-        if bundle.get("feature_schema_version") != FEATURE_SCHEMA_VERSION:
+        bundle_schema = bundle.get("feature_schema_version")
+        if bundle_schema is not None and bundle_schema != FEATURE_SCHEMA_VERSION:
             return None
         if not models or not all(c in X_latest.columns for c in cols):
             return None
         try:
-            X_in = X_latest[cols]
+            X_in = X_latest[cols].replace([np.inf, -np.inf], np.nan).fillna(0.0)
             per_probs: Dict[str, float] = {}
             for name, mod in models.items():
-                per_probs[name] = float(np.clip(mod.predict_proba(X_in)[0, 1], 0.01, 0.99))
+                raw_p = float(mod.predict_proba(X_in)[0, 1])
+                if np.isfinite(raw_p):
+                    per_probs[name] = float(np.clip(raw_p, 0.01, 0.99))
+            if not per_probs:
+                logger.warning("ml_bundle_non_finite_outputs", symbol=symbol, horizon=horizon)
+                return None
             w_sum = sum(float(weights.get(k, 1.0)) for k in per_probs) or 1.0
             ens_prob = float(np.clip(sum(per_probs[k] * float(weights.get(k, 1.0)) for k in per_probs) / w_sum, 0.01, 0.99))
 
@@ -483,7 +495,13 @@ class MLPredictionEngine:
             if meta_out is not None:
                 out_dict["meta_label"] = meta_out
             return out_dict
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "ml_bundle_inference_failed",
+                symbol=symbol,
+                horizon=horizon,
+                error=f"{type(exc).__name__}: {exc}",
+            )
             return None
 
     def predict_next(
@@ -532,7 +550,8 @@ class MLPredictionEngine:
                     int(len(enriched_df)),
                     round(float(enriched_df["close"].iloc[-1]), 4),
                 )
-                hit = self._predict_cache.get(cache_key)
+                with self._predict_cache_lock:
+                    hit = self._predict_cache.get(cache_key)
                 if hit is not None and (time.monotonic() - hit[0]) < self.PREDICTION_CACHE_TTL_SECONDS:
                     return copy.deepcopy(hit[1])
         except Exception:
@@ -553,9 +572,10 @@ class MLPredictionEngine:
             candidate_series=candidate_series,
         )
         if cache_key is not None:
-            if len(self._predict_cache) >= self.PREDICTION_CACHE_MAX_ENTRIES:
-                self._predict_cache.pop(next(iter(self._predict_cache)), None)
-            self._predict_cache[cache_key] = (time.monotonic(), copy.deepcopy(out))
+            with self._predict_cache_lock:
+                if len(self._predict_cache) >= self.PREDICTION_CACHE_MAX_ENTRIES:
+                    self._predict_cache.pop(next(iter(self._predict_cache)), None)
+                self._predict_cache[cache_key] = (time.monotonic(), copy.deepcopy(out))
         return out
 
     def _predict_next_uncached(
@@ -614,7 +634,13 @@ class MLPredictionEngine:
                 feat_df = self.feature_engineer.build_features(enriched_df, context_meta=meta)
                 if not feat_df.empty:
                     bundle_cols = [c for c in (bundle.get("feature_columns") or FEATURE_COLUMNS) if c in feat_df.columns]
-                    X_lat_fast = feat_df[bundle_cols].iloc[[-1]].ffill().fillna(0.0)
+                    X_lat_fast = (
+                        feat_df[bundle_cols]
+                        .iloc[[-1]]
+                        .replace([np.inf, -np.inf], np.nan)
+                        .ffill()
+                        .fillna(0.0)
+                    )
                     saved_out = self._predict_from_bundle(
                         symbol=symbol,
                         horizon=horizon,
@@ -1069,16 +1095,18 @@ class MLPredictionEngine:
                 vals = np.asarray(shap_vals)[0, :, -1]
             else:
                 vals = np.asarray(shap_vals)[0]
+            cols = list(X_latest.columns)
             ranked = sorted(
-                zip(FEATURE_COLUMNS, vals),
+                zip(cols, vals),
                 key=lambda item: abs(float(item[1])),
                 reverse=True,
             )[:8]
             return {k: round(float(v), 4) for k, v in ranked}
         except Exception:
-            importances = getattr(model, "feature_importances_", np.zeros(len(FEATURE_COLUMNS)))
+            cols = list(X_latest.columns)
+            importances = getattr(model, "feature_importances_", np.zeros(len(cols)))
             ranked = sorted(
-                zip(FEATURE_COLUMNS, importances),
+                zip(cols, importances),
                 key=lambda item: float(item[1]),
                 reverse=True,
             )[:8]

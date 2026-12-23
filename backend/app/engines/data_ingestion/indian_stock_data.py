@@ -1,5 +1,6 @@
 """Indian Stock Data Engine orchestrating universe, providers, MTF resampling & validation."""
 
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
@@ -56,7 +57,15 @@ class IndianStockDataEngine:
         self.router = router or MarketDataProviderRouter()
         self.resampler = resampler or MultiTimeframeResampler()
         self.bhavcopy_store = bhavcopy_store or get_shared_bhavcopy_store()
-        self.last_fetch_meta: Dict[str, object] = {}
+        self._fetch_meta_tls = threading.local()
+
+    @property
+    def last_fetch_meta(self) -> Dict[str, object]:
+        return dict(getattr(self._fetch_meta_tls, "meta", None) or {})
+
+    @last_fetch_meta.setter
+    def last_fetch_meta(self, value: Dict[str, object]) -> None:
+        self._fetch_meta_tls.meta = dict(value or {})
 
     def list_universe(
         self, exchange: Optional[str] = None, index_filter: Optional[str] = None
@@ -82,6 +91,7 @@ class IndianStockDataEngine:
         start_dt: Optional[datetime] = None,
         end_dt: Optional[datetime] = None,
         enforce_freshness: bool = False,
+        update_meta: bool = True,
     ) -> ValidationReport:
         """Fetch, resample if needed (e.g., 3m from 1m), and validate OHLCV bars."""
         inst = self.get_instrument_meta(symbol, exchange)
@@ -96,9 +106,37 @@ class IndianStockDataEngine:
         else:
             eff_start = eff_end - timedelta(days=DEFAULT_LOOKBACK_DAYS.get(timeframe, 365))
 
-        # Attempt direct fetch first; if timeframe (e.g. 3m or 1wk) isn't native, resample
-        res = self.router.fetch_candles(inst=inst, timeframe=timeframe, start_dt=eff_start, end_dt=eff_end)
         resampled_from: Optional[str] = None
+        res: Optional[ProviderFetchResult] = None
+
+        # Fast path for daily NSE equities outside live hours: read the synced
+        # EOD Bhavcopy archive before calling live providers (same as the batch scan).
+        if (
+            timeframe == "1d"
+            and inst.exchange == "NSE"
+            and inst.instrument_type == "EQUITY"
+            and NSETradingCalendar.get_session_status(now_ist) != "OPEN"
+        ):
+            res = self._bhavcopy_ohlcv_result(
+                inst.symbol, eff_start, eff_end, min_bars, timeframe, now_ist, enforce_freshness
+            )
+
+        if res is None:
+            # Attempt direct fetch first; if timeframe (e.g. 3m or 1wk) isn't native, resample
+            res = self.router.fetch_candles(inst=inst, timeframe=timeframe, start_dt=eff_start, end_dt=eff_end)
+
+        # Fallback for daily NSE equities when a live provider fails during market hours.
+        if (
+            not res.success
+            and timeframe == "1d"
+            and inst.exchange == "NSE"
+            and inst.instrument_type == "EQUITY"
+        ):
+            fallback = self._bhavcopy_ohlcv_result(
+                inst.symbol, eff_start, eff_end, min_bars, timeframe, now_ist, enforce_freshness
+            )
+            if fallback is not None:
+                res = fallback
 
         if not res.success and timeframe in ("3m", "5m", "15m", "30m", "1h"):
             # Fallback to 1m -> target_tf resampling
@@ -134,12 +172,14 @@ class IndianStockDataEngine:
                     resampled_from = "1d"
 
         if not res.success or res.df.empty:
-            self.last_fetch_meta = {
+            fail_meta: Dict[str, object] = {
                 "provider_name": res.provider_name,
                 "freshness_status": FreshnessStatus.UNAVAILABLE.value,
                 "warnings": res.warnings + ([res.error] if res.error else []),
                 "resampled_from": resampled_from,
             }
+            if update_meta:
+                self.last_fetch_meta = fail_meta
             return ValidationReport(
                 passed=False,
                 cleaned_df=pd.DataFrame(),
@@ -147,6 +187,8 @@ class IndianStockDataEngine:
                 is_stale=True,
                 stale_reason=res.error or "No provider returned market data.",
                 allow_signal_generation=False,
+                freshness_status=FreshnessStatus.UNAVAILABLE.value,
+                fetch_meta=fail_meta,
             )
 
         report = self.validator.validate(
@@ -161,8 +203,13 @@ class IndianStockDataEngine:
         report.freshness_status = str(
             getattr(res.freshness_status, "value", res.freshness_status) or ""
         )
+        if report.freshness_status.upper() == FreshnessStatus.UNAVAILABLE.value:
+            report.is_stale = True
+            report.allow_signal_generation = False
+            if not report.stale_reason:
+                report.stale_reason = "Market data freshness is UNAVAILABLE."
 
-        self.last_fetch_meta = {
+        meta: Dict[str, object] = {
             "provider_name": res.provider_name,
             "freshness_status": res.freshness_status.value,
             "warnings": report.warnings,
@@ -171,11 +218,57 @@ class IndianStockDataEngine:
             "is_stale": report.is_stale,
             "data_age_seconds": report.data_age_seconds,
         }
+        report.fetch_meta = meta
+        if update_meta:
+            self.last_fetch_meta = meta
         return report
+
+    def _bhavcopy_ohlcv_result(
+        self,
+        symbol: str,
+        eff_start: datetime,
+        eff_end: datetime,
+        min_bars: int,
+        timeframe: str,
+        now_ist: datetime,
+        enforce_freshness: bool,
+    ) -> Optional[ProviderFetchResult]:
+        """Return a validated daily OHLCV result from the synced Bhavcopy archive, if usable."""
+        if self.bhavcopy_store.latest_synced_trade_date() is None:
+            return None
+        bhav_dfs = self.bhavcopy_store.get_batch_dfs(
+            [symbol],
+            start_date=eff_start.date().isoformat(),
+            end_date=eff_end.date().isoformat(),
+        )
+        b_df = bhav_dfs.get(symbol)
+        if b_df is None or len(b_df) < max(min_bars, 25):
+            return None
+        b_report = self.validator.validate(
+            df=b_df,
+            min_bars=min_bars,
+            timeframe=timeframe,
+            now=now_ist,
+            enforce_freshness=enforce_freshness,
+        )
+        if not b_report.passed or b_report.is_stale:
+            return None
+        return ProviderFetchResult(
+            success=True,
+            provider_name="nse_bhavcopy_udiff",
+            freshness_status=FreshnessStatus.HISTORICAL_EOD,
+            df=b_df,
+            warnings=["Served fast from synced NSE UDiFF EOD Bhavcopy archive."],
+            latency_ms=0.0,
+        )
 
     @staticmethod
     def _parse_period_days(period: str) -> int:
-        p = (period or "").strip().lower()
+        if not isinstance(period, str):
+            raise ValueError(
+                f"period must be a string (e.g. '1y', '6mo', '30d'), got {type(period).__name__}"
+            )
+        p = period.strip().lower()
         try:
             if p.endswith("mo") and len(p) > 2:
                 return max(1, min(3650, int(p[:-2]) * 30))
@@ -315,7 +408,37 @@ class IndianStockDataEngine:
                     report.freshness_status = str(
                         getattr(res.freshness_status, "value", res.freshness_status) or ""
                     )
+                    if report.freshness_status.upper() == FreshnessStatus.UNAVAILABLE.value:
+                        report.is_stale = True
+                        report.allow_signal_generation = False
+                        if not report.stale_reason:
+                            report.stale_reason = "Market data freshness is UNAVAILABLE."
                     results[(sym, exch)] = report
+
+            # Fall back to the primary provider router (e.g. Upstox/Kite) for any items
+            # that failed or had insufficient bars in the batch fallback (e.g. ^CNXFIN).
+            for sym, exch in items:
+                if not results[(sym, exch)].passed:
+                    fallback_rep = self.fetch_ohlcv(
+                        symbol=sym,
+                        timeframe=timeframe,
+                        exchange=exch,
+                        period=period,
+                        min_bars=min_bars,
+                        enforce_freshness=enforce_freshness,
+                        update_meta=False,
+                    )
+                    if fallback_rep.passed:
+                        results[(sym, exch)] = fallback_rep
+
+            for rep in results.values():
+                if rep.passed:
+                    self.last_fetch_meta = {
+                        "provider_name": rep.source_provider or getattr(batch_provider.get_capabilities(), "provider_name", "unknown"),
+                        "freshness_status": rep.freshness_status or FreshnessStatus.DELAYED.value,
+                        "warnings": rep.warnings,
+                    }
+                    break
             return results
 
         with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(items)))) as pool:
@@ -343,6 +466,7 @@ class IndianStockDataEngine:
                         is_stale=True,
                         stale_reason="Batch worker failed.",
                         allow_signal_generation=False,
+                        freshness_status=FreshnessStatus.UNAVAILABLE.value,
                     )
         return results
 

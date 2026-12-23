@@ -146,9 +146,15 @@ async def test_monitoring_12_events_and_alert_preferences(tmp_path: Path) -> Non
 
 
 def test_continuous_learning_outcome_maturity_gate(tmp_path: Path) -> None:
+    from unittest.mock import MagicMock
+
+    mock_store = MagicMock()
+    mock_store.get_coverage_and_breakdowns.return_value = {"available": False}
+    mock_store.get_errors.return_value = []
     mlops = ContinuousLearningService(
         state_path=tmp_path / "mlops_state.json",
         artifacts_root=tmp_path / "artifacts",
+        prediction_store=mock_store,
     )
     dates = pd.date_range("2026-01-01", periods=15, freq="B", tz="UTC")
     df = pd.DataFrame(

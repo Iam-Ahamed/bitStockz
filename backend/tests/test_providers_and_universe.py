@@ -226,7 +226,9 @@ def test_yfinance_batch_does_not_cache_failures() -> None:
     from app.engines.data_ingestion.universe import UniverseInstrument
 
     yf_prov = YFinanceFallbackProvider()
-    inst = UniverseInstrument(symbol="RELIANCE", exchange="NSE", yahoo_symbol="RELIANCE.NS")
+    inst = UniverseInstrument(
+        symbol="RELIANCE", yahoo_symbol="RELIANCE.NS", name="Reliance Industries", exchange="NSE", sector="Energy"
+    )
     end_dt = datetime(2026, 12, 16, 15, 30, tzinfo=IST)
     start_dt = datetime(2026, 6, 16, 9, 15, tzinfo=IST)
 
@@ -234,3 +236,66 @@ def test_yfinance_batch_does_not_cache_failures() -> None:
         res1 = yf_prov.fetch_batch_candles([inst], "1d", start_dt, end_dt)
     assert res1[("RELIANCE", "NSE")].success is False
     assert len(yf_prov._candle_cache) == 0
+
+
+def test_universe_and_router_populate_upstox_instrument_keys() -> None:
+    from app.engines.data_ingestion.universe import UniverseInstrument
+
+    registry = InstrumentMasterRegistry()
+    assert registry.get("NIFTY50", "NSE").upstox_instrument_key == "NSE_INDEX|Nifty 50"
+    assert registry.get("SENSEX", "BSE").upstox_instrument_key == "BSE_INDEX|SENSEX"
+    assert registry.get("RELIANCE", "NSE").upstox_instrument_key == "NSE_EQ|INE002A01018"
+    assert registry.get("RELIANCE", "BSE").upstox_instrument_key == "BSE_EQ|INE002A01018"
+
+    # Dynamically constructed equity without explicit upstox_instrument_key derives from ISIN
+    dyn = UniverseInstrument(
+        symbol="TCS", yahoo_symbol="TCS.NS", name="TCS", exchange="NSE", sector="IT", isin="INE467B01029"
+    )
+    assert MarketDataProviderRouter._token_for_provider("upstox_v3", dyn) == "NSE_EQ|INE467B01029"
+
+
+def test_upstox_provider_merges_historical_and_intraday_candles() -> None:
+    from unittest.mock import MagicMock, patch
+
+    provider = UpstoxProvider()
+    provider.access_token = "test-token"
+    today_ist = datetime.now(IST).date()
+    yesterday_ist = (datetime.now(IST) - pd.Timedelta(days=1)).date()
+
+    hist_resp = MagicMock()
+    hist_resp.status_code = 200
+    hist_resp.json.return_value = {
+        "status": "success",
+        "data": {
+            "candles": [
+                [f"{yesterday_ist.isoformat()}T15:25:00+05:30", 100.0, 101.0, 99.5, 100.5, 1000, 0]
+            ]
+        },
+    }
+    intraday_resp = MagicMock()
+    intraday_resp.status_code = 200
+    intraday_resp.json.return_value = {
+        "status": "success",
+        "data": {
+            "candles": [
+                [f"{today_ist.isoformat()}T09:15:00+05:30", 101.0, 102.0, 100.5, 101.5, 2000, 0]
+            ]
+        },
+    }
+
+    mock_client = MagicMock()
+    mock_client.__enter__.return_value = mock_client
+    mock_client.get.side_effect = [hist_resp, intraday_resp]
+
+    with patch.object(provider, "_client", mock_client):
+        res = provider.fetch_historical_candles(
+            symbol="RELIANCE",
+            timeframe="5m",
+            start_dt=datetime.now(IST) - pd.Timedelta(days=2),
+            end_dt=datetime.now(IST),
+            instrument_token="NSE_EQ|INE002A01018",
+        )
+
+    assert res.success is True
+    assert len(res.df) == 2
+    assert float(res.df["close"].iloc[-1]) == 101.5

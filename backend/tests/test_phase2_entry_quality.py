@@ -239,7 +239,7 @@ def test_supply_proximity_caps_t1_and_blocks_low_rr_or_active_supply_zone() -> N
     """Gate 3 & RiskPlan: Cap T1 at overhead HTF supply/resistance, reject R:R < 2.0 & inside supply zone."""
     # Case A: Overhead resistance too close -> R:R < 2.0 blocks BUY
     data_rr = _clean_bullish_inputs()
-    data_rr["price_action"]["nearest_resistance"] = 1040.0  # (1040 - 1000) / 35 = 1.14 < 2.0
+    data_rr["mtf"]["all_items"].append({"timeframe": "1wk", "rsi_14": 55.0, "nearest_resistance": 1040.0})  # (1040 - 1000) / 35 = 1.14 < 1.50
     res_rr = EntryQualityEvaluator.evaluate(
         proposed_action=SignalAction.BUY,
         technical=data_rr["technical"],

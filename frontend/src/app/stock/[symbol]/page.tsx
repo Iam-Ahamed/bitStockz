@@ -84,7 +84,7 @@ export default function StockDetailPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0b0f17] text-slate-200">
+    <div className="flex min-h-screen flex-col bg-canvas text-ink">
       <TopBar
         overview={overview}
         health={health}
@@ -123,7 +123,7 @@ export default function StockDetailPage() {
 
       <div className="flex items-center justify-between border-b border-slate-800/80 bg-[#0f1623] px-4 py-1.5 text-xs">
         <Link href="/" className="text-sky-400 hover:text-sky-300">
-          ← Back to Full Terminal
+          ← Back to dashboard
         </Link>
         {toastMsg && <span className="font-mono text-emerald-400">{toastMsg}</span>}
       </div>

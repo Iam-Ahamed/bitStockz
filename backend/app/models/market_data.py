@@ -1,7 +1,8 @@
 """Time-series OHLCV, delivery, watermark, and corporate action ORM models."""
 
-from datetime import date, datetime
-from typing import Any, Dict, Optional
+from datetime import date, datetime, timezone
+from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
     JSON,
@@ -21,6 +22,28 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+_IST = ZoneInfo("Asia/Kolkata")
+
+
+def normalize_ohlcv_timestamp(ts: Any, timeframe: str) -> datetime:
+    """Normalize OHLCV bar timestamps; 1d bars use midnight IST (00:00:00+05:30)."""
+    dt = ts.to_pydatetime() if hasattr(ts, "to_pydatetime") else ts
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    if timeframe == "1d":
+        ist_dt = dt.astimezone(_IST)
+        return ist_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    return dt
+
+
+def dedup_ohlcv_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Deduplicate OHLCV row dicts by (instrument_id, timeframe, timestamp), keeping latest."""
+    by_key: Dict[tuple[int, str, datetime], Dict[str, Any]] = {}
+    for row in rows:
+        key = (int(row["instrument_id"]), str(row["timeframe"]), row["timestamp"])
+        by_key[key] = row
+    return list(by_key.values())
 
 
 class OHLCVBar(Base):

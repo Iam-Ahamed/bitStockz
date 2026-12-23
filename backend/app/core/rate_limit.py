@@ -6,6 +6,7 @@ import threading
 import time
 from collections import defaultdict, deque
 from typing import Deque, Dict, Tuple
+from uuid import uuid4
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
@@ -74,14 +75,16 @@ class SlidingWindowLimiterMiddleware(BaseHTTPMiddleware):
             try:
                 redis_key = f"bitstockz:rl:{key}"
                 cutoff = now - window_sec
+                member = f"{now:.6f}:{uuid4().hex[:8]}"
                 pipe = client.pipeline()
                 pipe.zremrangebyscore(redis_key, 0, cutoff)
-                pipe.zadd(redis_key, {f"{now:.6f}": now})
+                pipe.zadd(redis_key, {member: now})
                 pipe.zcard(redis_key)
                 pipe.expire(redis_key, window_sec + 5)
                 results = await pipe.execute()
                 count = int(results[2])
                 if count > limit:
+                    await client.zrem(redis_key, member)
                     oldest = await client.zrange(redis_key, 0, 0, withscores=True)
                     retry = max(1, int(window_sec - (now - float(oldest[0][1])))) if oldest else window_sec
                     return False, 0, retry
@@ -89,8 +92,19 @@ class SlidingWindowLimiterMiddleware(BaseHTTPMiddleware):
             except Exception:
                 mark_redis_unavailable()
         with self._lock:
-            dq = self._buckets[key]
             cutoff = now - window_sec
+            last_sweep = getattr(self, "_last_sweep_ts", 0.0)
+            if now - last_sweep >= window_sec or len(self._buckets) > 256:
+                stale_keys = []
+                for bkey, bdq in self._buckets.items():
+                    while bdq and bdq[0] < cutoff:
+                        bdq.popleft()
+                    if not bdq:
+                        stale_keys.append(bkey)
+                for bkey in stale_keys:
+                    self._buckets.pop(bkey, None)
+                self._last_sweep_ts = now
+            dq = self._buckets[key]
             while dq and dq[0] < cutoff:
                 dq.popleft()
             if len(dq) >= limit:

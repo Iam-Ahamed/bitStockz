@@ -98,7 +98,7 @@ def _ctx(signal, setup=None, **overrides) -> ArbitrationContext:
         signal=signal,
         setup=_setup() if setup is None else setup,
         technical={"close": 2349.50},
-        ml={"bullish_probability": 0.62},
+        ml={"production_ready": True, "bullish_probability": 0.62},
         is_stale=signal.is_stale,
     )
     kwargs.update(overrides)
@@ -178,7 +178,7 @@ def test_watch_entry_type_is_warning_when_hard_gates_and_rr_pass() -> None:
 
 def test_ml_veto_blocks_the_doms_style_bullish_candidate() -> None:
     """DOMS: Technical/PA/MTF strongly bullish but ML only 27% bullish -> never BUY."""
-    res = ArbitrationChain().evaluate(_ctx(_signal(), ml={"bullish_probability": 0.27}))
+    res = ArbitrationChain().evaluate(_ctx(_signal(), ml={"production_ready": True, "bullish_probability": 0.27}))
     assert (res.action, res.blocked_at) == (SignalAction.WAIT, "ML_VETO")
     assert any("ML veto" in r for r in res.reasons_block)
 
@@ -348,7 +348,7 @@ def test_arbiter_downgrades_to_wait_and_unapproves_the_risk_plan() -> None:
         signal=sig,
         setup=_setup(),
         technical={"close": 2349.50},
-        ml={"bullish_probability": 0.27},
+        ml={"production_ready": True, "bullish_probability": 0.27},
         price=2349.50,
         now=NOW,
     )

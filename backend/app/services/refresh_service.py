@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from sqlalchemy import select, text
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +22,12 @@ from app.engines.data_ingestion.providers.base import FreshnessStatus
 from app.engines.data_ingestion.resampler import MultiTimeframeResampler
 from app.engines.technical.indicators import TechnicalAnalysisEngine
 from app.models.instrument import Instrument
-from app.models.market_data import IngestionWatermark, OHLCVBar
+from app.models.market_data import (
+    IngestionWatermark,
+    OHLCVBar,
+    dedup_ohlcv_rows,
+    normalize_ohlcv_timestamp,
+)
 from app.schemas.market_data import RefreshResponse, RefreshSymbolResult
 
 logger = get_logger(__name__)
@@ -231,13 +236,14 @@ class IncrementalRefreshService:
                 await db.flush()
 
             enriched = self.tech_engine.compute_dataframe(df)
+            is_adjusted_provider = "yfinance" in provider_name.lower()
             rows = []
             for ts, row in enriched.iterrows():
                 rows.append(
                     {
                         "instrument_id": inst.id,
                         "timeframe": timeframe,
-                        "timestamp": ts.to_pydatetime(),
+                        "timestamp": normalize_ohlcv_timestamp(ts, timeframe),
                         "open": float(row["open"]),
                         "high": float(row["high"]),
                         "low": float(row["low"]),
@@ -245,11 +251,28 @@ class IncrementalRefreshService:
                         "volume": int(row["volume"]),
                         "vwap": float(row["vwap"]) if pd.notna(row["vwap"]) else None,
                         "source_provider": provider_name[:32],
+                        "is_adjusted": bool(row.get("is_adjusted", is_adjusted_provider)),
                     }
                 )
 
+            rows = dedup_ohlcv_rows(rows)
             if rows:
                 stmt = pg_insert(OHLCVBar).values(rows)
+                existing_is_adjusted = or_(
+                    OHLCVBar.is_adjusted.is_(True),
+                    OHLCVBar.source_provider.ilike("%yfinance%"),
+                )
+                incoming_is_adjusted = or_(
+                    stmt.excluded.is_adjusted.is_(True),
+                    stmt.excluded.source_provider.ilike("%yfinance%"),
+                )
+                allow_overwrite = or_(
+                    existing_is_adjusted,
+                    and_(
+                        ~incoming_is_adjusted,
+                        or_(OHLCVBar.volume <= 0, stmt.excluded.volume >= OHLCVBar.volume),
+                    ),
+                )
                 stmt = stmt.on_conflict_do_update(
                     index_elements=["instrument_id", "timeframe", "timestamp"],
                     set_={
@@ -260,7 +283,9 @@ class IncrementalRefreshService:
                         "volume": stmt.excluded.volume,
                         "vwap": stmt.excluded.vwap,
                         "source_provider": stmt.excluded.source_provider,
+                        "is_adjusted": stmt.excluded.is_adjusted,
                     },
+                    where=allow_overwrite,
                 )
                 await db.execute(stmt)
                 await db.commit()
@@ -309,9 +334,15 @@ class IncrementalRefreshService:
                     end_dt=now_ist,
                     min_bars=1,
                 )
-                meta = self.data_engine.last_fetch_meta
-                provider_name = str(meta.get("provider_name", "none"))
-                freshness = str(meta.get("freshness_status", FreshnessStatus.UNAVAILABLE.value))
+                meta = getattr(report, "fetch_meta", None) or self.data_engine.last_fetch_meta
+                provider_name = str(
+                    getattr(report, "source_provider", "") or meta.get("provider_name") or "none"
+                )
+                freshness = str(
+                    getattr(report, "freshness_status", "")
+                    or meta.get("freshness_status")
+                    or FreshnessStatus.UNAVAILABLE.value
+                )
 
                 if not report.passed or report.cleaned_df.empty:
                     failed_warnings.extend(report.warnings)
@@ -361,7 +392,7 @@ class IncrementalRefreshService:
                                 await self._upsert_bars(active_db, sym, exchange, higher_tf, hi_df.tail(20), provider_name)
                                 resampled_tfs.append(higher_tf)
 
-                latest_bar_ts = df.index[-1].to_pydatetime()
+                latest_bar_ts = normalize_ohlcv_timestamp(df.index[-1], tf)
                 await self._save_watermark(
                     active_db, sym, exchange, tf, latest_bar_ts, now_ist, provider_name, freshness, len(delta_df)
                 )

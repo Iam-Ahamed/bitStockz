@@ -14,6 +14,8 @@ import {
   fmtPrice,
   fmtProb,
   friendlyAction,
+  friendlyCategory,
+  friendlyStrategy,
   humanize,
   toneOf,
   toneText,
@@ -175,7 +177,7 @@ function Ribbon({
           </span>
         </div>
         <div className="truncate text-[11px] text-ink-3">
-          {item.name} · {item.strategy_name}
+          {item.name} · {friendlyStrategy(item.strategy_name)}
         </div>
         <div className="mt-0.5 text-[11px] text-ink-3">
           {styleLabel(item.horizon)} · {item.expected_holding_period} · AI {fmtProb(item.calibrated_ml_probability)}
@@ -237,6 +239,8 @@ export function SignalsTable({
   const [expandedSignalId, setExpandedSignalId] = useState<string | null>(null);
   const [showExcluded, setShowExcluded] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [onlyActionable, setOnlyActionable] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("ranking_score");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -266,15 +270,18 @@ export function SignalsTable({
 
   const filteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const byAction = onlyActionable
+      ? items.filter((i) => i.action === "BUY" || i.action === "SELL" || i.decision_tier === "IDEA")
+      : items;
     const searched = q
-      ? items.filter(
+      ? byAction.filter(
           (i) =>
             i.symbol.toLowerCase().includes(q) ||
             i.name.toLowerCase().includes(q) ||
             (i.sector || "").toLowerCase().includes(q) ||
             i.strategy_name.toLowerCase().includes(q)
         )
-      : items;
+      : byAction;
 
     return [...searched].sort((a, b) => {
       const mul = sortDir === "asc" ? 1 : -1;
@@ -287,7 +294,7 @@ export function SignalsTable({
       const bn = Number(b[sortKey] ?? -999999);
       return (an - bn) * mul;
     });
-  }, [items, searchQuery, sortKey, sortDir]);
+  }, [items, searchQuery, sortKey, sortDir, onlyActionable]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSorted.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -325,9 +332,9 @@ export function SignalsTable({
       <div className="rounded-xl border border-line bg-panel">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3.5">
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-ink">Ranked signals</h2>
+            <h2 className="text-sm font-semibold text-ink">Stock ideas</h2>
             <p className="mt-0.5 text-xs text-ink-3">
-              Scans Indian equities for validated setups. Click a row to open its research page.
+              Stocks that match the current scan. Click a stock to open its research page.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -342,6 +349,22 @@ export function SignalsTable({
               aria-label="Search results"
               className="h-8 w-full rounded-md border border-line bg-raised/60 px-2.5 text-xs text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none sm:w-56"
             />
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyActionable((v) => !v);
+                setPage(1);
+              }}
+              aria-pressed={onlyActionable}
+              title="Hide rows that say Wait / no setup"
+              className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs ${
+                onlyActionable
+                  ? "border-accent/40 bg-accent/10 text-accent"
+                  : "border-line bg-raised/60 text-ink-2 hover:text-ink"
+              }`}
+            >
+              Clear setups only
+            </button>
             <button
               type="button"
               onClick={() => setShowFilters((v) => !v)}
@@ -380,12 +403,12 @@ export function SignalsTable({
         {/* Scan summary */}
         <div className="grid grid-cols-2 gap-3 border-b border-line px-4 py-3 sm:grid-cols-4">
           <Stat
-            label="Analysed"
+            label="Stocks checked"
             value={loading ? "Scanning…" : (screener?.scanned_count ?? 0).toLocaleString("en-IN")}
           />
-          <Stat label="Eligible" value={(screener?.eligible_count ?? 0).toLocaleString("en-IN")} />
+          <Stat label="Passed filters" value={(screener?.eligible_count ?? 0).toLocaleString("en-IN")} />
           <Stat
-            label="Data checks"
+            label="Data quality"
             value={
               screener?.validation
                 ? `${screener.validation.checks_passed}/${screener.validation.checks_run}`
@@ -396,7 +419,7 @@ export function SignalsTable({
             }
           />
           <div className="min-w-0 px-1">
-            <div className="text-[11px] text-ink-3">Excluded</div>
+            <div className="text-[11px] text-ink-3">Skipped</div>
             {excluded.length > 0 ? (
               <button
                 type="button"
@@ -411,6 +434,40 @@ export function SignalsTable({
             )}
           </div>
         </div>
+
+        {(screener?.ai_market_summary || (screener?.ai_top_picks?.length ?? 0) > 0) && (
+          <div className="border-b border-line bg-accent/[0.04] px-4 py-3">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-accent">
+              AI view of this scan
+            </div>
+            {screener?.ai_market_summary && (
+              <p className="mt-1 text-xs leading-relaxed text-ink-2">{screener.ai_market_summary}</p>
+            )}
+            {(screener?.ai_top_picks?.length ?? 0) > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {screener!.ai_top_picks!.slice(0, 5).map((pick, i) => {
+                  const sym = String(pick.symbol ?? "");
+                  const action = String(pick.action ?? "");
+                  const rank = pick.ai_rank ?? i + 1;
+                  const reason = pick.ai_pick_rationale ? String(pick.ai_pick_rationale) : "";
+                  return (
+                    <button
+                      key={`${sym}-${i}`}
+                      type="button"
+                      onClick={() => sym && onSelect(sym, "NSE")}
+                      title={reason}
+                      className="flex items-center gap-2 rounded-md border border-line bg-raised/60 px-2 py-1 text-[11px] hover:border-accent/50"
+                    >
+                      <span className="num text-ink-3">#{String(rank)}</span>
+                      <span className="num font-semibold text-ink">{sym}</span>
+                      <span className="text-ink-3">{friendlyAction(action)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {screener?.validation && screener.validation.issues.length > 0 && (
           <div className="border-b border-warn/25 bg-warn/[0.07] px-4 py-2 text-[11px] text-warn">
@@ -457,7 +514,7 @@ export function SignalsTable({
                 ))}
               </select>
             </Field>
-            <Field label="Signal">
+            <Field label="Setup">
               <select
                 value={filters.action || ""}
                 onChange={(e) => {
@@ -470,21 +527,6 @@ export function SignalsTable({
                 <option value="BUY">Bullish setup (research)</option>
                 <option value="SELL">Bearish setup (research)</option>
                 <option value="WAIT">Wait / no setup</option>
-              </select>
-            </Field>
-            <Field label="Market cap">
-              <select
-                value={filters.market_cap || ""}
-                onChange={(e) => {
-                  onFilterChange({ market_cap: e.target.value });
-                  setPage(1);
-                }}
-                className={controlClass}
-              >
-                <option value="">All caps</option>
-                <option value="LARGE_CAP">Large cap</option>
-                <option value="MID_CAP">Mid cap</option>
-                <option value="SMALL_CAP">Small cap</option>
               </select>
             </Field>
             <Field label="Sector">
@@ -504,7 +546,34 @@ export function SignalsTable({
                 ))}
               </select>
             </Field>
-            <Field label="Market regime">
+            <div className="col-span-2 flex items-center sm:col-span-3 lg:col-span-5">
+              <button
+                type="button"
+                onClick={() => setShowMoreFilters((v) => !v)}
+                aria-expanded={showMoreFilters}
+                className="text-xs font-medium text-accent hover:underline"
+              >
+                {showMoreFilters ? "Hide extra filters" : "More filters (advanced)"}
+              </button>
+            </div>
+            {showMoreFilters && (
+              <>
+            <Field label="Company size">
+              <select
+                value={filters.market_cap || ""}
+                onChange={(e) => {
+                  onFilterChange({ market_cap: e.target.value });
+                  setPage(1);
+                }}
+                className={controlClass}
+              >
+                <option value="">All caps</option>
+                <option value="LARGE_CAP">Large cap</option>
+                <option value="MID_CAP">Mid cap</option>
+                <option value="SMALL_CAP">Small cap</option>
+              </select>
+            </Field>
+            <Field label="Market mood">
               <select
                 value={filters.regime || ""}
                 onChange={(e) => {
@@ -521,7 +590,7 @@ export function SignalsTable({
                 ))}
               </select>
             </Field>
-            <Field label="Preset">
+            <Field label="Ready-made style">
               <select
                 value={filters.preset || ""}
                 onChange={(e) => {
@@ -540,7 +609,7 @@ export function SignalsTable({
                 <option value="HIGH_PROBABILITY_ONLY">High Reliability</option>
               </select>
             </Field>
-            <Field label="Minimum R : R">
+            <Field label="Min reward per ₹1 risk">
               <select
                 value={filters.min_rr !== undefined ? String(filters.min_rr) : ""}
                 onChange={(e) => {
@@ -555,7 +624,7 @@ export function SignalsTable({
                 <option value="2.5">2.5 or more</option>
               </select>
             </Field>
-            <Field label="Minimum expected return">
+            <Field label="Min estimated return">
               <select
                 value={filters.min_expected_return !== undefined ? String(filters.min_expected_return) : ""}
                 onChange={(e) => {
@@ -572,7 +641,7 @@ export function SignalsTable({
                 <option value="3">3.0% or more</option>
               </select>
             </Field>
-            <Field label="Minimum relative volume">
+            <Field label="Min volume vs normal">
               <select
                 value={filters.min_rel_volume !== undefined ? String(filters.min_rel_volume) : ""}
                 onChange={(e) => {
@@ -587,7 +656,7 @@ export function SignalsTable({
                 <option value="2">2.0× or more</option>
               </select>
             </Field>
-            <Field label="Minimum reliability">
+            <Field label="Min AI reliability">
               <select
                 value={filters.min_reliability !== undefined ? String(filters.min_reliability) : ""}
                 onChange={(e) => {
@@ -602,7 +671,7 @@ export function SignalsTable({
                 <option value="70">70 or more</option>
               </select>
             </Field>
-            <Field label="Strategy">
+            <Field label="Strategy name">
               <input
                 type="text"
                 value={filters.strategy || ""}
@@ -614,6 +683,8 @@ export function SignalsTable({
                 className={controlClass}
               />
             </Field>
+              </>
+            )}
           </div>
         )}
 
@@ -639,96 +710,113 @@ export function SignalsTable({
         )}
 
         {/* Categories */}
-        <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              onFilterChange({ category: "" });
-              setPage(1);
-            }}
-            className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
-              !filters.category
-                ? "border-accent/50 bg-accent/15 text-accent"
-                : "border-line bg-raised/50 text-ink-3 hover:text-ink"
-            }`}
-          >
-            All categories
-          </button>
-          {categories.map((cat) => {
-            const active = filters.category === cat.id;
-            const count = categoryCounts[cat.id] ?? 0;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => {
-                  onFilterChange({ category: active ? "" : cat.id });
-                  setPage(1);
-                }}
-                className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
-                  active
-                    ? "border-accent/50 bg-accent/15 text-accent"
-                    : count > 0
-                      ? "border-line bg-raised/50 text-ink-2 hover:text-ink"
-                      : "border-line/60 bg-transparent text-ink-3/70 hover:text-ink-2"
-                }`}
-              >
-                {cat.label}
-                <span className="num ml-1 text-[10px] opacity-70">{count}</span>
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-2 px-4 py-2.5">
+          <span className="shrink-0 text-[11px] text-ink-3">Quick picks</span>
+          <div className="no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => {
+                onFilterChange({ category: "" });
+                setPage(1);
+              }}
+              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                !filters.category
+                  ? "border-accent/50 bg-accent/15 text-accent"
+                  : "border-line bg-raised/50 text-ink-3 hover:text-ink"
+              }`}
+            >
+              All
+            </button>
+            {categories
+              .filter(
+                (cat) =>
+                  (cat.id !== "HIGH_VOLATILITY_WARNING" || filters.category === cat.id) &&
+                  ((categoryCounts[cat.id] ?? 0) > 0 || filters.category === cat.id)
+              )
+              .map((cat) => {
+                const active = filters.category === cat.id;
+                const count = categoryCounts[cat.id] ?? 0;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      onFilterChange({ category: active ? "" : cat.id });
+                      setPage(1);
+                    }}
+                    className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                      active
+                        ? "border-accent/50 bg-accent/15 text-accent"
+                        : "border-line bg-raised/50 text-ink-2 hover:text-ink"
+                    }`}
+                  >
+                    {friendlyCategory(cat.id, cat.label)}
+                    <span className="num ml-1 text-[10px] opacity-70">{count}</span>
+                  </button>
+                );
+              })}
+          </div>
         </div>
       </div>
 
       {(gateHistogram.length > 0 || nearMisses.length > 0) && (
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <section className="rounded-xl border border-line bg-panel p-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-2">Gate outcomes · last scan</h3>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {gateHistogram.map(([stage, count]) => (
-                <span key={stage} className="rounded-md border border-line bg-raised/50 px-2 py-1 text-[11px] text-ink-2">
-                  {humanize(stage)} <span className="num ml-1 text-ink">{count}</span>
-                </span>
-              ))}
-            </div>
-          </section>
-          <section className="rounded-xl border border-line bg-panel p-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-2">
-              Near misses <span className="num ml-1 text-ink-3">({nearMisses.length})</span>
-            </h3>
-            {nearMisses.length === 0 ? (
-              <p className="mt-3 text-xs text-ink-3">No directional candidates were close to clearing their gates.</p>
-            ) : (
-              <div className="mt-2 divide-y divide-line/70">
-                {nearMisses.slice(0, 5).map((item) => (
-                  <button
-                    key={`near-${item.signal_id}`}
-                    type="button"
-                    onClick={() => onSelect(item.symbol, item.exchange)}
-                    className="grid w-full grid-cols-[auto_auto_1fr] items-center gap-3 py-2 text-left text-xs hover:bg-raised/40"
-                  >
-                    <span className="num font-semibold text-ink">{item.symbol}</span>
-                    <span className="rounded bg-warn/15 px-1.5 py-0.5 text-[10px] font-semibold text-warn">
-                      {item.decision_tier === "IDEA" ? "IDEA" : `WAIT · ${item.near_miss_score} passed`}
-                    </span>
-                    <span className="truncate text-ink-3" title={item.failed_gate || "No single blocking gate recorded"}>
-                      {item.failed_gate || "No single blocking gate recorded"}
-                    </span>
-                  </button>
+        <details className="group rounded-xl border border-line bg-panel">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-xs [&::-webkit-details-marker]:hidden">
+            <span>
+              <span className="font-semibold text-ink">Scan details</span>
+              <span className="ml-2 text-ink-3">For advanced users: why stocks were kept or skipped</span>
+            </span>
+            <span className="text-ink-3 group-open:hidden">Show</span>
+            <span className="hidden text-ink-3 group-open:inline">Hide</span>
+          </summary>
+          <div className="grid gap-4 border-t border-line p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-2">Checks in last scan</h3>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {gateHistogram.map(([stage, count]) => (
+                  <span key={stage} className="rounded-md border border-line bg-raised/50 px-2 py-1 text-[11px] text-ink-2">
+                    {humanize(stage)} <span className="num ml-1 text-ink">{count}</span>
+                  </span>
                 ))}
               </div>
-            )}
-          </section>
-        </div>
+            </div>
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-2">
+                Almost passed <span className="num ml-1 text-ink-3">({nearMisses.length})</span>
+              </h3>
+              {nearMisses.length === 0 ? (
+                <p className="mt-3 text-xs text-ink-3">No stock was close to passing all checks.</p>
+              ) : (
+                <div className="mt-2 divide-y divide-line/70">
+                  {nearMisses.slice(0, 5).map((item) => (
+                    <button
+                      key={`near-${item.signal_id}`}
+                      type="button"
+                      onClick={() => onSelect(item.symbol, item.exchange)}
+                      className="grid w-full grid-cols-[auto_auto_1fr] items-center gap-3 py-2 text-left text-xs hover:bg-raised/40"
+                    >
+                      <span className="num font-semibold text-ink">{item.symbol}</span>
+                      <span className="rounded bg-warn/15 px-1.5 py-0.5 text-[10px] font-semibold text-warn">
+                        {item.decision_tier === "IDEA" ? "IDEA" : `WAIT · ${item.near_miss_score} passed`}
+                      </span>
+                      <span className="truncate text-ink-3" title={item.failed_gate || "No single blocking gate recorded"}>
+                        {item.failed_gate || "No single blocking gate recorded"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </details>
       )}
 
       {/* Saved screeners */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-panel px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-ink-3">Saved</span>
+          <span className="text-[11px] text-ink-3">Saved filters</span>
           {savedScreeners.length === 0 ? (
-            <span className="text-[11px] text-ink-3">No saved screeners yet.</span>
+            <span className="text-[11px] text-ink-3">No saved filters yet.</span>
           ) : (
             savedScreeners.map((sv) => (
               <span
@@ -786,21 +874,31 @@ export function SignalsTable({
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 z-10 border-b border-line bg-panel text-[11px]">
               <tr>
-                {sortable("ranking_score", "#", "w-14 text-right")}
+                {sortable("ranking_score", "Rank", "w-14 text-right")}
                 {sortable("symbol", "Stock")}
                 {sortable("last_price", "Price", "text-right")}
                 {sortable("change_pct", "Change", "text-right")}
-                <th className="px-3 py-2 font-medium text-ink-3">Signal</th>
-                <th className="hidden px-3 py-2 font-medium text-ink-3 xl:table-cell">Setup</th>
+                <th className="px-3 py-2 font-medium text-ink-3">Setup</th>
+                <th className="hidden px-3 py-2 font-medium text-ink-3 xl:table-cell">Strategy</th>
                 <th className="hidden px-3 py-2 text-right font-medium text-ink-3 lg:table-cell">
-                  <button type="button" onClick={() => toggleSort("calibrated_ml_probability")} className="hover:text-ink">
-                    AI prob{arrow("calibrated_ml_probability")}
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("calibrated_ml_probability")}
+                    title="How likely the AI model thinks this setup will work"
+                    className="hover:text-ink"
+                  >
+                    AI chance{arrow("calibrated_ml_probability")}
                   </button>
                 </th>
-                {sortable("expected_return_pct", "Expected", "text-right")}
+                {sortable("expected_return_pct", "Est. return", "text-right")}
                 <th className="hidden px-3 py-2 text-right font-medium text-ink-3 lg:table-cell">
-                  <button type="button" onClick={() => toggleSort("risk_reward_ratio")} className="hover:text-ink">
-                    R:R{arrow("risk_reward_ratio")}
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("risk_reward_ratio")}
+                    title="How much you can gain for every ₹1 you risk"
+                    className="hover:text-ink"
+                  >
+                    Reward / risk{arrow("risk_reward_ratio")}
                   </button>
                 </th>
                 <th className="px-3 py-2 text-right font-medium text-ink-3">Actions</th>
@@ -857,7 +955,7 @@ export function SignalsTable({
                           </div>
                         </td>
                         <td className="hidden px-3 py-2.5 xl:table-cell">
-                          <div className="max-w-[180px] truncate text-ink-2">{item.strategy_name}</div>
+                          <div className="max-w-[180px] truncate text-ink-2">{friendlyStrategy(item.strategy_name)}</div>
                           <div className="text-[10px] text-ink-3">
                             {styleLabel(item.horizon)} · {item.expected_holding_period}
                           </div>
@@ -901,7 +999,7 @@ export function SignalsTable({
                                 aria-label={`Add ${item.symbol} to watchlist`}
                                 className="rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-3 hover:border-gain/40 hover:text-gain"
                               >
-                                +WL
+                                Save
                               </button>
                             )}
                             <button
@@ -978,7 +1076,10 @@ export function SignalsTable({
             Showing <span className="num text-ink-2">{pagedItems.length}</span> of{" "}
             <span className="num text-ink-2">{filteredAndSorted.length}</span>
             {screener && (
-              <span className="hidden sm:inline"> · {screener.universe.replace(/_/g, " ")} · {screener.timeframe}</span>
+              <span className="hidden sm:inline">
+                {" "}
+                · {screener.universe.replace(/_/g, " ")} · {screener.timeframe}
+              </span>
             )}
           </div>
           <div className="flex items-center gap-2">
@@ -1020,22 +1121,32 @@ export function SignalsTable({
 
       <section
         aria-label="How to read these signals"
-        className="rounded-lg border border-line bg-surface/60 px-4 py-3 text-xs leading-relaxed text-ink-2"
+        className="rounded-lg border border-line bg-panel px-4 py-3 text-xs leading-relaxed text-ink-2"
       >
-        <span className="font-semibold text-ink">How to read these signals:</span> Each row reflects a
-        research-stage quantitative setup combining technical, market-structure, and ML estimates—not
-        a recommendation to buy or sell. Check the ledger sample size (<code className="num">n</code>)
-        and 95% Wilson confidence interval alongside prediction uncertainty before drawing conclusions;
-        small or zero samples indicate unvalidated setups. See the{" "}
-        <a
-          href="/docs/edge_validation_report.md"
-          target="_blank"
-          rel="noreferrer"
-          className="text-accent underline hover:text-ink"
-        >
-          evidence summary
-        </a>{" "}
-        for current walk-forward validation status.
+        <span className="font-semibold text-ink">How to read this list</span>
+        <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-3">
+          <li>Each row is a research idea, not a tip to buy or sell.</li>
+          <li>
+            <span className="text-ink-2">AI chance</span> is the model&apos;s rough odds that the setup works.
+            <span className="text-ink-2"> Reward / risk</span> shows how much you can gain for each ₹1 you risk.
+          </li>
+          <li>
+            Click <span className="text-ink-2">Why</span> to see the past sample size (n) and the likely
+            range. A small or zero sample means the idea is not proven yet.
+          </li>
+          <li>
+            Read the{" "}
+            <a
+              href="/docs/edge_validation_report.md"
+              target="_blank"
+              rel="noreferrer"
+              className="text-accent underline hover:text-ink"
+            >
+              evidence summary
+            </a>{" "}
+            for the latest test results.
+          </li>
+        </ul>
       </section>
     </div>
   );

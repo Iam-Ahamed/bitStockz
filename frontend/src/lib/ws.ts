@@ -34,8 +34,9 @@ export interface MarketStreamOptions {
   onStateChange?: (state: WsConnectionState) => void;
 }
 
+import { fetchWsTicket } from "./api";
+
 const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/ws/market";
-const PUBLIC_API_KEY = process.env.NEXT_PUBLIC_API_KEY || "";
 
 export function computeBackoffDelayMs(attempt: number, baseDelayMs = 1000, maxDelayMs = 30000): number {
   const exp = Math.min(maxDelayMs, baseDelayMs * Math.pow(2, attempt));
@@ -76,11 +77,11 @@ export function connectMarketStream(
     emitState("reconnecting");
     retryTimer = setTimeout(() => {
       retryTimer = null;
-      connect();
+      void connect();
     }, delay);
   };
 
-  const connect = () => {
+  const connect = async () => {
     if (closedByCaller) return;
     try {
       const qs = new URLSearchParams({
@@ -88,9 +89,15 @@ export function connectMarketStream(
         timeframe,
         exchange,
       });
-      if (PUBLIC_API_KEY) {
-        qs.set("api_key", PUBLIC_API_KEY);
+      try {
+        const res = await fetchWsTicket();
+        if (res?.ticket) {
+          qs.set("ticket", res.ticket);
+        }
+      } catch {
+        // Fallback for unauthenticated dev mode when ticket issuance is unavailable
       }
+      if (closedByCaller) return;
       ws = new WebSocket(`${WS_BASE}?${qs.toString()}`);
       ws.onopen = () => {
         attempt = 0;
@@ -118,7 +125,7 @@ export function connectMarketStream(
     }
   };
 
-  connect();
+  void connect();
 
   return () => {
     closedByCaller = true;

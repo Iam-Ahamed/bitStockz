@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import torch
+import pytest
 
 from app.engines.ml.features import FEATURE_COLUMNS, FeatureEngineer
 from app.engines.ml.model_manager import ModelManager
@@ -30,6 +30,7 @@ def _make_long_ohlcv(periods: int = 240) -> pd.DataFrame:
 
 
 def test_six_pytorch_sequence_architectures_forward_and_gate() -> None:
+    torch = pytest.importorskip("torch")
     x = torch.randn(4, 20, len(FEATURE_COLUMNS))
     for arch_name, cls in SEQUENCE_ARCHITECTURES.items():
         net = cls(input_dim=len(FEATURE_COLUMNS))

@@ -62,7 +62,7 @@ def _ctx(action: SignalAction, ml: dict) -> ArbitrationContext:
         signal=sig,
         setup={"strategy_name": "STRAT_A", "direction": "BULLISH" if bullish else "BEARISH", "confirmed": True},
         technical={"close": 100.0},
-        ml=ml,
+        ml={"production_ready": True, **ml} if "production_ready" not in ml and "bullish_probability" in ml else ml,
         is_stale=False,
     )
 

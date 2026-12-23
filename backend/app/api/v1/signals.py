@@ -74,11 +74,22 @@ async def list_signal_history(
         rows = []
 
     if rows:
+        mm = _signal_service.ml_engine.model_manager
+        ledger_by_sig_id = {
+            str(e.get("signal_id")): e
+            for e in get_shared_decision_ledger()._load().get("entries", [])
+            if e.get("signal_id")
+        }
         results: List[SignalOut] = []
         for sig, inst in rows:
             risk_pct = None
             if sig.stop_loss and sig.entry_price:
                 risk_pct = round(abs(sig.entry_price - sig.stop_loss) / sig.entry_price * 100.0, 2)
+            # Hide stored probability unless its recorded model is production-ready
+            ledger_entry = ledger_by_sig_id.get(str(sig.signal_id or "")) or {}
+            model_ver = ledger_entry.get("model_version")
+            model_scope = ledger_entry.get("model_scope")
+            is_ready = mm.is_version_production_ready(inst.symbol, sig.horizon, model_ver, model_scope)
             results.append(
                 SignalOut(
                     signal_id=sig.signal_id or f"SIG-{inst.symbol}-{sig.id}",
@@ -93,7 +104,7 @@ async def list_signal_history(
                     expires_at=sig.expires_at,
                     confidence_score=sig.confidence_score,
                     composite_score=sig.composite_score,
-                    ml_probability=sig.ml_probability,
+                    ml_probability=sig.ml_probability if is_ready else None,
                     regime=sig.regime,
                     risk_plan=RiskPlanOut(
                         approved=sig.action != "WAIT" and sig.suggested_position_qty > 0,

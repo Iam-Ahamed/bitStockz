@@ -23,6 +23,7 @@ frontend/.env*.local
 *.tsbuildinfo
 
 # ML Artifacts & Logs
+backups/
 backend/artifacts/
 *.log
 *.pkl

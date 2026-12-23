@@ -166,15 +166,19 @@ async def get_market_breadth(
     from app.engines.market_intelligence.breadth import compute_universe_breadth
 
     insts = _market_service.data_engine.list_universe(exchange="NSE", index_filter=universe)
-    symbols = [i.symbol for i in insts if i.instrument_type == "EQUITY"][:100]
+    items = [(i.symbol, "NSE") for i in insts if i.instrument_type == "EQUITY"][:100]
     reports = await asyncio.to_thread(
         _market_service.data_engine.fetch_batch_ohlcv,
-        symbols,
+        items,
         "1d",
-        "NSE",
-        260,
+        "2y",
+        60,
     )
-    datasets = {sym: rep.df for sym, rep in reports.items() if rep.df is not None and not rep.df.empty}
+    datasets = {
+        sym: rep.cleaned_df
+        for (sym, _), rep in reports.items()
+        if rep.passed and rep.cleaned_df is not None and not rep.cleaned_df.empty
+    }
     return {"universe": universe, **compute_universe_breadth(datasets)}
 
 
@@ -189,16 +193,25 @@ async def get_sector_group_rankings(
     insts = _market_service.data_engine.list_universe(exchange="NSE", index_filter=universe)
     equities = [i for i in insts if i.instrument_type == "EQUITY"][:100]
     sector_map = {i.symbol: i.sector for i in equities if i.sector}
+    items = [(sym, "NSE") for sym in sector_map.keys()] + [("NIFTY50", "NSE")]
     reports = await asyncio.to_thread(
         _market_service.data_engine.fetch_batch_ohlcv,
-        list(sector_map.keys()) + ["NIFTY50"],
+        items,
         "1d",
-        "NSE",
-        100,
+        "1y",
+        60,
     )
-    datasets = {sym: rep.df for sym, rep in reports.items() if sym != "NIFTY50" and rep.df is not None}
-    bench_rep = reports.get("NIFTY50")
-    bench_df = bench_rep.df if bench_rep is not None else None
+    datasets = {
+        sym: rep.cleaned_df
+        for (sym, _), rep in reports.items()
+        if sym != "NIFTY50" and sym in sector_map and rep.passed and rep.cleaned_df is not None and not rep.cleaned_df.empty
+    }
+    bench_rep = reports.get(("NIFTY50", "NSE"))
+    bench_df = (
+        bench_rep.cleaned_df
+        if bench_rep is not None and bench_rep.passed and bench_rep.cleaned_df is not None and not bench_rep.cleaned_df.empty
+        else None
+    )
     return {
         "universe": universe,
         "rankings": compute_sector_group_rankings(datasets, sector_map, benchmark_df=bench_df),

@@ -253,6 +253,9 @@ def run_screener_sync(
         (market_cap_filter or "").strip().lower(),
         (action_filter.value if (use_funnel and action_filter is not None) else ""),
         (category_filter.upper() if (use_funnel and category_filter) else ""),
+        (preset or "").strip().lower(),
+        minervini_only,
+        consolidation_only,
         int(MAX_STAGE2_DEEP),
     )
     now_utc = datetime.now(timezone.utc)
@@ -275,6 +278,10 @@ def run_screener_sync(
                 min_reliability=min_reliability,
                 min_rel_volume=min_rel_volume,
             )
+            ranked = apply_portfolio_constraints(ranked, closes_by_symbol=bundle.get("closes"))
+            ai_market_summary, ai_top_picks = _enrich_ranked_with_ai(
+                service, ranked, horizon=horizon, total_scanned=len(candidates)
+            )
             return ScreenerResponse(
                 horizon=horizon,
                 timeframe=tf,
@@ -290,6 +297,8 @@ def run_screener_sync(
                 near_misses=bundle.get("near_misses", []),
                 validation=bundle.get("validation"),
                 gate_histogram=bundle.get("gate_histogram", {}),
+                ai_market_summary=ai_market_summary,
+                ai_top_picks=ai_top_picks,
             )
     if cache_only:
         return None
@@ -562,6 +571,15 @@ def run_screener_sync(
             event_risk_flags=ev_flags,
             market_breadth_pct=breadth_pct,
         )
+        if not snapshot.allow_signal_generation or snapshot.is_stale:
+            sig.action = SignalAction.WAIT
+            sig.risk_plan.approved = False
+            sig.risk_plan.rejection_reason = (
+                f"Signal blocked by Data Quality Engine: {snapshot.stale_reason or 'Stale or UNAVAILABLE data'}"
+            )
+            sig.blocking_reasons.append(
+                f"Stale/invalid data: {snapshot.stale_reason or 'Stale or UNAVAILABLE data'}"
+            )
         # Capture generator-level blocks before arbitration appends its own stage lines.
         pre_arbitration_blocks = list(sig.blocking_reasons)
         # Same single adjudicator as the stock-detail path.
@@ -661,9 +679,24 @@ def run_screener_sync(
     t_stage2 = time.perf_counter()
     if deep_candidates:
         stage2_workers = max(1, min(settings.SCREENER_STAGE2_WORKERS, len(deep_candidates)))
+
+        def _safe_stage2_eval(row):
+            inst = row[0]
+            try:
+                return _stage2_eval(row)
+            except Exception as exc:
+                logger.warning(
+                    "screener_stage2_symbol_failed",
+                    symbol=getattr(inst, "symbol", "?"),
+                    horizon=horizon.value,
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+                return None
+
         with ThreadPoolExecutor(max_workers=stage2_workers) as pool:
-            for b in pool.map(_stage2_eval, deep_candidates):
-                deep_bundles.append(b)
+            for b in pool.map(_safe_stage2_eval, deep_candidates):
+                if b is not None:
+                    deep_bundles.append(b)
         # Direction memory was updated in RAM by every symbol; write it once here.
         service.arbiter.flush()
     stage2_seconds = time.perf_counter() - t_stage2
@@ -818,7 +851,11 @@ def run_screener_sync(
 
         prev_close = float(df["close"].iloc[-2]) if len(df) >= 2 else float(tech["close"])
         chg_pct = ((float(tech["close"]) / prev_close) - 1.0) * 100.0 if prev_close else 0.0
-        primary_driver = max(sig.component_scores.items(), key=lambda kv: abs(kv[1]))[0].upper()
+        primary_driver = (
+            max(sig.component_scores.items(), key=lambda kv: abs(kv[1]))[0].upper()
+            if sig.component_scores
+            else "NONE"
+        )
 
         items.append(
             ScreenerItem(
@@ -872,11 +909,14 @@ def run_screener_sync(
                 expected_return_pct=sig.risk_plan.expected_return_pct,
                 risk_reward_ratio=sig.risk_plan.risk_reward_ratio,
                 expected_holding_period=HORIZON_HOLDING_PERIOD[horizon],
-                calibrated_ml_probability=ml.get("bullish_probability"),
-                prob_target1_before_sl=ml.get("prob_target1_before_sl"),
-                prediction_uncertainty=ml.get("prediction_uncertainty"),
-                model_agreement=ml.get("model_agreement"),
-                prediction_reliability=ml.get("prediction_reliability"),
+                calibrated_ml_probability=ml.get("bullish_probability") if ml.get("production_ready") is True else None,
+                prob_target1_before_sl=ml.get("prob_target1_before_sl") if ml.get("production_ready") is True else None,
+                prediction_uncertainty=ml.get("prediction_uncertainty") if ml.get("production_ready") is True else None,
+                model_agreement=ml.get("model_agreement") if ml.get("production_ready") is True else None,
+                prediction_reliability=ml.get("prediction_reliability") if ml.get("production_ready") is True else None,
+                model_version=str(ml.get("model_version")) if ml.get("model_version") else None,
+                model_scope=str(ml.get("model_scope")) if ml.get("model_scope") else None,
+                ml_production_ready=ml.get("production_ready") is True,
                 **(
                     lambda ev: {
                         "evidence_sample_size": ev[0],

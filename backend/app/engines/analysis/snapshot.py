@@ -104,6 +104,7 @@ class AnalysisSnapshot:
     warnings: List[str] = field(default_factory=list)
     full_mtf: Dict[str, Any] = field(default_factory=dict)
     full_mtf_dfs: Dict[str, pd.DataFrame] = field(default_factory=dict)
+    primary_meta: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def bars(self) -> int:
@@ -203,6 +204,11 @@ def build_analysis_snapshot(
         reason = "; ".join(getattr(report, "warnings", []) or []) or "No validated market data"
         raise ValueError(f"Unable to analyze {sym}: {reason}")
 
+    primary_meta = dict(
+        getattr(report, "fetch_meta", None)
+        or getattr(data_engine, "last_fetch_meta", None)
+        or {}
+    )
     df = report.cleaned_df
     inst_meta = data_engine.get_instrument_meta(sym, exchange)
 
@@ -251,7 +257,12 @@ def build_analysis_snapshot(
         for diag_tf in DIAGNOSTIC_TIMEFRAMES:
             if diag_tf in full_mtf_dfs:
                 continue
-            rep = data_engine.fetch_ohlcv(symbol=sym, timeframe=diag_tf, exchange=exchange, min_bars=20)
+            try:
+                rep = data_engine.fetch_ohlcv(
+                    symbol=sym, timeframe=diag_tf, exchange=exchange, min_bars=20, update_meta=False
+                )
+            except TypeError:
+                rep = data_engine.fetch_ohlcv(symbol=sym, timeframe=diag_tf, exchange=exchange, min_bars=20)
             if getattr(rep, "passed", False) and rep.cleaned_df is not None and not rep.cleaned_df.empty:
                 full_mtf_dfs[diag_tf] = rep.cleaned_df
         full_mtf = _mtf_engine.evaluate(
@@ -272,6 +283,16 @@ def build_analysis_snapshot(
     guard_res = _event_guard.evaluate(symbol=sym, df=df)
     event_flags.extend(guard_res.get("event_risk_flags", []))
     event_flags = list(dict.fromkeys(event_flags))
+
+    rep_freshness = str(
+        getattr(report, "freshness_status", "") or (primary_meta or {}).get("freshness_status", "") or ""
+    ).upper()
+    rep_unavailable = "UNAVAILABLE" in rep_freshness
+    rep_is_stale = bool(getattr(report, "is_stale", False) or rep_unavailable)
+    rep_allow_gen = bool(getattr(report, "allow_signal_generation", True)) and not rep_unavailable and not rep_is_stale
+    rep_stale_reason = getattr(report, "stale_reason", None) or (
+        "Market data freshness is UNAVAILABLE." if rep_unavailable else None
+    )
 
     return AnalysisSnapshot(
         symbol=sym,
@@ -294,10 +315,11 @@ def build_analysis_snapshot(
         event_risk_flags=event_flags,
         tick_size=float(getattr(inst_meta, "tick_size", 0.05) or 0.05),
         inst_meta=inst_meta,
-        allow_signal_generation=bool(getattr(report, "allow_signal_generation", True)),
-        is_stale=bool(getattr(report, "is_stale", False)),
-        stale_reason=getattr(report, "stale_reason", None),
+        allow_signal_generation=rep_allow_gen,
+        is_stale=rep_is_stale,
+        stale_reason=rep_stale_reason,
         warnings=list(getattr(report, "warnings", []) or []),
         full_mtf=full_mtf,
         full_mtf_dfs=full_mtf_dfs,
+        primary_meta=primary_meta,
     )

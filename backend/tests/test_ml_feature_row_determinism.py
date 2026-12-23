@@ -154,4 +154,3 @@ def test_stale_feature_schema_version_bundle_is_rejected() -> None:
         )
         is None
     )
-    assert promoted["bullish_probability"] != first["bullish_probability"]

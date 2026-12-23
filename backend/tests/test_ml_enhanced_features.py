@@ -143,3 +143,10 @@ def test_intraday_and_missing_sources_graceful_fallback(tmp_path):
     assert float(feats["fii_net_zscore_5d"].abs().max()) == 0.0
     assert float(feats["cross_sectional_mom_rank"].iloc[-1]) == 0.5
     assert float(feats["rel_vol_rank"].iloc[-1]) == 0.5
+
+
+def test_feature_column_lists_have_no_duplicates_and_clean_drops_causal():
+    assert len(FEATURE_COLUMNS) == len(set(FEATURE_COLUMNS))
+    assert len(CLEAN_FEATURE_COLUMNS) == len(set(CLEAN_FEATURE_COLUMNS))
+    assert not any(col.startswith("causal_") for col in CLEAN_FEATURE_COLUMNS)
+    assert any(col.startswith("causal_") for col in FEATURE_COLUMNS)

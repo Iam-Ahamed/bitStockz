@@ -102,6 +102,7 @@ async def market_stream(websocket: WebSocket) -> None:
                 prev_close = float(rep.cleaned_df["close"].iloc[-2]) if len(rep.cleaned_df) >= 2 else float(latest["close"])
                 last_close = float(latest["close"])
                 chg_pct = ((last_close / prev_close) - 1.0) * 100.0 if prev_close else 0.0
+                rep_meta = getattr(rep, "fetch_meta", None) or {}
                 payload = {
                     "event": "QUOTE_PULSE",
                     "symbol": symbol,
@@ -111,8 +112,8 @@ async def market_stream(websocket: WebSocket) -> None:
                     "change_pct": round(chg_pct, 2),
                     "volume": int(latest["volume"]),
                     "market_status": data_engine.get_market_session_status(),
-                    "data_source": data_engine.last_fetch_meta.get("provider_name", "unknown"),
-                    "freshness_status": data_engine.last_fetch_meta.get("freshness_status", "DELAYED"),
+                    "data_source": rep_meta.get("provider_name") or rep.source_provider or "unknown",
+                    "freshness_status": rep_meta.get("freshness_status") or rep.freshness_status or "DELAYED",
                     "timestamp_utc": datetime.now(timezone.utc).isoformat(),
                 }
                 await websocket.send_text(json.dumps(payload))

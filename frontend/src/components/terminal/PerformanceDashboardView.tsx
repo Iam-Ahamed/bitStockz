@@ -7,8 +7,11 @@ import type {
   OptunaOptimizeResponse,
   PerformanceMetricsBlock,
   PerformanceSummaryResponse,
+  RealizedOutcomesResponse,
+  SignalLedgerResponse,
   ValidationReportResponse,
 } from "@/types/market";
+import { friendlyAction, friendlyStrategy, humanize } from "@/lib/format";
 
 interface PerformanceDashboardViewProps {
   performance: PerformanceSummaryResponse | null;
@@ -20,6 +23,23 @@ interface PerformanceDashboardViewProps {
 }
 
 const VALIDATION_TIMEFRAMES = ["1m", "3m", "5m", "15m", "30m", "1h", "1d", "1wk"];
+
+function StatBlock({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-lg border border-line/70 bg-canvas/70 p-2.5">
+      <div className="text-[10px] text-ink-3">{label}</div>
+      <div className="num mt-0.5 text-sm font-semibold text-ink">{value}</div>
+      {sub && <div className="text-[10px] text-ink-3">{sub}</div>}
+    </div>
+  );
+}
+
+function outcomeSummary(w: { overall?: { resolved_trades?: number; win_rate_pct?: number | null; avg_return_pct?: number | null; avg_net_return_pct?: number | null } }): string {
+  const o = w.overall;
+  if (!o || !o.resolved_trades) return "No checked results yet";
+  const ret = o.avg_net_return_pct ?? o.avg_return_pct;
+  return `${o.resolved_trades} checked${o.win_rate_pct != null ? ` · win ${o.win_rate_pct.toFixed(0)}%` : ""}${ret != null ? ` · avg ${ret >= 0 ? "+" : ""}${ret.toFixed(2)}%` : ""}`;
+}
 
 function MetricsGrid({ block, accentClass }: { block: PerformanceMetricsBlock; accentClass: string }) {
   const kpis = [
@@ -228,6 +248,71 @@ export function PerformanceDashboardView({
   const [runningOpt, setRunningOpt] = useState(false);
   const [labError, setLabError] = useState<string | null>(null);
 
+  const [outcomes, setOutcomes] = useState<RealizedOutcomesResponse | null>(null);
+  const [outcomesLoading, setOutcomesLoading] = useState(false);
+  const [outcomesBusy, setOutcomesBusy] = useState(false);
+  const [outcomesError, setOutcomesError] = useState<string | null>(null);
+  const [ledger, setLedger] = useState<SignalLedgerResponse | null>(null);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [wf, setWf] = useState<Record<string, unknown> | null>(null);
+  const [wfLoading, setWfLoading] = useState(false);
+  const [wfError, setWfError] = useState<string | null>(null);
+
+  const loadOutcomes = async () => {
+    setOutcomesLoading(true);
+    setOutcomesError(null);
+    try {
+      setOutcomes(await quantApi.getRealizedOutcomes(horizon, undefined, 15));
+    } catch (err) {
+      setOutcomesError(err instanceof Error ? err.message : "Could not load realized outcomes");
+    } finally {
+      setOutcomesLoading(false);
+    }
+  };
+
+  const handleEvaluateOutcomes = async () => {
+    setOutcomesBusy(true);
+    setOutcomesError(null);
+    try {
+      await quantApi.evaluateRealizedOutcomes();
+      await loadOutcomes();
+    } catch (err) {
+      setOutcomesError(err instanceof Error ? err.message : "Could not check outcomes");
+    } finally {
+      setOutcomesBusy(false);
+    }
+  };
+
+  const loadLedger = async () => {
+    setLedgerLoading(true);
+    setOutcomesError(null);
+    try {
+      setLedger(await quantApi.getSignalLedger(undefined, 15));
+    } catch (err) {
+      setOutcomesError(err instanceof Error ? err.message : "Could not load decision ledger");
+    } finally {
+      setLedgerLoading(false);
+    }
+  };
+
+  const handleCompareRules = async () => {
+    setWfLoading(true);
+    setWfError(null);
+    try {
+      const symbols = Array.from(new Set([symbol, "RELIANCE", "TCS", "HDFCBANK", "INFY"]));
+      setWf(await quantApi.getWalkforwardComparison(symbols, horizon));
+    } catch (err) {
+      setWfError(err instanceof Error ? err.message : "Could not run the comparison");
+    } finally {
+      setWfLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadOutcomes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [horizon]);
+
   useEffect(() => {
     quantApi
       .getStrategyCatalog()
@@ -290,6 +375,180 @@ export function PerformanceDashboardView({
 
   return (
     <div className="space-y-4">
+      {/* Realized outcomes, decision ledger & rule comparison */}
+      <div className="space-y-3 rounded-lg border border-line bg-panel p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+          <div>
+            <h2 className="text-sm font-semibold text-ink">Realized outcomes</h2>
+            <p className="text-xs text-ink-3">
+              What happened to past ideas after enough days passed. This is the honest check on the system.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleEvaluateOutcomes}
+              disabled={outcomesBusy}
+              className="rounded-md border border-accent/40 bg-accent/15 px-3 py-1 text-xs font-medium text-accent transition hover:bg-accent/25 disabled:opacity-40"
+            >
+              {outcomesBusy ? "Checking…" : "Check outcomes now"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadOutcomes()}
+              disabled={outcomesLoading}
+              className="rounded-md border border-line bg-raised/60 px-3 py-1 text-xs text-ink-2 transition hover:text-ink disabled:opacity-40"
+            >
+              {outcomesLoading ? "Loading…" : "Refresh"}
+            </button>
+          </div>
+        </div>
+
+        {outcomesError && (
+          <div className="rounded border border-loss/30 bg-loss/10 p-2 text-xs text-loss">{outcomesError}</div>
+        )}
+
+        {outcomes ? (
+          <>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <StatBlock
+                label="Decisions recorded"
+                value={outcomes.summary.total_ledger_entries.toLocaleString("en-IN")}
+              />
+              {Object.values(outcomes.rolling_analytics.windows ?? {}).map((w) => (
+                <StatBlock
+                  key={w.window_days}
+                  label={`Last ${w.window_days} days`}
+                  value={String(w.total_resolved)}
+                  sub={outcomeSummary(w)}
+                />
+              ))}
+              <StatBlock
+                label="AI check"
+                value={outcomes.summary.retrain_recommended ? "Check needed" : "OK"}
+                sub={
+                  Object.keys(outcomes.summary.disabled_strategies || {}).length > 0
+                    ? `${Object.keys(outcomes.summary.disabled_strategies).length} paused`
+                    : "No strategy paused"
+                }
+              />
+            </div>
+
+            {(outcomes.degradation.degraded_strategies?.length ?? 0) > 0 && (
+              <div className="rounded border border-warn/30 bg-warn/10 p-2 text-xs text-warn">
+                Weak strategies: {(outcomes.degradation.degraded_strategies ?? []).join(", ")}
+              </div>
+            )}
+
+            <details
+              className="group rounded-lg border border-line bg-canvas/40"
+              onToggle={(e) => {
+                if ((e.target as HTMLDetailsElement).open && !ledger && !ledgerLoading) {
+                  void loadLedger();
+                }
+              }}
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs [&::-webkit-details-marker]:hidden">
+                <span className="font-medium text-ink">Recent decisions &amp; why ideas were skipped</span>
+                <span className="text-ink-3 group-open:hidden">Show</span>
+                <span className="hidden text-ink-3 group-open:inline">Hide</span>
+              </summary>
+              <div className="border-t border-line p-3">
+                {outcomes.recent_outcomes.length === 0 && !ledger ? (
+                  <p className="text-xs text-ink-3">No decisions recorded yet.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[640px] text-left text-[11px]">
+                      <thead className="border-b border-line text-[10px] text-ink-3">
+                        <tr>
+                          <th className="py-1.5 pr-3">Stock</th>
+                          <th className="py-1.5 pr-3">Setup</th>
+                          <th className="py-1.5 pr-3">Strategy</th>
+                          <th className="py-1.5 pr-3 text-right">Price</th>
+                          <th className="py-1.5 pr-3">Reason / result</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line/60">
+                        {(ledger?.entries ?? outcomes.recent_outcomes).slice(0, 12).map((entry) => (
+                          <tr key={entry.signal_id}>
+                            <td className="num py-1.5 pr-3 font-semibold text-ink">{entry.symbol}</td>
+                            <td
+                              className={`py-1.5 pr-3 ${
+                                entry.action === "BUY"
+                                  ? "text-gain"
+                                  : entry.action === "SELL"
+                                    ? "text-loss"
+                                    : "text-warn"
+                              }`}
+                            >
+                              {friendlyAction(entry.action)}
+                            </td>
+                            <td className="py-1.5 pr-3 text-ink-2">
+                              {friendlyStrategy(entry.strategy_name)}
+                            </td>
+                            <td className="num py-1.5 pr-3 text-right text-ink-2">
+                              {entry.entry_price != null ? `₹${entry.entry_price.toFixed(2)}` : "—"}
+                            </td>
+                            <td className="max-w-[320px] py-1.5 pr-3 text-ink-3">
+                              {entry.realized_outcome?.return_pct != null
+                                ? `${entry.realized_outcome.status || "Checked"} · ${entry.realized_outcome.return_pct >= 0 ? "+" : ""}${entry.realized_outcome.return_pct.toFixed(2)}%`
+                                : entry.blocking_reasons?.[0] ||
+                                  (entry.realized_outcome?.status
+                                    ? humanize(entry.realized_outcome.status)
+                                    : entry.decision_tier || "—")}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {ledgerLoading && <p className="mt-2 text-xs text-ink-3">Loading decision ledger…</p>}
+                  </div>
+                )}
+              </div>
+            </details>
+          </>
+        ) : (
+          <p className="text-xs text-ink-3">{outcomesLoading ? "Loading realized outcomes…" : "No outcome data yet."}</p>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+          <div>
+            <div className="text-xs font-medium text-ink">Old rules vs new rules</div>
+            <p className="text-xs text-ink-3">
+              Compare the old close-to-close check with the current rules (with real costs) on the same past data.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleCompareRules}
+            disabled={wfLoading}
+            className="rounded-md border border-line bg-raised/60 px-3 py-1 text-xs text-ink-2 transition hover:text-ink disabled:opacity-40"
+          >
+            {wfLoading ? "Comparing…" : "Run comparison"}
+          </button>
+        </div>
+        {wfError && (
+          <div className="rounded border border-loss/30 bg-loss/10 p-2 text-xs text-loss">{wfError}</div>
+        )}
+        {wf && (() => {
+          const before = (wf.baseline_before ?? {}) as Record<string, unknown>;
+          const after = (wf.institutional_after ?? {}) as Record<string, unknown>;
+          const deltas = (wf.deltas ?? {}) as Record<string, unknown>;
+          const fmt = (v: unknown) => (v == null ? "—" : typeof v === "number" ? v.toFixed(2) : String(v));
+          return (
+            <div className="space-y-2 rounded-lg border border-line bg-canvas/40 p-3 text-xs">
+              <p className="text-ink-2">{String(wf.honest_assessment ?? "")}</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <StatBlock label="Old rules: trades" value={fmt(before.trades)} sub={`win ${fmt(before.precision_win_rate_pct)}%`} />
+                <StatBlock label="Current rules: trades" value={fmt(after.trades)} sub={`win ${fmt(after.precision_win_rate_pct)}%`} />
+                <StatBlock label="Average return change" value={`${fmt(deltas.expectancy_delta_pct)}%`} />
+                <StatBlock label="Profit factor change" value={fmt(deltas.profit_factor_delta)} />
+              </div>
+            </div>
+          );
+        })()}
+      </div>
+
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0f1623] px-4 py-2.5">
         <div>

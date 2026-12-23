@@ -149,10 +149,12 @@ class UpstoxProvider(MarketDataProvider):
         candles: List[List[object]] = []
         cursor = start_dt.astimezone(IST).date()
         end_date = end_dt.astimezone(IST).date()
+        today_ist = datetime.now(IST).date()
+        hist_end = min(end_date, today_ist - timedelta(days=1))
 
         try:
-            while cursor <= end_date:
-                chunk_end = min(cursor + timedelta(days=max_days), end_date)
+            while cursor <= hist_end:
+                chunk_end = min(cursor + timedelta(days=max_days), hist_end)
 
                 def _call() -> dict:
                     self.limiter.acquire()
@@ -168,6 +170,23 @@ class UpstoxProvider(MarketDataProvider):
                 rows = payload.get("data", {}).get("candles", [])
                 candles.extend(rows)
                 cursor = chunk_end + timedelta(days=1)
+
+            if end_date >= today_ist and unit in ("minutes", "hours", "days"):
+                def _call_intraday() -> dict:
+                    self.limiter.acquire()
+                    url = (
+                        f"{self.BASE_URL}/historical-candle/intraday/"
+                        f"{instrument_token}/{unit}/{interval}"
+                    )
+                    resp = self._client.get(url, headers=self._headers())
+                    if resp.status_code in (400, 404):
+                        return {}
+                    resp.raise_for_status()
+                    return resp.json()
+
+                intraday_payload = execute_with_retry(_call_intraday)
+                intraday_rows = intraday_payload.get("data", {}).get("candles", [])
+                candles.extend(intraday_rows)
         except Exception as exc:
             return ProviderFetchResult(
                 success=False,
@@ -189,7 +208,8 @@ class UpstoxProvider(MarketDataProvider):
         cols = ["timestamp", "open", "high", "low", "close", "volume", "open_interest"][: len(candles[0])]
         df = pd.DataFrame(candles, columns=cols)
         df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
-        df = df.set_index("timestamp").sort_index()
+        df = df.set_index("timestamp")
+        df = df[~df.index.duplicated(keep="last")].sort_index()
 
         freshness = FreshnessStatus.HISTORICAL_EOD if timeframe in ("1d", "1wk") else FreshnessStatus.LIVE
         result = ProviderFetchResult(

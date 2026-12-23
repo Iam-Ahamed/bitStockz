@@ -163,7 +163,7 @@ async def send_test_alert(_: str = Depends(require_auth)) -> Dict[str, Any]:
 class RollbackModelRequest(BaseModel):
     symbol: str = "__POOLED__"
     horizon: HorizonType = HorizonType.SHORT_TERM
-    target_version: Optional[str] = None
+    target_version: Optional[str] = Field(default=None, pattern=r"^v\d+$")
 
 
 @router.get("/mlops")
@@ -218,7 +218,7 @@ async def rollback_model_version(
 ) -> Dict[str, Any]:
     """Roll back an active symbol or pooled horizon model to a prior known-good version."""
     mm = get_shared_mlops_service().model_manager
-    sym = req.symbol.upper().strip()
+    sym = validate_symbol_input(req.symbol)
     try:
         if req.target_version:
             return await asyncio.to_thread(mm.rollback_to_version, sym, req.horizon.value, req.target_version)

@@ -1,5 +1,6 @@
 """Full Signal Decision Ledger & Daily Rolling 30-Trade Strategy Auto-Disable Service."""
 
+import copy
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -56,12 +57,12 @@ class SignalDecisionLedgerService:
             if self._cache_state is not None:
                 if mtime is not None:
                     if mtime == self._cache_mtime_ns:
-                        return self._cache_state
+                        return copy.deepcopy(self._cache_state)
                 elif (
                     self._cache_loaded_monotonic is not None
                     and (time.monotonic() - self._cache_loaded_monotonic) < self.CACHE_TTL_SECONDS
                 ):
-                    return self._cache_state
+                    return copy.deepcopy(self._cache_state)
             data = self._store.read()
             if not isinstance(data, dict):
                 data = {
@@ -78,13 +79,14 @@ class SignalDecisionLedgerService:
             self._cache_state = data
             self._cache_mtime_ns = mtime
             self._cache_loaded_monotonic = time.monotonic()
-            return data
+            return copy.deepcopy(data)
 
     def _save(self, state: Dict[str, Any]) -> None:
-        state["entries"] = list(state.get("entries", []))[:2500]
         with self._cache_lock:
-            self._store.write(state)
-            self._cache_state = state
+            snapshot = copy.deepcopy(state)
+            snapshot["entries"] = list(snapshot.get("entries", []))[:2500]
+            self._store.write(snapshot)
+            self._cache_state = snapshot
             self._cache_mtime_ns = self._file_mtime_ns()
             self._cache_loaded_monotonic = time.monotonic()
 
@@ -524,12 +526,26 @@ class SignalDecisionLedgerService:
         return dict(state.get("disabled_strategies") or {})
 
     def list_entries(self, symbol: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        from app.engines.ml.model_manager import ModelManager
+
         state = self._load()
         entries = list(state.get("entries") or [])
         if symbol:
             sym_u = symbol.upper()
             entries = [e for e in entries if str(e.get("symbol", "")).upper() == sym_u]
-        return entries[:limit]
+        mm = ModelManager()
+        sanitized: List[Dict[str, Any]] = []
+        for entry in entries[:limit]:
+            if entry.get("ml_probability") is not None and not mm.is_version_production_ready(
+                str(entry.get("symbol", "")),
+                str(entry.get("horizon", "short_term")),
+                entry.get("model_version"),
+                entry.get("model_scope"),
+            ):
+                sanitized.append({**entry, "ml_probability": None})
+            else:
+                sanitized.append(entry)
+        return sanitized
 
     def get_arbitration_summary(self) -> Dict[str, Any]:
         """Aggregate the arbitration audit already stored on every ledger entry.

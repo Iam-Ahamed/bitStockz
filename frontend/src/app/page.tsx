@@ -317,7 +317,7 @@ export default function QuantTerminalPage() {
 
   const handleIncrementalRefresh = useCallback(async () => {
     setRefreshing(true);
-    setRefreshStepLabel("Refreshing 12 Steps...");
+    setRefreshStepLabel("Refreshing market data…");
     setErrorMsg(null);
     try {
       const job = await quantApi.orchestrateRefresh(
@@ -369,16 +369,29 @@ export default function QuantTerminalPage() {
     setLastUpdated,
   ]);
 
+  // Run bootstrap and dashboard summary once on mount; symbol/horizon changes must not re-run them.
+  const didBootstrapRef = useRef(false);
   useEffect(() => {
+    if (didBootstrapRef.current) return;
+    didBootstrapRef.current = true;
     void loadBootstrap();
     void loadDashboard();
   }, [loadBootstrap, loadDashboard]);
 
+  // Screener depends on horizon & filters; only depend on customSymbolsText (debounced 500ms) when universe === "CUSTOM".
+  const isCustomUniverse = screenerFilters.universe === "CUSTOM";
+  const customSymbolsInput = isCustomUniverse ? customSymbolsText : "";
   useEffect(() => {
-    if (activeTab === "screener" && screenerFilters.universe !== "CUSTOM") {
-      void loadScreener(horizon, screenerFilters, customSymbolsText);
+    if (activeTab !== "screener") return;
+    if (!isCustomUniverse) {
+      void loadScreener(horizon, screenerFilters, "");
+      return;
     }
-  }, [activeTab, horizon, screenerFilters, customSymbolsText, loadScreener]);
+    const timer = setTimeout(() => {
+      void loadScreener(horizon, screenerFilters, customSymbolsInput);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [activeTab, horizon, screenerFilters, isCustomUniverse, customSymbolsInput, loadScreener]);
 
   useEffect(() => {
     if (activeTab === "portfolio") loadPortfolio();

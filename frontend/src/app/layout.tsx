@@ -36,13 +36,6 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${ui.variable} ${num.variable} dark`}>
       <body className="min-h-screen bg-canvas text-ink antialiased">
-        <div
-          role="region"
-          aria-label="Research preview notice"
-          className="border-b border-amber-500/40 bg-amber-950/90 px-4 py-1.5 text-center text-xs font-medium text-amber-100"
-        >
-          Research preview: no validated edge. Not investment advice.
-        </div>
         {children}
       </body>
     </html>

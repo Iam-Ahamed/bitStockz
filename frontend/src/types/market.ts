@@ -517,6 +517,80 @@ export interface ScreenerResponse {
   items: ScreenerItem[];
   near_misses?: ScreenerItem[];
   validation?: ScreenerValidation | null;
+  ai_market_summary?: string | null;
+  ai_top_picks?: Array<Record<string, unknown>>;
+}
+
+export interface SignalLedgerEntry {
+  signal_id: string;
+  symbol: string;
+  exchange?: string;
+  horizon?: string;
+  timeframe?: string;
+  action?: string;
+  decision_tier?: string;
+  idea_direction?: string | null;
+  strategy_name?: string;
+  entry_type?: string;
+  entry_price?: number | null;
+  stop_loss?: number | null;
+  target_1?: number | null;
+  target_2?: number | null;
+  risk_reward_ratio?: number | null;
+  gate_pass_fail_map?: Record<string, { passed?: boolean; reason?: string }>;
+  blocking_reasons?: string[];
+  data_freshness_label?: string;
+  ml_probability?: number | null;
+  model_version?: string | null;
+  regime?: string | null;
+  recorded_at?: string;
+  realized_outcome?: {
+    status?: string;
+    exit_price?: number | null;
+    return_pct?: number | null;
+    net_pnl_inr?: number | null;
+    evaluated_at?: string | null;
+  } | null;
+}
+
+export interface SignalLedgerResponse {
+  entries: SignalLedgerEntry[];
+  total_ledger_entries: number;
+  disabled_strategies: Record<string, unknown>;
+  strategy_rolling_metrics: Array<Record<string, unknown>>;
+  last_health_check_at: string | null;
+  arbitration?: Record<string, unknown>;
+}
+
+export interface RealizedOutcomeWindow {
+  window_days: number;
+  total_resolved: number;
+  overall?: {
+    resolved_trades?: number;
+    win_rate_pct?: number | null;
+    avg_return_pct?: number | null;
+    avg_net_return_pct?: number | null;
+    profit_factor?: number | null;
+  };
+}
+
+export interface RealizedOutcomesResponse {
+  summary: {
+    total_ledger_entries: number;
+    disabled_strategies: Record<string, unknown>;
+    retrain_recommended: boolean;
+  };
+  rolling_analytics: {
+    computed_at?: string;
+    windows?: Record<string, RealizedOutcomeWindow>;
+  };
+  degradation: {
+    retrain_recommended?: boolean;
+    degraded_strategies?: string[];
+    degraded_models?: string[];
+    checked_at?: string;
+  };
+  recent_outcomes: SignalLedgerEntry[];
 }
 
 export type TerminalTab =

@@ -46,13 +46,14 @@ class SignalGenerationEngine:
         market_breadth_pct: float = 50.0,
     ) -> SignalOut:
         """Synthesize multi-engine evidence with ML directional veto, single strategy levels & risk gate."""
+        ml_active = ml.get("production_ready") is True
         component_scores = {
             "technical": float(technical.get("technical_score", 0.0)),
             "price_action": float(price_action.get("price_action_score", 0.0)),
             "smc": float(smc.get("smc_score", 0.0)),
             "ict": float(ict.get("ict_score", 0.0)),
             "mtf": float(mtf.get("mtf_score", 0.0)),
-            "ml": float(ml.get("ml_score", 0.0)),
+            "ml": float(ml.get("ml_score", 0.0)) if ml_active else 0.0,
         }
 
         weights = self.settings.SIGNAL_ENGINE_WEIGHTS
@@ -86,7 +87,7 @@ class SignalGenerationEngine:
         blocking_reasons: List[str] = []
 
         # Hard ML directional veto: ML disagreement forces non-BUY/SELL -> WAIT
-        ml_prob = ml.get("bullish_probability")
+        ml_prob = ml.get("bullish_probability") if ml_active else None
         if ml_prob is not None and proposed_action != SignalAction.WAIT:
             bull_p = float(ml_prob)
             bear_p = 1.0 - bull_p
@@ -117,9 +118,10 @@ class SignalGenerationEngine:
         # Meta-label veto: the candidate-only model answers "does this trade reach its target
         # before its stop?". It only acts when the meta-labeler was actually validated, so a
         # thin candidate set can never silently block every signal.
-        meta_info = ml.get("meta_label") or {}
+        meta_info = (ml.get("meta_label") or {}) if ml_active else {}
         if (
-            self.settings.META_LABEL_ENABLED
+            ml_active
+            and self.settings.META_LABEL_ENABLED
             and proposed_action != SignalAction.WAIT
             and str(meta_info.get("status")) == "validated"
         ):
@@ -260,6 +262,6 @@ class SignalGenerationEngine:
             risk_plan=risk_plan,
             rationale=rationale,
             component_scores={k: round(v, 2) for k, v in component_scores.items()},
-            shap_drivers=ml.get("shap_drivers", {}),
+            shap_drivers=ml.get("shap_drivers", {}) if ml_active else {},
             generated_at=datetime.now(timezone.utc),
         )

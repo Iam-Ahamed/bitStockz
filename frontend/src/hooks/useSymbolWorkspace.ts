@@ -58,6 +58,10 @@ export function useSymbolWorkspace(
     requestIdRef.current = reqId;
     setLoadingSymbol(true);
     setErrorMsg(null);
+    setAnalysis(null);
+    setCandles([]);
+    setQuality(null);
+    setHistorySignals([]);
 
     const fetchOnce = async () => {
       const [ohlcvRes, analysisRes, histRes] = await Promise.all([

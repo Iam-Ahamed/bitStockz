@@ -119,7 +119,7 @@ def test_download_single_day_and_idempotent_sync(tmp_path):
     assert by_sym["TCS"][8:] == (780000, 65.0)
 
     store = NSEBhavcopyStore(db_path=tmp_path / "sync_idem.sqlite")
-    with patch.object(NSEBhavcopyStore, "_download_single_day", side_effect=lambda c, d, a=None: (f"{d[:4]}-{d[4:6]}-{d[6:8]}", rows if d == "20261215" else [])):
+    with patch.object(NSEBhavcopyStore, "_download_single_day", side_effect=lambda c, d, a=None: (f"{d[:4]}-{d[4:6]}-{d[6:8]}", rows)):
         s1 = store.sync_recent_days(calendar_days=5, max_workers=2)
         assert s1["newly_synced_days"] >= 1
         s2 = store.sync_recent_days(calendar_days=5, max_workers=2)
@@ -128,13 +128,14 @@ def test_download_single_day_and_idempotent_sync(tmp_path):
 
 def test_fetch_batch_ohlcv_serves_from_bhavcopy(tmp_path):
     store = NSEBhavcopyStore(db_path=tmp_path / "batch_bhav.sqlite")
-    dates = pd.bdate_range(end="2026-12-15", periods=35).strftime("%Y-%m-%d").tolist()
+    today_iso = datetime.now(IST).date().isoformat()
+    dates = pd.bdate_range(end=today_iso, periods=35).strftime("%Y-%m-%d").tolist()
     bars = []
     synced = []
     for d in dates:
         bars.append(("RELIANCE", d, 1250.0, 1270.0, 1245.0, 1265.0, 5000000, 6325000000.0, 3000000, 60.0))
         bars.append(("TCS", d, 4100.0, 4140.0, 4085.0, 4125.0, 1100000, 4537500000.0, 715000, 65.0))
-        synced.append((d, 2, "2026-12-15T18:15:00+05:30"))
+        synced.append((d, 2, f"{today_iso}T18:15:00+05:30"))
     with store._connect() as conn:
         conn.executemany(
             "INSERT OR REPLACE INTO eod_bars (symbol, trade_date, open, high, low, close, volume, traded_value, deliv_qty, deliv_pct) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -146,9 +147,13 @@ def test_fetch_batch_ohlcv_serves_from_bhavcopy(tmp_path):
         )
         conn.commit()
 
+    from app.engines.data_ingestion.providers.yfinance_fallback import YFinanceFallbackProvider
+
     eng = IndianStockDataEngine(bhavcopy_store=store)
     closed_ist = datetime(2026, 12, 16, 20, 30, tzinfo=IST)
-    with patch("app.engines.data_ingestion.indian_stock_data.NSETradingCalendar.get_session_status", return_value="CLOSED"):
+    with patch("app.engines.data_ingestion.indian_stock_data.NSETradingCalendar.get_session_status", return_value="CLOSED"), patch.object(
+        eng, "_active_batch_provider", return_value=YFinanceFallbackProvider()
+    ):
         reports = eng.fetch_batch_ohlcv(
             [("RELIANCE", "NSE"), ("TCS", "NSE")],
             timeframe="1d",

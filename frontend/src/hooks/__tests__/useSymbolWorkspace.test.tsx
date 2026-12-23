@@ -43,4 +43,38 @@ describe("useSymbolWorkspace", () => {
     expect(result.current.errorMsg).toBeNull();
     expect(getOHLCV).toHaveBeenCalledTimes(2);
   });
+
+  it("clears previous symbol analysis immediately when symbol changes", async () => {
+    const getOHLCV = vi.mocked(quantApi.getOHLCV);
+    const getAnalysis = vi.mocked(quantApi.getAnalysis);
+    const getSignalHistory = vi.mocked(quantApi.getSignalHistory);
+
+    getOHLCV.mockResolvedValue({
+      symbol: "RELIANCE",
+      exchange: "NSE",
+      timeframe: "1d",
+      candles: [],
+      freshness_status: "LIVE",
+      data_source: "kite",
+    } as never);
+    getAnalysis.mockResolvedValueOnce({ signal: { symbol: "RELIANCE" } } as never);
+    getSignalHistory.mockResolvedValue([]);
+
+    const { result, rerender } = renderHook(
+      ({ sym }) => useSymbolWorkspace(sym, "NSE", "short_term", "1d"),
+      { initialProps: { sym: "RELIANCE" } }
+    );
+
+    await waitFor(() => expect(result.current.analysis).not.toBeNull());
+
+    let resolveNext!: (v: unknown) => void;
+    getAnalysis.mockImplementationOnce(() => new Promise((r) => { resolveNext = r; }) as never);
+
+    rerender({ sym: "HDFCBANK" });
+    expect(result.current.analysis).toBeNull();
+    expect(result.current.loadingSymbol).toBe(true);
+
+    resolveNext({ signal: { symbol: "HDFCBANK" } });
+    await waitFor(() => expect(result.current.loadingSymbol).toBe(false));
+  });
 });

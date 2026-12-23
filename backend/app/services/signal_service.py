@@ -115,6 +115,7 @@ class SignalService:
         # Dashboard short-term preview: never blocks the summary request.
         self._short_panel_tasks: Dict[tuple, asyncio.Task] = {}
         self._recent_signals: List[SignalOut] = []
+        self._recent_hydrated: bool = False
         # Recent signals are shared state: API and workers must see the same feed.
         self._recent_store = get_state_store(
             "recent_signals", Path(__file__).resolve().parents[2] / "data" / "recent_signals.json"
@@ -158,16 +159,38 @@ class SignalService:
         self._nifty_cache = (df, now)
         return df
 
+    def _record_recent_signal(self, signal: SignalOut) -> None:
+        self._hydrate_recent_signals()
+        self._recent_signals = record_recent_signal(self._recent_signals, self._recent_store, signal)
+
+    def _hydrate_recent_signals(self) -> None:
+        """Load the shared recent-signal feed when this process has not seen one yet."""
+        if self._recent_hydrated:
+            return
+        self._recent_hydrated = True
+        restored = hydrate_recent_signals(self._recent_store)
+        if restored:
+            self._recent_signals = restored
+
     def get_recent_signals(self, symbol: Optional[str] = None, limit: int = 25) -> List[SignalOut]:
-        if not self._recent_signals:
-            restored = hydrate_recent_signals(self._recent_store)
-            if restored:
-                self._recent_signals = restored
+        self._hydrate_recent_signals()
         items = self._recent_signals
         if symbol:
             sym_u = symbol.strip().upper()
             items = [s for s in items if s.symbol.upper() == sym_u]
-        return items[:limit]
+        mm = self.ml_engine.model_manager
+        out: List[SignalOut] = []
+        for s in items[:limit]:
+            if s.ml_probability is not None and not mm.is_version_production_ready(
+                s.symbol,
+                s.horizon.value,
+                getattr(s, "model_version", None),
+                getattr(s, "model_scope", None),
+            ):
+                out.append(s.model_copy(update={"ml_probability": None}))
+            else:
+                out.append(s)
+        return out
 
     def _get_sector_momentum_pct(self, sector: Optional[str]) -> float:
         idx_sym = SECTOR_INDEX_MAP.get(sector or "")
@@ -487,7 +510,7 @@ class SignalService:
         signal.invalidation_condition = inval_cond
         signal.signal_status = tracked.status
         signal.is_duplicate = is_dup
-        meta = self.data_engine.last_fetch_meta or {}
+        meta = snapshot.primary_meta or self.data_engine.last_fetch_meta or {}
         meta_prov = str(meta.get("provider_name", "")).lower()
         _, is_delayed, freshness_label = freshness_state(None, meta)
         is_delayed = bool(is_delayed or is_stale)
@@ -535,6 +558,30 @@ class SignalService:
                 profit_factor=bt["profit_factor"],
             )
 
+        resp_ml_pred = dict(ml_pred)
+        if resp_ml_pred.get("production_ready") is not True:
+            resp_ml_pred.update(
+                {
+                    "bullish_probability": None,
+                    "bearish_probability": None,
+                    "prob_target1_before_sl": None,
+                    "positive_rate": None,
+                    "ml_score": 0.0,
+                    "model_agreement": 0.0,
+                    "prediction_uncertainty": 1.0,
+                    "prediction_reliability": 0.0,
+                    "expected_return_distribution": None,
+                    "per_model_metrics": {},
+                    "shap_drivers": {},
+                    "meta_label": {
+                        "status": "not_production_ready",
+                        "reason": "ML model is not production-ready; probabilities hidden.",
+                        "bullish_probability": None,
+                        "bearish_probability": None,
+                    },
+                }
+            )
+
         try:
             from app.services.mlops_service import get_shared_mlops_service
 
@@ -550,13 +597,13 @@ class SignalService:
                 timeframe=tf,
                 bar_timestamp_iso=str(df_primary.index[-1]),
                 entry_price=float(technical["close"]),
-                bullish_prob=float(ml_pred["bullish_probability"]) if ml_pred.get("bullish_probability") is not None else None,
-                base_rate=float(ml_pred["positive_rate"]) if ml_pred.get("positive_rate") is not None else None,
+                bullish_prob=float(resp_ml_pred["bullish_probability"]) if resp_ml_pred.get("bullish_probability") is not None else None,
+                base_rate=float(resp_ml_pred["positive_rate"]) if resp_ml_pred.get("positive_rate") is not None else None,
                 model_version=str(ml_pred.get("model_version") or "unavailable"),
                 model_scope=str(ml_pred.get("model_scope") or "unavailable"),
                 model_agreement=float(ml_pred["model_agreement"]) if ml_pred.get("model_agreement") is not None else None,
                 regime=regime,
-                sector=str(getattr(inst, "sector", None) or "Unknown") if "inst" in locals() else None,
+                sector=str(getattr(inst_meta, "sector", None) or "Unknown") if "inst_meta" in locals() else None,
                 decision_tier=signal.decision_tier,
                 action=signal.action.value,
                 strategy_name=signal.strategy_id or signal.strategy_name or "MULTI_ENGINE_CONFLUENCE",
@@ -580,7 +627,7 @@ class SignalService:
             price_action=price_action,
             smc=smc,
             ict=ict,
-            ml_prediction=ml_pred,
+            ml_prediction=resp_ml_pred,
             mtf_alignment=mtf_items,
             full_mtf_alignment=full_mtf_items,
             mtf_weighted_score=float(mtf_res["mtf_score"]),

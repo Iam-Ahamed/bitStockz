@@ -1,8 +1,10 @@
 """Redis async client wrapper with health checks and non-blocking failure cooldown."""
 
+import threading
 import time
 from typing import Optional
 
+import redis
 import redis.asyncio as aioredis
 
 from app.core.config import get_settings
@@ -11,6 +13,41 @@ settings = get_settings()
 
 _redis_client: Optional[aioredis.Redis] = None
 _redis_backoff_until: float = 0.0
+_sync_redis_client: Optional[redis.Redis] = None
+_sync_redis_lock = threading.Lock()
+
+
+def get_sync_redis_client() -> Optional[redis.Redis]:
+    """Return singleton sync Redis client with connection pooling, or None if unavailable."""
+    global _sync_redis_client
+    if is_redis_backoff_active():
+        return None
+    with _sync_redis_lock:
+        if _sync_redis_client is None:
+            _sync_redis_client = redis.Redis.from_url(
+                get_settings().REDIS_URL,
+                socket_connect_timeout=0.75,
+                socket_timeout=1.0,
+            )
+        client = _sync_redis_client
+    try:
+        if client.ping():
+            clear_redis_backoff()
+            return client
+    except Exception:
+        mark_redis_unavailable()
+    return None
+
+
+def close_sync_redis_client() -> None:
+    """Close sync Redis connection pool on shutdown."""
+    global _sync_redis_client
+    with _sync_redis_lock:
+        if _sync_redis_client is not None:
+            try:
+                _sync_redis_client.close()
+            finally:
+                _sync_redis_client = None
 
 
 def get_redis_client() -> aioredis.Redis:
