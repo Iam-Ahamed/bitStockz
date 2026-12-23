@@ -25,7 +25,12 @@ from app.engines.market_intelligence.intelligence import MarketIntelligenceEngin
 from app.engines.technical.indicators import TechnicalAnalysisEngine
 from app.models.feature import MarketRegimeSnapshot
 from app.models.instrument import Instrument
-from app.models.market_data import IndiaMarketIntelRecord, OHLCVBar
+from app.models.market_data import (
+    IndiaMarketIntelRecord,
+    OHLCVBar,
+    dedup_ohlcv_rows,
+    normalize_ohlcv_timestamp,
+)
 from app.schemas.market_data import (
     BenchmarkPulse,
     CandleOut,
@@ -263,7 +268,7 @@ class MarketService:
                 {
                     "instrument_id": inst.id,
                     "timeframe": timeframe,
-                    "timestamp": ts.to_pydatetime(),
+                    "timestamp": normalize_ohlcv_timestamp(ts, timeframe),
                     "open": float(row["open"]),
                     "high": float(row["high"]),
                     "low": float(row["low"]),
@@ -275,8 +280,10 @@ class MarketService:
                     "traded_value": float(row["traded_value"]) if "traded_value" in row and pd.notna(row["traded_value"]) else None,
                     "open_interest": int(row["open_interest"]) if "open_interest" in row and pd.notna(row["open_interest"]) else None,
                     "source_provider": provider_name[:32],
+                    "is_adjusted": bool(row.get("is_adjusted", "yfinance" in provider_name.lower())),
                 }
             )
+        rows = dedup_ohlcv_rows(rows)
         if rows:
             stmt = pg_insert(OHLCVBar).values(rows).on_conflict_do_nothing(
                 index_elements=["instrument_id", "timeframe", "timestamp"]
