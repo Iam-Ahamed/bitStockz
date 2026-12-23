@@ -51,7 +51,21 @@ vi.mock("@/lib/api", () => ({
       swing_opportunities: includeMulti ? [] : [],
       unusual_volume_stocks: [],
       recent_alerts: [],
+      horizons_pending: false,
+      signals_pending: false,
       generated_at_iso: "2026-12-18T10:00:00Z",
+    })),
+    getDashboardHorizons: vi.fn(async () => ({
+      intraday_opportunities: [],
+      swing_opportunities: [],
+      horizons_pending: false,
+    })),
+    getDashboardSignals: vi.fn(async () => ({
+      top_bullish: [],
+      top_bearish: [],
+      short_term_signals: [],
+      unusual_volume_stocks: [],
+      signals_pending: false,
     })),
     getScreener: vi.fn(async () => ({
       generated_at_iso: "2026-12-18T10:00:00Z",
@@ -124,9 +138,10 @@ describe("QuantTerminalPage", () => {
     render(<QuantTerminalPage />);
 
     await waitFor(() => {
-      expect(vi.mocked(quantApi.getDashboardSummary)).toHaveBeenCalledTimes(2);
-      expect(vi.mocked(quantApi.getScreener)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(quantApi.getDashboardSummary)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(quantApi.getDashboardHorizons)).toHaveBeenCalledTimes(1);
     });
+    expect(vi.mocked(quantApi.getScreener)).toHaveBeenCalledTimes(0);
     const dashboardCallsAfterMount = vi.mocked(quantApi.getDashboardSummary).mock.calls.length;
     const screenerCallsAfterMount = vi.mocked(quantApi.getScreener).mock.calls.length;
     const bootstrapCallsAfterMount = vi.mocked(quantApi.getHealth).mock.calls.length;

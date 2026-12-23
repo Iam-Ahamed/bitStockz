@@ -444,6 +444,12 @@ class MarketService:
         has_live_broker = any(c["configured"] and c["freshness_class"] == FreshnessStatus.LIVE.value for c in caps)
         dominant_source = self.data_engine.last_fetch_meta.get("provider_name", "none")
         dominant_freshness = self.data_engine.last_fetch_meta.get("freshness_status", FreshnessStatus.UNAVAILABLE.value)
+        if dominant_source == "none":
+            for rep in batch_reports.values():
+                if rep and rep.passed and rep.source_provider:
+                    dominant_source = rep.source_provider
+                    dominant_freshness = rep.freshness_status or FreshnessStatus.DELAYED.value
+                    break
 
         for sym, name, ex in bench_specs:
             report = batch_reports.get((sym, ex))

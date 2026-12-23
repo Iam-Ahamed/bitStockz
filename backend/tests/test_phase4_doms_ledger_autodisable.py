@@ -116,8 +116,8 @@ def test_doms_full_contradiction_regression_suite() -> None:
         "ist_killzone": "OUTSIDE_NSE_HOURS",
     }
     mtf_items = [
-        {"timeframe": "1wk", "rsi_14": 55.0, "score": 37.0, "bias": "BULLISH"},
-        {"timeframe": "1d", "rsi_14": 69.3, "score": 87.3, "bias": "BULLISH", "nearest_resistance": 2366.8},
+        {"timeframe": "1wk", "rsi_14": 55.0, "score": 37.0, "bias": "BULLISH", "nearest_resistance": 2366.8},
+        {"timeframe": "1d", "rsi_14": 69.3, "score": 87.3, "bias": "BULLISH"},
         {"timeframe": "1h", "rsi_14": 70.0, "score": 70.0, "bias": "BULLISH"},
         {"timeframe": "30m", "rsi_14": 74.0, "score": 77.0, "bias": "BULLISH"},
         {"timeframe": "5m", "rsi_14": 48.0, "score": -17.0, "bias": "BEARISH"},

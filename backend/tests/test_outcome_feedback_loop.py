@@ -143,7 +143,12 @@ def test_outcome_resolution_tp1_tp2_sl_and_expiry(tmp_path: Path) -> None:
     assert hdfc["return_pct"] == 2.0  # SELL 100 -> close 98 = +2%
 
 
-def test_rolling_analytics_brier_and_feedback_downweight(tmp_path: Path) -> None:
+def test_rolling_analytics_brier_and_feedback_downweight(tmp_path: Path, monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "OUTCOME_FEEDBACK_MULTIPLIER_ENABLED", True)
+    monkeypatch.setattr(settings, "OUTCOME_FEEDBACK_MIN_SAMPLES", 5)
     ledger = SignalDecisionLedgerService(state_path=tmp_path / "ledger.json")
     now_iso = datetime.now(timezone.utc).isoformat()
     old_iso = (datetime.now(timezone.utc) - timedelta(days=45)).isoformat()

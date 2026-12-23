@@ -35,6 +35,14 @@ class UniverseInstrument:
     is_suspended: bool = False
 
 
+def _default_upstox_key(exchange: str, instrument_type: str, isin: Optional[str]) -> Optional[str]:
+    """Derive Upstox v3 equity instrument_key from exchange and ISIN when not explicitly set."""
+    if instrument_type == "EQUITY" and isin:
+        seg = "BSE_EQ" if (exchange or "NSE").strip().upper() == "BSE" else "NSE_EQ"
+        return f"{seg}|{isin.strip()}"
+    return None
+
+
 # Broad, Midcap, Smallcap, Volatility & Sectoral Indian Indices
 INDIAN_INDICES: List[UniverseInstrument] = [
     UniverseInstrument("NIFTY50", "^NSEI", "NIFTY 50", "NSE", "Broad Index", "INDEX", index_memberships=("BENCHMARK",), upstox_instrument_key="NSE_INDEX|Nifty 50"),
@@ -182,6 +190,10 @@ class InstrumentMasterRegistry:
     def __init__(self, initial: Optional[List[UniverseInstrument]] = None) -> None:
         self._items: Dict[str, UniverseInstrument] = {}
         for inst in initial or DEFAULT_INDIAN_UNIVERSE:
+            if not inst.upstox_instrument_key:
+                derived = _default_upstox_key(inst.exchange, inst.instrument_type, inst.isin)
+                if derived:
+                    inst = UniverseInstrument(**{**inst.__dict__, "upstox_instrument_key": derived})
             self._items[f"{inst.exchange}:{inst.symbol.upper()}"] = inst
 
     def list_all(self, exchange: Optional[str] = None, index_filter: Optional[str] = None) -> List[UniverseInstrument]:

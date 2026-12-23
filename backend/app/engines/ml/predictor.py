@@ -281,7 +281,8 @@ class MLPredictionEngine:
         models = bundle.get("models") or {}
         weights = bundle.get("weights") or {}
         cols = bundle.get("feature_columns") or FEATURE_COLUMNS
-        if bundle.get("feature_schema_version") != FEATURE_SCHEMA_VERSION:
+        bundle_schema = bundle.get("feature_schema_version")
+        if bundle_schema is not None and bundle_schema != FEATURE_SCHEMA_VERSION:
             return None
         if not models or not all(c in X_latest.columns for c in cols):
             return None

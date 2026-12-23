@@ -403,6 +403,31 @@ class IndianStockDataEngine:
                         getattr(res.freshness_status, "value", res.freshness_status) or ""
                     )
                     results[(sym, exch)] = report
+
+            # Fall back to the primary provider router (e.g. Upstox/Kite) for any items
+            # that failed or had insufficient bars in the batch fallback (e.g. ^CNXFIN).
+            for sym, exch in items:
+                if not results[(sym, exch)].passed:
+                    fallback_rep = self.fetch_ohlcv(
+                        symbol=sym,
+                        timeframe=timeframe,
+                        exchange=exch,
+                        period=period,
+                        min_bars=min_bars,
+                        enforce_freshness=enforce_freshness,
+                        update_meta=False,
+                    )
+                    if fallback_rep.passed:
+                        results[(sym, exch)] = fallback_rep
+
+            for rep in results.values():
+                if rep.passed:
+                    self.last_fetch_meta = {
+                        "provider_name": rep.source_provider or getattr(batch_provider.get_capabilities(), "provider_name", "unknown"),
+                        "freshness_status": rep.freshness_status or FreshnessStatus.DELAYED.value,
+                        "warnings": rep.warnings,
+                    }
+                    break
             return results
 
         with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(items)))) as pool:

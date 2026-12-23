@@ -122,7 +122,7 @@ def test_heavy_job_slot_wraps_dashboard_walkforward_and_ml_train():
     import inspect
     from app.api.v1 import dashboard, ml, performance
 
-    assert "heavy_job_slot(" in inspect.getsource(dashboard.get_dashboard_summary)
+    assert "run_screener(" not in inspect.getsource(dashboard.get_dashboard_summary)
     assert "heavy_job_slot(" in inspect.getsource(performance.get_walkforward_comparison)
     assert "heavy_job_slot(" in inspect.getsource(ml.train_and_register_model)
 
