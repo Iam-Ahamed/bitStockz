@@ -228,7 +228,12 @@ class ModelManager:
         except OSError:
             self._invalidate_bundle_cache(symbol, horizon)
             return None, None
-        active_meta = json.loads(active_file.read_text(encoding="utf-8"))
+        try:
+            active_meta = json.loads(active_file.read_text(encoding="utf-8"))
+        except Exception as exc:
+            logger.warning("model_active_meta_load_failed", symbol=symbol, horizon=horizon, error=str(exc))
+            self._invalidate_bundle_cache(symbol, horizon)
+            return None, None
         active_ver = active_meta.get("active_version")
         if not active_ver:
             self._invalidate_bundle_cache(symbol, horizon)
@@ -251,7 +256,18 @@ class ModelManager:
             cached = self._bundle_cache.get(cache_key)
             if cached is not None and cached[0] == signature:
                 return cached[1], cached[2]
-            bundle = joblib.load(bundle_path)
+            try:
+                bundle = joblib.load(bundle_path)
+            except Exception as exc:
+                logger.warning(
+                    "model_bundle_unpickle_failed",
+                    symbol=symbol,
+                    horizon=horizon,
+                    version=active_ver,
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+                self._invalidate_bundle_cache(symbol, horizon)
+                return None, None
             self._bundle_cache[cache_key] = (signature, bundle, active_meta)
             return bundle, active_meta
 

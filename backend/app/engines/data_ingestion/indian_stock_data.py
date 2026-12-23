@@ -187,6 +187,7 @@ class IndianStockDataEngine:
                 is_stale=True,
                 stale_reason=res.error or "No provider returned market data.",
                 allow_signal_generation=False,
+                freshness_status=FreshnessStatus.UNAVAILABLE.value,
                 fetch_meta=fail_meta,
             )
 
@@ -202,6 +203,11 @@ class IndianStockDataEngine:
         report.freshness_status = str(
             getattr(res.freshness_status, "value", res.freshness_status) or ""
         )
+        if report.freshness_status.upper() == FreshnessStatus.UNAVAILABLE.value:
+            report.is_stale = True
+            report.allow_signal_generation = False
+            if not report.stale_reason:
+                report.stale_reason = "Market data freshness is UNAVAILABLE."
 
         meta: Dict[str, object] = {
             "provider_name": res.provider_name,
@@ -402,6 +408,11 @@ class IndianStockDataEngine:
                     report.freshness_status = str(
                         getattr(res.freshness_status, "value", res.freshness_status) or ""
                     )
+                    if report.freshness_status.upper() == FreshnessStatus.UNAVAILABLE.value:
+                        report.is_stale = True
+                        report.allow_signal_generation = False
+                        if not report.stale_reason:
+                            report.stale_reason = "Market data freshness is UNAVAILABLE."
                     results[(sym, exch)] = report
 
             # Fall back to the primary provider router (e.g. Upstox/Kite) for any items
@@ -455,6 +466,7 @@ class IndianStockDataEngine:
                         is_stale=True,
                         stale_reason="Batch worker failed.",
                         allow_signal_generation=False,
+                        freshness_status=FreshnessStatus.UNAVAILABLE.value,
                     )
         return results
 

@@ -48,10 +48,11 @@ class RiskAdjustedRankingEngine:
         suppress_stock_rs: bool = False,
         feedback_multiplier: float = 1.0,
     ) -> RankingAssessment:
-        # 1. ML Probability Quality (rewards production-validated AUC & distance from 0.5)
+        # 1. ML Probability Quality (zero effect when production_ready=False)
+        ml_active = ml.get("production_ready") is not False
         prod_ready = bool(ml.get("production_ready", False))
         oof_auc = float(ml.get("validation_roc_auc") or 0.5)
-        bull_prob = ml.get("bullish_probability")
+        bull_prob = ml.get("bullish_probability") if ml_active else None
         ml_quality = 0.0
         if bull_prob is not None:
             edge = abs(float(bull_prob) - 0.5) * 2.0  # 0..1
@@ -105,34 +106,36 @@ class RiskAdjustedRankingEngine:
             if trades >= 3:
                 oos_pts = min(10.0, max(0.0, (wr - 40.0) * 0.25 + max(0.0, (pf - 1.0) * 4.0)))
 
-        # 10. Prediction Uncertainty & Quantile Interval Penalty
-        uncertainty = float(ml.get("prediction_uncertainty") if ml.get("prediction_uncertainty") is not None else 0.5)
-        uncertainty_penalty = uncertainty * 15.0
-        q_p10 = ml.get("expected_return_p10")
-        q_p50 = ml.get("expected_return_p50")
-        q_width = ml.get("uncertainty_width")
-        quantile_penalty = 0.0
-        if q_width is not None:
-            quantile_penalty += max(0.0, (float(q_width) - 4.0) * 1.1)
-        if q_p10 is not None and q_p50 is not None:
-            downside_excess = max(0.0, -float(q_p10) - max(0.0, float(q_p50)))
-            quantile_penalty += downside_excess * 1.2
-        quantile_penalty = round(float(min(14.0, quantile_penalty)), 2)
+        # 10. Prediction Uncertainty & Quantile Interval Penalty (zero effect when production_ready=False)
+        if ml_active:
+            uncertainty = float(ml.get("prediction_uncertainty") if ml.get("prediction_uncertainty") is not None else 0.5)
+            uncertainty_penalty = uncertainty * 15.0
+            q_p10 = ml.get("expected_return_p10")
+            q_p50 = ml.get("expected_return_p50")
+            q_width = ml.get("uncertainty_width")
+            quantile_penalty = 0.0
+            if q_width is not None:
+                quantile_penalty += max(0.0, (float(q_width) - 4.0) * 1.1)
+            if q_p10 is not None and q_p50 is not None:
+                downside_excess = max(0.0, -float(q_p10) - max(0.0, float(q_p50)))
+                quantile_penalty += downside_excess * 1.2
+            quantile_penalty = round(float(min(14.0, quantile_penalty)), 2)
+        else:
+            uncertainty_penalty = 0.0
+            quantile_penalty = 0.0
 
-        # 11. Expected Value (Phase 5): p*reward - (1-p)*risk - roundtrip costs, in % of entry.
-        #     Prefers the validated meta-label P(target before stop) for the signal's side;
-        #     falls back to the direction-adjusted calibrated bullish probability.
+        # 11. Expected Value (Phase 5): zero effect when production_ready=False.
         expected_value_pct: Optional[float] = None
         side_prob: Optional[float] = None
-        meta = ml.get("meta_label") or {}
-        if str(meta.get("status") or "") == "validated":
+        meta = (ml.get("meta_label") or {}) if ml_active else {}
+        if ml_active and str(meta.get("status") or "") == "validated":
             side_prob = (
                 meta.get("bullish_probability")
                 if action == SignalAction.BUY
                 else meta.get("bearish_probability")
             )
             side_prob = float(side_prob) if side_prob is not None else None
-        if side_prob is None:
+        if ml_active and side_prob is None:
             t1_prob = ml.get("prob_target1_before_sl")
             bull_p = ml.get("bullish_probability")
             base_p = t1_prob if t1_prob is not None else bull_p

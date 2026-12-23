@@ -284,6 +284,16 @@ def build_analysis_snapshot(
     event_flags.extend(guard_res.get("event_risk_flags", []))
     event_flags = list(dict.fromkeys(event_flags))
 
+    rep_freshness = str(
+        getattr(report, "freshness_status", "") or (primary_meta or {}).get("freshness_status", "") or ""
+    ).upper()
+    rep_unavailable = "UNAVAILABLE" in rep_freshness
+    rep_is_stale = bool(getattr(report, "is_stale", False) or rep_unavailable)
+    rep_allow_gen = bool(getattr(report, "allow_signal_generation", True)) and not rep_unavailable and not rep_is_stale
+    rep_stale_reason = getattr(report, "stale_reason", None) or (
+        "Market data freshness is UNAVAILABLE." if rep_unavailable else None
+    )
+
     return AnalysisSnapshot(
         symbol=sym,
         exchange=(exchange or "NSE").upper(),
@@ -305,9 +315,9 @@ def build_analysis_snapshot(
         event_risk_flags=event_flags,
         tick_size=float(getattr(inst_meta, "tick_size", 0.05) or 0.05),
         inst_meta=inst_meta,
-        allow_signal_generation=bool(getattr(report, "allow_signal_generation", True)),
-        is_stale=bool(getattr(report, "is_stale", False)),
-        stale_reason=getattr(report, "stale_reason", None),
+        allow_signal_generation=rep_allow_gen,
+        is_stale=rep_is_stale,
+        stale_reason=rep_stale_reason,
         warnings=list(getattr(report, "warnings", []) or []),
         full_mtf=full_mtf,
         full_mtf_dfs=full_mtf_dfs,

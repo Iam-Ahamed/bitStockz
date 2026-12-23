@@ -571,6 +571,15 @@ def run_screener_sync(
             event_risk_flags=ev_flags,
             market_breadth_pct=breadth_pct,
         )
+        if not snapshot.allow_signal_generation or snapshot.is_stale:
+            sig.action = SignalAction.WAIT
+            sig.risk_plan.approved = False
+            sig.risk_plan.rejection_reason = (
+                f"Signal blocked by Data Quality Engine: {snapshot.stale_reason or 'Stale or UNAVAILABLE data'}"
+            )
+            sig.blocking_reasons.append(
+                f"Stale/invalid data: {snapshot.stale_reason or 'Stale or UNAVAILABLE data'}"
+            )
         # Capture generator-level blocks before arbitration appends its own stage lines.
         pre_arbitration_blocks = list(sig.blocking_reasons)
         # Same single adjudicator as the stock-detail path.
@@ -670,9 +679,24 @@ def run_screener_sync(
     t_stage2 = time.perf_counter()
     if deep_candidates:
         stage2_workers = max(1, min(settings.SCREENER_STAGE2_WORKERS, len(deep_candidates)))
+
+        def _safe_stage2_eval(row):
+            inst = row[0]
+            try:
+                return _stage2_eval(row)
+            except Exception as exc:
+                logger.warning(
+                    "screener_stage2_symbol_failed",
+                    symbol=getattr(inst, "symbol", "?"),
+                    horizon=horizon.value,
+                    error=f"{type(exc).__name__}: {exc}",
+                )
+                return None
+
         with ThreadPoolExecutor(max_workers=stage2_workers) as pool:
-            for b in pool.map(_stage2_eval, deep_candidates):
-                deep_bundles.append(b)
+            for b in pool.map(_safe_stage2_eval, deep_candidates):
+                if b is not None:
+                    deep_bundles.append(b)
         # Direction memory was updated in RAM by every symbol; write it once here.
         service.arbiter.flush()
     stage2_seconds = time.perf_counter() - t_stage2
@@ -885,11 +909,11 @@ def run_screener_sync(
                 expected_return_pct=sig.risk_plan.expected_return_pct,
                 risk_reward_ratio=sig.risk_plan.risk_reward_ratio,
                 expected_holding_period=HORIZON_HOLDING_PERIOD[horizon],
-                calibrated_ml_probability=ml.get("bullish_probability"),
-                prob_target1_before_sl=ml.get("prob_target1_before_sl"),
-                prediction_uncertainty=ml.get("prediction_uncertainty"),
-                model_agreement=ml.get("model_agreement"),
-                prediction_reliability=ml.get("prediction_reliability"),
+                calibrated_ml_probability=ml.get("bullish_probability") if ml.get("production_ready") is not False else None,
+                prob_target1_before_sl=ml.get("prob_target1_before_sl") if ml.get("production_ready") is not False else None,
+                prediction_uncertainty=ml.get("prediction_uncertainty") if ml.get("production_ready") is not False else None,
+                model_agreement=ml.get("model_agreement") if ml.get("production_ready") is not False else None,
+                prediction_reliability=ml.get("prediction_reliability") if ml.get("production_ready") is not False else None,
                 **(
                     lambda ev: {
                         "evidence_sample_size": ev[0],

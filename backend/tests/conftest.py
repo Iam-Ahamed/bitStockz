@@ -2,13 +2,26 @@
 
 import os
 
-# Unit tests must not share arbiter direction memory through the on-disk state store;
-# persistence is covered explicitly via injected stores in test_phase5_6_remaining.py.
-os.environ.setdefault("ARBITER_STATE_BACKEND", "off")
+# Isolate all tests from live Postgres, Redis, and on-disk arbiter state regardless of
+# container environment variables (e.g., docker-compose sets STATE_STORE_BACKEND=postgres).
+os.environ["STATE_STORE_BACKEND"] = "json"
+os.environ["ARBITER_STATE_BACKEND"] = "off"
+os.environ["REQUIRE_DB_PERSISTENCE"] = "false"
+os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
+os.environ["REDIS_HOST"] = "127.0.0.1"
+os.environ["REDIS_PORT"] = "1"
+os.environ["DATABASE_URL"] = "postgresql+asyncpg://test:test@127.0.0.1:1/bitstockz_test"
+os.environ["DATABASE_SYNC_URL"] = "postgresql+psycopg2://test:test@127.0.0.1:1/bitstockz_test"
+os.environ["POSTGRES_HOST"] = "127.0.0.1"
+os.environ["POSTGRES_PORT"] = "1"
 
 import numpy as np
 import pandas as pd
 import pytest
+
+from app.core.config import get_settings
+
+get_settings.cache_clear()
 
 
 @pytest.fixture

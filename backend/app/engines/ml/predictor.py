@@ -12,6 +12,7 @@ from sklearn.ensemble import GradientBoostingRegressor
 from xgboost import XGBClassifier
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.engines.market_intelligence.regime_models import QuantitativeRegimeDetector
 from app.engines.ml.ai_indicators import compute_custom_ai_indicators
 from app.engines.ml.features import FEATURE_COLUMNS, FEATURE_SCHEMA_VERSION, FeatureEngineer, REGIME_CODE_MAP
@@ -30,6 +31,8 @@ from app.engines.ml.models_tabular import (
     calibrate_oof_probabilities,
     purged_embargoed_splits,
 )
+
+logger = get_logger(__name__)
 
 
 class MLPredictionEngine:
@@ -287,10 +290,15 @@ class MLPredictionEngine:
         if not models or not all(c in X_latest.columns for c in cols):
             return None
         try:
-            X_in = X_latest[cols]
+            X_in = X_latest[cols].replace([np.inf, -np.inf], np.nan).fillna(0.0)
             per_probs: Dict[str, float] = {}
             for name, mod in models.items():
-                per_probs[name] = float(np.clip(mod.predict_proba(X_in)[0, 1], 0.01, 0.99))
+                raw_p = float(mod.predict_proba(X_in)[0, 1])
+                if np.isfinite(raw_p):
+                    per_probs[name] = float(np.clip(raw_p, 0.01, 0.99))
+            if not per_probs:
+                logger.warning("ml_bundle_non_finite_outputs", symbol=symbol, horizon=horizon)
+                return None
             w_sum = sum(float(weights.get(k, 1.0)) for k in per_probs) or 1.0
             ens_prob = float(np.clip(sum(per_probs[k] * float(weights.get(k, 1.0)) for k in per_probs) / w_sum, 0.01, 0.99))
 
@@ -487,7 +495,13 @@ class MLPredictionEngine:
             if meta_out is not None:
                 out_dict["meta_label"] = meta_out
             return out_dict
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "ml_bundle_inference_failed",
+                symbol=symbol,
+                horizon=horizon,
+                error=f"{type(exc).__name__}: {exc}",
+            )
             return None
 
     def predict_next(
@@ -620,7 +634,13 @@ class MLPredictionEngine:
                 feat_df = self.feature_engineer.build_features(enriched_df, context_meta=meta)
                 if not feat_df.empty:
                     bundle_cols = [c for c in (bundle.get("feature_columns") or FEATURE_COLUMNS) if c in feat_df.columns]
-                    X_lat_fast = feat_df[bundle_cols].iloc[[-1]].ffill().fillna(0.0)
+                    X_lat_fast = (
+                        feat_df[bundle_cols]
+                        .iloc[[-1]]
+                        .replace([np.inf, -np.inf], np.nan)
+                        .ffill()
+                        .fillna(0.0)
+                    )
                     saved_out = self._predict_from_bundle(
                         symbol=symbol,
                         horizon=horizon,

@@ -80,7 +80,8 @@ def freshness_state(
     declared = str(
         getattr(report, "freshness_status", "") or meta.get("freshness_status", "") or ""
     ).upper()
-    is_stale = bool(getattr(report, "is_stale", False) or meta.get("is_stale", False))
+    is_unavailable = "UNAVAILABLE" in declared
+    is_stale = bool(getattr(report, "is_stale", False) or meta.get("is_stale", False) or is_unavailable)
     is_delayed = (
         is_stale
         or any(token in provider for token in DELAYED_PROVIDER_TOKENS)

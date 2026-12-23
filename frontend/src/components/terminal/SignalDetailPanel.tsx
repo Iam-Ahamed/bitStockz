@@ -96,18 +96,19 @@ export function SignalDetailPanel({
   const calcAllocInr = calcQty * rp.entry_price;
   const calcMaxLossInr = calcQty * stopDist;
 
-  const bullProb =
-    mlPrediction?.bullish_probability !== null && mlPrediction?.bullish_probability !== undefined
+  const mlProdReady = Boolean(mlPrediction?.production_ready);
+  const bullProb = !mlProdReady
+    ? null
+    : mlPrediction?.bullish_probability !== null && mlPrediction?.bullish_probability !== undefined
       ? Number(mlPrediction.bullish_probability)
       : signal.ml_probability;
-  const bearProb =
-    mlPrediction?.bearish_probability !== null && mlPrediction?.bearish_probability !== undefined
+  const bearProb = !mlProdReady
+    ? null
+    : mlPrediction?.bearish_probability !== null && mlPrediction?.bearish_probability !== undefined
       ? Number(mlPrediction.bearish_probability)
       : bullProb !== null
         ? 1 - bullProb
         : null;
-
-  const mlProdReady = Boolean(mlPrediction?.production_ready);
   const mlPositiveRate =
     mlPrediction?.positive_rate !== null && mlPrediction?.positive_rate !== undefined
       ? Number(mlPrediction.positive_rate)
@@ -219,7 +220,7 @@ export function SignalDetailPanel({
           <div className="rounded bg-raised px-2 py-1">
             <div className="text-[9px] text-ink-3">MODELS AGREE</div>
             <div className="text-ink">
-              {signal.model_agreement !== null && signal.model_agreement !== undefined
+              {mlProdReady && signal.model_agreement !== null && signal.model_agreement !== undefined
                 ? `${(signal.model_agreement * 100).toFixed(0)}%`
                 : "N/A"}
             </div>
@@ -227,7 +228,7 @@ export function SignalDetailPanel({
           <div className="rounded bg-raised px-2 py-1">
             <div className="text-[9px] text-ink-3">UNCERTAINTY</div>
             <div className="text-warn">
-              {signal.prediction_uncertainty !== null && signal.prediction_uncertainty !== undefined
+              {mlProdReady && signal.prediction_uncertainty !== null && signal.prediction_uncertainty !== undefined
                 ? `${(signal.prediction_uncertainty * 100).toFixed(0)}%`
                 : "N/A"}
             </div>
@@ -251,7 +252,9 @@ export function SignalDetailPanel({
           <div className="col-span-2 rounded bg-raised px-2 py-1">
             <div className="text-[9px] text-ink-3">ML BASE RATE (HURDLE)</div>
             <div className="text-ink">
-              {`${(mlPositiveRate * 100).toFixed(1)}% bull / ${((1 - mlPositiveRate) * 100).toFixed(1)}% bear`}
+              {mlProdReady
+                ? `${(mlPositiveRate * 100).toFixed(1)}% bull / ${((1 - mlPositiveRate) * 100).toFixed(1)}% bear`
+                : "N/A"}
             </div>
           </div>
         </div>
