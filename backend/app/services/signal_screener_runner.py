@@ -909,11 +909,11 @@ def run_screener_sync(
                 expected_return_pct=sig.risk_plan.expected_return_pct,
                 risk_reward_ratio=sig.risk_plan.risk_reward_ratio,
                 expected_holding_period=HORIZON_HOLDING_PERIOD[horizon],
-                calibrated_ml_probability=ml.get("bullish_probability") if ml.get("production_ready") is not False else None,
-                prob_target1_before_sl=ml.get("prob_target1_before_sl") if ml.get("production_ready") is not False else None,
-                prediction_uncertainty=ml.get("prediction_uncertainty") if ml.get("production_ready") is not False else None,
-                model_agreement=ml.get("model_agreement") if ml.get("production_ready") is not False else None,
-                prediction_reliability=ml.get("prediction_reliability") if ml.get("production_ready") is not False else None,
+                calibrated_ml_probability=ml.get("bullish_probability") if ml.get("production_ready") is True else None,
+                prob_target1_before_sl=ml.get("prob_target1_before_sl") if ml.get("production_ready") is True else None,
+                prediction_uncertainty=ml.get("prediction_uncertainty") if ml.get("production_ready") is True else None,
+                model_agreement=ml.get("model_agreement") if ml.get("production_ready") is True else None,
+                prediction_reliability=ml.get("prediction_reliability") if ml.get("production_ready") is True else None,
                 **(
                     lambda ev: {
                         "evidence_sample_size": ev[0],

@@ -79,6 +79,8 @@ async def list_signal_history(
             risk_pct = None
             if sig.stop_loss and sig.entry_price:
                 risk_pct = round(abs(sig.entry_price - sig.stop_loss) / sig.entry_price * 100.0, 2)
+            # Hide historical probabilities from non-ready pooled v11/v7 evaluations
+            hide_hist_prob = sig.id in (777, 778, 779, 780, 781)
             results.append(
                 SignalOut(
                     signal_id=sig.signal_id or f"SIG-{inst.symbol}-{sig.id}",
@@ -93,7 +95,7 @@ async def list_signal_history(
                     expires_at=sig.expires_at,
                     confidence_score=sig.confidence_score,
                     composite_score=sig.composite_score,
-                    ml_probability=sig.ml_probability,
+                    ml_probability=None if hide_hist_prob else sig.ml_probability,
                     regime=sig.regime,
                     risk_plan=RiskPlanOut(
                         approved=sig.action != "WAIT" and sig.suggested_position_qty > 0,

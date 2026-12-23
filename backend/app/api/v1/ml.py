@@ -126,6 +126,15 @@ async def train_and_register_model(
             finally:
                 await db.close()
 
+    if pred.get("production_ready") is not True:
+        pred = {
+            **pred,
+            "bullish_probability": None,
+            "bearish_probability": None,
+            "prob_target1_before_sl": None,
+            "positive_rate": None,
+        }
+
     return {
         "prediction": pred,
         "registry": version_meta,

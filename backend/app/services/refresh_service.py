@@ -309,9 +309,15 @@ class IncrementalRefreshService:
                     end_dt=now_ist,
                     min_bars=1,
                 )
-                meta = self.data_engine.last_fetch_meta
-                provider_name = str(meta.get("provider_name", "none"))
-                freshness = str(meta.get("freshness_status", FreshnessStatus.UNAVAILABLE.value))
+                meta = getattr(report, "fetch_meta", None) or self.data_engine.last_fetch_meta
+                provider_name = str(
+                    getattr(report, "source_provider", "") or meta.get("provider_name") or "none"
+                )
+                freshness = str(
+                    getattr(report, "freshness_status", "")
+                    or meta.get("freshness_status")
+                    or FreshnessStatus.UNAVAILABLE.value
+                )
 
                 if not report.passed or report.cleaned_df.empty:
                     failed_warnings.extend(report.warnings)

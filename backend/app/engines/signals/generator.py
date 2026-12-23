@@ -46,7 +46,7 @@ class SignalGenerationEngine:
         market_breadth_pct: float = 50.0,
     ) -> SignalOut:
         """Synthesize multi-engine evidence with ML directional veto, single strategy levels & risk gate."""
-        ml_active = ml.get("production_ready") is not False
+        ml_active = ml.get("production_ready") is True
         component_scores = {
             "technical": float(technical.get("technical_score", 0.0)),
             "price_action": float(price_action.get("price_action_score", 0.0)),

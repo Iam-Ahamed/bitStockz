@@ -422,7 +422,7 @@ def test_arbitration_chain_records_the_meta_label_stage() -> None:
         signal=signal,
         setup={"strategy_name": "STRAT_A", "direction": "BULLISH", "confirmed": True},
         technical={"close": 1000.0},
-        ml={"bullish_probability": 0.70, "meta_label": {"status": "validated", "bullish_probability": 0.31}},
+        ml={"production_ready": True, "bullish_probability": 0.70, "meta_label": {"status": "validated", "bullish_probability": 0.31}},
     )
     res = ArbitrationChain().evaluate(ctx)
     assert res.action == SignalAction.WAIT

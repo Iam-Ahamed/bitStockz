@@ -154,7 +154,7 @@ def test_ranking_engine_reports_expected_value() -> None:
         price_action={},
         smc={},
         mtf={"mtf_score": 10.0},
-        ml={"bullish_probability": 0.62, "prob_target1_before_sl": 0.55, "prediction_uncertainty": 0.3},
+        ml={"production_ready": True, "bullish_probability": 0.62, "prob_target1_before_sl": 0.55, "prediction_uncertainty": 0.3},
         selected_strategy=None,
         expected_return_pct=2.5,
         risk_reward_ratio=2.0,

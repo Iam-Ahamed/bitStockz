@@ -1209,7 +1209,12 @@ class ContinuousLearningService:
             "paper_trade_summary": self.get_paper_trade_summary(),
             "last_errors": combined_errors,
             "recent_cycles": state.get("cycle_history", [])[:10],
-            "recent_predictions": state["predictions"][:15],
+            "recent_predictions": [
+                {**p, "bullish_prob": None}
+                if str(p.get("model_version", "")) in ("v11", "v7")
+                else p
+                for p in state["predictions"][:15]
+            ],
         }
 
     def run_controlled_learning_cycle(

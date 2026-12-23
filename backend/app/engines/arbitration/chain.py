@@ -215,15 +215,12 @@ class ArbitrationChain:
         stage_results.append(("RISK_GATE", risk_ok, risk_detail))
 
         # 7. ML veto: a computed probability must beat the unconditional rate for that side.
-        #    When production_ready=False, ML has zero effect on arbitration.
-        ml_active = ctx.ml.get("production_ready") is not False
+        #    When production_ready is not True, ML is treated identically to no model (ml={}).
+        ml_active = ctx.ml.get("production_ready") is True
         bull = ctx.ml.get("bullish_probability") if ml_active else None
-        base_rate = ctx.ml.get("positive_rate")
+        base_rate = ctx.ml.get("positive_rate") if ml_active else None
         base_p = float(base_rate) if base_rate is not None else None
-        if not ml_active:
-            ml_ok = True
-            ml_detail = "ML model not production-ready (production_ready=false); ML veto bypassed (non-ML evidence only)."
-        elif bull is None:
+        if bull is None:
             # A missing probability is missing evidence, not a bearish prediction.  The default
             # policy still blocks (no model corroboration), but says so explicitly so the trace
             # never reads as "the model rejected this signal".  "strict_rr" lets the signal
@@ -282,10 +279,7 @@ class ArbitrationChain:
         #    validated, so a thin candidate set cannot silently veto every signal.
         meta_info = (ctx.ml.get("meta_label") or {}) if ml_active else {}
         meta_status = str(meta_info.get("status") or "unavailable")
-        if not ml_active:
-            meta_ok = True
-            meta_detail = "ML model not production-ready (production_ready=false); meta-label gate bypassed."
-        elif not bool(settings.META_LABEL_ENABLED):
+        if not bool(settings.META_LABEL_ENABLED):
             meta_ok = True
             meta_detail = "Meta-label gate disabled by configuration."
         elif meta_status == "validated":

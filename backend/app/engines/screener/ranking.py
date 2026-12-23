@@ -48,8 +48,8 @@ class RiskAdjustedRankingEngine:
         suppress_stock_rs: bool = False,
         feedback_multiplier: float = 1.0,
     ) -> RankingAssessment:
-        # 1. ML Probability Quality (zero effect when production_ready=False)
-        ml_active = ml.get("production_ready") is not False
+        # 1. ML Probability Quality (zero effect unless production_ready is True)
+        ml_active = ml.get("production_ready") is True
         prod_ready = bool(ml.get("production_ready", False))
         oof_auc = float(ml.get("validation_roc_auc") or 0.5)
         bull_prob = ml.get("bullish_probability") if ml_active else None

@@ -70,7 +70,7 @@ def test_signal_generator_characterization() -> None:
         smc={"smc_score": 50.0},
         ict={"ict_score": 40.0},
         mtf={"mtf_score": 60.0},
-        ml={"ml_score": 50.0, "bullish_probability": 0.65},
+        ml={"production_ready": True, "ml_score": 50.0, "bullish_probability": 0.65},
         best_setup={"strategy_name": "TEST_STRAT", "confirmed": True, "direction": "BULLISH", "entry_price": 2500.0, "stop_loss": 2450.0, "target_1": 2580.0},
     )
     # 80*0.25 + 60*0.15 + 50*0.20 + 40*0.15 + 60*0.15 + 50*0.10 + 4.0 = 20 + 9 + 10 + 6 + 9 + 5 + 4 = 63.0

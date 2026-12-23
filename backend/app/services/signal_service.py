@@ -561,8 +561,8 @@ class SignalService:
                 timeframe=tf,
                 bar_timestamp_iso=str(df_primary.index[-1]),
                 entry_price=float(technical["close"]),
-                bullish_prob=float(ml_pred["bullish_probability"]) if ml_pred.get("bullish_probability") is not None else None,
-                base_rate=float(ml_pred["positive_rate"]) if ml_pred.get("positive_rate") is not None else None,
+                bullish_prob=float(resp_ml_pred["bullish_probability"]) if resp_ml_pred.get("bullish_probability") is not None else None,
+                base_rate=float(resp_ml_pred["positive_rate"]) if resp_ml_pred.get("positive_rate") is not None else None,
                 model_version=str(ml_pred.get("model_version") or "unavailable"),
                 model_scope=str(ml_pred.get("model_scope") or "unavailable"),
                 model_agreement=float(ml_pred["model_agreement"]) if ml_pred.get("model_agreement") is not None else None,
@@ -580,6 +580,30 @@ class SignalService:
         except Exception as exc:
             logger.warning("mlops_opportunity_record_failed", symbol=symbol, error=str(exc))
 
+        resp_ml_pred = dict(ml_pred)
+        if resp_ml_pred.get("production_ready") is not True:
+            resp_ml_pred.update(
+                {
+                    "bullish_probability": None,
+                    "bearish_probability": None,
+                    "prob_target1_before_sl": None,
+                    "positive_rate": None,
+                    "ml_score": 0.0,
+                    "model_agreement": 0.0,
+                    "prediction_uncertainty": 1.0,
+                    "prediction_reliability": 0.0,
+                    "expected_return_distribution": None,
+                    "per_model_metrics": {},
+                    "shap_drivers": {},
+                    "meta_label": {
+                        "status": "not_production_ready",
+                        "reason": "ML model is not production-ready; probabilities hidden.",
+                        "bullish_probability": None,
+                        "bearish_probability": None,
+                    },
+                }
+            )
+
         resp = StockAnalysisResponse(
             symbol=symbol.upper(),
             exchange=exchange.upper(),
@@ -591,7 +615,7 @@ class SignalService:
             price_action=price_action,
             smc=smc,
             ict=ict,
-            ml_prediction=ml_pred,
+            ml_prediction=resp_ml_pred,
             mtf_alignment=mtf_items,
             full_mtf_alignment=full_mtf_items,
             mtf_weighted_score=float(mtf_res["mtf_score"]),

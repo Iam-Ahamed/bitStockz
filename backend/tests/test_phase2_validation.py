@@ -135,9 +135,9 @@ def test_present_ml_probability_still_uses_the_base_rate_hurdle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(chain_mod, "get_settings", lambda: _settings("strict_rr"))
-    res = ArbitrationChain().evaluate(_ctx(_signal(), ml={"bullish_probability": 0.62, "positive_rate": 0.28}))
+    res = ArbitrationChain().evaluate(_ctx(_signal(), ml={"production_ready": True, "bullish_probability": 0.62, "positive_rate": 0.28}))
     assert res.blocked_at is None
-    low = ArbitrationChain().evaluate(_ctx(_signal(), ml={"bullish_probability": 0.20, "positive_rate": 0.28}))
+    low = ArbitrationChain().evaluate(_ctx(_signal(), ml={"production_ready": True, "bullish_probability": 0.20, "positive_rate": 0.28}))
     assert (low.action, low.blocked_at) == (SignalAction.WAIT, "ML_VETO")
 
 
