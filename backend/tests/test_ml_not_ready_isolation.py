@@ -349,3 +349,83 @@ def test_ledger_and_dashboard_redact_unless_model_recorded_production_ready(tmp_
     assert redacted[0].prob_target1_before_sl is None
     assert redacted[1].calibrated_ml_probability == 0.64
     assert redacted[1].prob_target1_before_sl == 0.58
+
+
+def test_analyze_stock_sync_records_mlops_prediction_without_resp_ml_pred_error(tmp_path, monkeypatch) -> None:
+    import numpy as np
+    import pandas as pd
+    from app.services import decision_ledger as dl_mod
+    from app.services import mlops_service as mlops_mod
+    from app.services.signal_service import SignalService
+
+    idx = pd.date_range("2026-01-01", periods=160, freq="B", tz="Asia/Kolkata")
+    close = pd.Series(np.linspace(1000.0, 1200.0, len(idx)), index=idx)
+    df = pd.DataFrame(
+        {
+            "open": close - 3.0,
+            "high": close + 8.0,
+            "low": close - 8.0,
+            "close": close,
+            "volume": np.full(len(idx), 1_500_000.0),
+        },
+        index=idx,
+    )
+    report = SimpleNamespace(
+        symbol="RELIANCE",
+        timeframe="1d",
+        exchange="NSE",
+        source_provider="upstox_v3",
+        freshness_status="HISTORICAL_EOD",
+        is_stale=False,
+        data_age_seconds=3600.0,
+        passed=True,
+        bars_raw=len(df),
+        bars_clean=len(df),
+        cleaned_df=df,
+        warnings=[],
+        fetch_meta={"provider_name": "upstox_v3", "freshness_status": "HISTORICAL_EOD"},
+    )
+
+    svc = SignalService()
+    monkeypatch.setattr(svc.data_engine, "fetch_ohlcv", lambda *a, **kw: report)
+    monkeypatch.setattr(
+        svc.ml_engine,
+        "predict_next",
+        lambda *a, **kw: {
+            "production_ready": False,
+            "model_version": "v11",
+            "model_scope": "pooled",
+            "bullish_probability": 0.42,
+            "bearish_probability": 0.58,
+            "positive_rate": 0.45,
+            "model_agreement": 0.65,
+            "ml_score": -10.0,
+            "latest_feature_snapshot": {"rsi_14": 55.0},
+        },
+    )
+    monkeypatch.setattr(
+        svc.catalyst_engine,
+        "analyze",
+        lambda *a, **kw: {
+            "catalyst_score": 0.0,
+            "sentiment_label": "NEUTRAL",
+            "event_risk_flag": False,
+            "news_items": [],
+        },
+    )
+    monkeypatch.setattr(dl_mod, "get_shared_decision_ledger", lambda: dl_mod.SignalDecisionLedgerService(state_path=tmp_path / "ledger.json"))
+    from app.engines.arbitration import SignalArbiter
+    monkeypatch.setattr(svc, "arbiter", SignalArbiter())
+
+    mlops_svc = ContinuousLearningService(state_path=tmp_path / "mlops.json", artifacts_root=tmp_path / "artifacts")
+    recorded_calls = []
+    monkeypatch.setattr(mlops_svc, "record_opportunity", lambda **kw: recorded_calls.append(kw) or {"status": "ok"})
+    monkeypatch.setattr(mlops_mod, "get_shared_mlops_service", lambda: mlops_svc)
+
+    resp, _, _ = svc._analyze_stock_sync("RELIANCE", HorizonType.SHORT_TERM, "1d", "NSE", False, False)
+    assert resp.ml_prediction["bullish_probability"] is None
+    assert len(recorded_calls) == 1
+    assert recorded_calls[0]["symbol"] == "RELIANCE"
+    assert recorded_calls[0]["model_version"] == "v11"
+    assert recorded_calls[0]["bullish_prob"] is None
+    assert recorded_calls[0]["base_rate"] is None

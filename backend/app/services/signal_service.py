@@ -558,6 +558,30 @@ class SignalService:
                 profit_factor=bt["profit_factor"],
             )
 
+        resp_ml_pred = dict(ml_pred)
+        if resp_ml_pred.get("production_ready") is not True:
+            resp_ml_pred.update(
+                {
+                    "bullish_probability": None,
+                    "bearish_probability": None,
+                    "prob_target1_before_sl": None,
+                    "positive_rate": None,
+                    "ml_score": 0.0,
+                    "model_agreement": 0.0,
+                    "prediction_uncertainty": 1.0,
+                    "prediction_reliability": 0.0,
+                    "expected_return_distribution": None,
+                    "per_model_metrics": {},
+                    "shap_drivers": {},
+                    "meta_label": {
+                        "status": "not_production_ready",
+                        "reason": "ML model is not production-ready; probabilities hidden.",
+                        "bullish_probability": None,
+                        "bearish_probability": None,
+                    },
+                }
+            )
+
         try:
             from app.services.mlops_service import get_shared_mlops_service
 
@@ -591,30 +615,6 @@ class SignalService:
             )
         except Exception as exc:
             logger.warning("mlops_opportunity_record_failed", symbol=symbol, error=str(exc))
-
-        resp_ml_pred = dict(ml_pred)
-        if resp_ml_pred.get("production_ready") is not True:
-            resp_ml_pred.update(
-                {
-                    "bullish_probability": None,
-                    "bearish_probability": None,
-                    "prob_target1_before_sl": None,
-                    "positive_rate": None,
-                    "ml_score": 0.0,
-                    "model_agreement": 0.0,
-                    "prediction_uncertainty": 1.0,
-                    "prediction_reliability": 0.0,
-                    "expected_return_distribution": None,
-                    "per_model_metrics": {},
-                    "shap_drivers": {},
-                    "meta_label": {
-                        "status": "not_production_ready",
-                        "reason": "ML model is not production-ready; probabilities hidden.",
-                        "bullish_probability": None,
-                        "bearish_probability": None,
-                    },
-                }
-            )
 
         resp = StockAnalysisResponse(
             symbol=symbol.upper(),
