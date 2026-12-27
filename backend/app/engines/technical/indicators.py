@@ -167,14 +167,18 @@ class TechnicalAnalysisEngine:
         vol_sma20 = volume.rolling(window=20, min_periods=1).mean().replace(0.0, np.nan)
         out["relative_volume"] = (volume / vol_sma20).fillna(1.0)
 
-        # 10. Donchian Channels (20)
+        # 10. Donchian Channels (20 & 55)
         out["donchian_upper_20"] = high.rolling(20, min_periods=1).max()
         out["donchian_lower_20"] = low.rolling(20, min_periods=1).min()
         out["donchian_mid_20"] = (out["donchian_upper_20"] + out["donchian_lower_20"]) / 2.0
+        out["donchian_upper_55"] = high.rolling(55, min_periods=1).max()
+        out["donchian_lower_55"] = low.rolling(55, min_periods=1).min()
+        out["donchian_mid_55"] = (out["donchian_upper_55"] + out["donchian_lower_55"]) / 2.0
 
         # 11. Relative Strength & Rolling Beta vs NIFTY (when benchmark DataFrame supplied)
         slope_bars = max(1, int(get_settings().ENTRY_HTF_EMA50_SLOPE_BARS))
         out["ema_50_slope_pct"] = (out["ema_50"].pct_change(slope_bars) * 100.0).fillna(0.0)
+        out["sma_50_slope_pct"] = (out["sma_50"].pct_change(slope_bars) * 100.0).fillna(0.0)
         out["dist_ema20_atr"] = ((close - out["ema_20"]) / atr_safe).fillna(0.0)
         if benchmark_df is not None and not benchmark_df.empty and "close" in benchmark_df.columns:
             bench_aligned = benchmark_df["close"].reindex(out.index, method="ffill")

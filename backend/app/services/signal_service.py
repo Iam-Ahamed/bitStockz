@@ -289,14 +289,7 @@ class SignalService:
                     )
                 )
 
-        event_flags: List[str] = []
-        if inst_meta.fno_ban_active:
-            event_flags.append("NSE_FNO_BAN")
-        if inst_meta.surveillance_tier != "NONE":
-            event_flags.append(inst_meta.surveillance_tier)
-        guard_res = self.event_guard.evaluate(symbol=symbol.upper(), df=df_primary)
-        event_flags.extend(guard_res.get("event_risk_flags", []))
-        event_flags = list(dict.fromkeys(event_flags))
+        event_flags = list(snapshot.event_risk_flags)
 
         htf_bias = snapshot.htf_bias
         strat_ctx = StrategyContext(

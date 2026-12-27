@@ -100,6 +100,11 @@ AUXILIARY_JOBS: Dict[str, Dict[str, Any]] = {
         "cron": {"minute": "30", "hour": "18", "day_of_week": "1-5"},
         "task": "outcome_eval",
     },
+    # Phase 5: Daily frozen-strategy forward paper-test execution after EOD Bhavcopy sync.
+    "forward-test-daily": {
+        "cron": {"minute": "45", "hour": "18", "day_of_week": "1-5"},
+        "task": "forward_test",
+    },
 }
 
 INTERVAL_SECONDS: Dict[str, int] = {k: int(v["seconds"]) for k, v in SCAN_INTERVALS.items()}
@@ -151,6 +156,11 @@ def build_beat_schedule() -> Dict[str, Dict[str, Any]]:
         elif cfg["task"] == "outcome_eval":
             schedule[name] = {
                 "task": "app.workers.tasks.scheduled_outcome_evaluation",
+                "schedule": crontab(**cfg["cron"]),
+            }
+        elif cfg["task"] == "forward_test":
+            schedule[name] = {
+                "task": "app.workers.tasks.scheduled_forward_test_daily",
                 "schedule": crontab(**cfg["cron"]),
             }
     return schedule

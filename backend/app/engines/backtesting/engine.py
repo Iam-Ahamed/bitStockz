@@ -34,6 +34,8 @@ class SimulatedTrade:
     holding_bars: int = 1
     gap_through_stop: bool = False
     cost_breakdown: Dict[str, float] = field(default_factory=dict)
+    partial_fill: bool = False
+    requested_quantity: int = 0
 
 
 class BacktestingEngine:
@@ -183,6 +185,11 @@ class BacktestingEngine:
         horizon: str = "short_term",
         execute_next_open: bool = True,
         target_prices: Optional[pd.Series] = None,
+        stop_prices: Optional[pd.Series] = None,
+        max_volume_participation: Optional[float] = 0.05,
+        circuit_limit_pct: Optional[float] = None,
+        use_executable_prices: bool = False,
+        trailing_atr_mult: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Causal walk-forward simulation with Indian statutory taxes, spread, impact & gap-through-stop fills.
 
@@ -225,6 +232,16 @@ class BacktestingEngine:
         stop_price = 0.0
         target_price = 0.0
         qty = 0
+        requested_qty = 0
+        partial_fill = False
+
+        has_exec_cols = use_executable_prices and all(
+            c in enriched.columns for c in ("exec_open", "exec_high", "exec_low", "exec_close")
+        )
+        o_col = "exec_open" if has_exec_cols else "open"
+        h_col = "exec_high" if has_exec_cols else "high"
+        l_col = "exec_low" if has_exec_cols else "low"
+        c_col = "exec_close" if has_exec_cols else "close"
 
         sig_vals = signals.reindex(enriched.index).fillna(0).to_numpy()
         tgt_vals = (
@@ -232,33 +249,100 @@ class BacktestingEngine:
             if target_prices is not None
             else None
         )
-        avg_turnovers = (enriched["close"] * enriched["volume"]).rolling(20, min_periods=1).mean().to_numpy()
-        causal_regimes = QuantitativeRegimeDetector.classify_causal_regime_series(enriched)
+        stp_vals = (
+            pd.to_numeric(stop_prices.reindex(enriched.index), errors="coerce").to_numpy(dtype=float)
+            if stop_prices is not None
+            else None
+        )
+        avg_turnovers = (enriched[c_col] * enriched["volume"]).rolling(20, min_periods=1).mean().to_numpy()
+        causal_regimes = (
+            enriched["causal_regime"]
+            if "causal_regime" in enriched.columns
+            else QuantitativeRegimeDetector.classify_causal_regime_series(enriched)
+        )
+        o_arr = enriched[o_col].to_numpy(dtype=float)
+        h_arr = enriched[h_col].to_numpy(dtype=float)
+        l_arr = enriched[l_col].to_numpy(dtype=float)
+        c_arr = enriched[c_col].to_numpy(dtype=float)
+        close_adj_arr = enriched["close"].to_numpy(dtype=float)
+        vol_arr = (
+            pd.to_numeric(enriched["volume"], errors="coerce").fillna(0.0).to_numpy(dtype=float)
+            if "volume" in enriched.columns
+            else np.zeros(len(enriched), dtype=float)
+        )
+        atr_arr = (
+            pd.to_numeric(enriched["atr_14"], errors="coerce").fillna(0.0).to_numpy(dtype=float)
+            if "atr_14" in enriched.columns
+            else np.zeros(len(enriched), dtype=float)
+        )
+        split_arr = (
+            pd.to_numeric(enriched["split_factor"], errors="coerce").fillna(0.0).to_numpy(dtype=float)
+            if (has_exec_cols and "split_factor" in enriched.columns)
+            else None
+        )
+        regime_arr = causal_regimes.astype(str).to_numpy()
+        ts_arr = [str(ts) for ts in enriched.index]
 
         start_idx = 25
         for i in range(start_idx, len(enriched)):
-            row = enriched.iloc[i]
-            ts_str = str(enriched.index[i])
+            ts_str = ts_arr[i]
+            bar_vol = float(vol_arr[i])
+            prev_close_exec = float(c_arr[i - 1]) if i > 0 else 0.0
+            bar_open_cur = float(o_arr[i])
+            bar_high_cur = float(h_arr[i])
+            bar_low_cur = float(l_arr[i])
+            bar_close_cur = float(c_arr[i])
+
+            # Corporate-action split adjustment for open position in executable-price mode
+            if in_pos and split_arr is not None:
+                sf = float(split_arr[i])
+                if sf > 0 and sf != 1.0:
+                    entry_price /= sf
+                    stop_price /= sf
+                    target_price /= sf
+                    qty = max(1, int(round(qty * sf)))
+
+            # Trading halt / circuit-limit lock detection
+            is_halted = bar_vol <= 0
+            is_circuit_locked = False
+            if circuit_limit_pct is not None and circuit_limit_pct > 0 and prev_close_exec > 0:
+                if abs(bar_close_cur - prev_close_exec) / prev_close_exec >= (circuit_limit_pct * 0.99) and bar_high_cur == bar_low_cur:
+                    is_circuit_locked = True
+
             # Use prior-bar average turnover when sizing at bar i open to prevent bar-close lookahead
             turn_idx = i - 1 if execute_next_open else i
             bar_turnover = float(avg_turnovers[turn_idx]) if 0 <= turn_idx < len(avg_turnovers) and np.isfinite(avg_turnovers[turn_idx]) else 50_000_000.0
 
             opened_this_bar = False
-            if not in_pos:
+            if not in_pos and not is_halted and not is_circuit_locked:
                 # Zero lookahead: signal evaluated at bar i-1 executes at bar i open (or bar i if same-bar disabled)
                 sig_idx = i - 1 if execute_next_open else i
                 sig_dir = int(sig_vals[sig_idx])
-                sig_row = enriched.iloc[sig_idx]
-                atr = float(sig_row.get("atr_14", 0.0)) if pd.notna(sig_row.get("atr_14")) else 0.0
+                atr = float(atr_arr[sig_idx])
+                if has_exec_cols and close_adj_arr[sig_idx] > 0:
+                    atr = atr * (float(c_arr[sig_idx]) / float(close_adj_arr[sig_idx]))
                 if sig_dir != 0 and atr > 0:
                     side = "BUY" if sig_dir > 0 else "SELL"
-                    raw_entry = float(row["open"]) if execute_next_open else float(row["close"])
+                    raw_entry = bar_open_cur if execute_next_open else bar_close_cur
                     if raw_entry <= 0:
                         equity_curve.append(capital)
                         continue
                     tentative_stop = raw_entry - atr_stop_mult * atr if side == "BUY" else raw_entry + atr_stop_mult * atr
+                    if stp_vals is not None:
+                        own_stop = float(stp_vals[sig_idx]) if np.isfinite(stp_vals[sig_idx]) else 0.0
+                        if own_stop > 0 and ((side == "BUY" and own_stop < raw_entry) or (side == "SELL" and own_stop > raw_entry)):
+                            tentative_stop = own_stop
                     risk_per_share = max(abs(raw_entry - tentative_stop), 0.01)
-                    qty = min(int((capital * 0.01) // risk_per_share), int((capital * 0.2) // max(raw_entry, 1.0)))
+                    requested_qty = min(int((capital * 0.01) // risk_per_share), int((capital * 0.2) // max(raw_entry, 1.0)))
+                    qty = requested_qty
+                    partial_fill = False
+                    if max_volume_participation is not None and max_volume_participation > 0:
+                        prior_vol = float(vol_arr[sig_idx])
+                        if prior_vol > 0:
+                            vol_cap = max(1, int(prior_vol * max_volume_participation))
+                            if qty > vol_cap:
+                                qty = vol_cap
+                                partial_fill = True
                     if qty > 0:
                         leg_in = cost_calc.calculate_leg(
                             side=side,
@@ -271,7 +355,7 @@ class BacktestingEngine:
                         entry_price = raw_entry
                         entry_cost = leg_in.total_cost_inr
                         entry_cost_dict = leg_in.to_dict()
-                        stop_price = raw_entry - atr_stop_mult * atr if side == "BUY" else raw_entry + atr_stop_mult * atr
+                        stop_price = tentative_stop
                         target_price = (
                             raw_entry * (1.0 + target_return_pct)
                             if side == "BUY"
@@ -290,17 +374,17 @@ class BacktestingEngine:
                         opened_this_bar = True
                         entry_idx = i
                         entry_time = ts_str
-                        entry_regime = str(causal_regimes.iloc[sig_idx])
+                        entry_regime = str(regime_arr[sig_idx])
 
             # Evaluate stops/targets even on entry bar when entering at bar open (not on close-entry)
-            if in_pos and (not opened_this_bar or execute_next_open):
+            if in_pos and (not opened_this_bar or execute_next_open) and not is_halted and not is_circuit_locked:
                 exit_raw = None
                 exit_reason = ""
                 gap_stop = False
-                bar_open = float(row["open"])
-                bar_high = float(row["high"])
-                bar_low = float(row["low"])
-                bar_close = float(row["close"])
+                bar_open = bar_open_cur
+                bar_high = bar_high_cur
+                bar_low = bar_low_cur
+                bar_close = bar_close_cur
 
                 if side == "BUY":
                     if not opened_this_bar and bar_open <= stop_price:
@@ -328,6 +412,16 @@ class BacktestingEngine:
                 if exit_raw is None and (i - entry_idx) >= max_holding_bars:
                     exit_raw = bar_close
                     exit_reason = "TIME_STOP"
+
+                if exit_raw is None and trailing_atr_mult is not None and trailing_atr_mult > 0:
+                    cur_atr = float(atr_arr[i])
+                    if has_exec_cols and close_adj_arr[i] > 0:
+                        cur_atr = cur_atr * (bar_close_cur / float(close_adj_arr[i]))
+                    if cur_atr > 0:
+                        if side == "BUY":
+                            stop_price = max(stop_price, bar_high - trailing_atr_mult * cur_atr)
+                        else:
+                            stop_price = min(stop_price, bar_low + trailing_atr_mult * cur_atr)
 
                 if exit_raw is not None:
                     exit_side = "SELL" if side == "BUY" else "BUY"
@@ -370,6 +464,8 @@ class BacktestingEngine:
                             holding_bars=max(1, i - entry_idx),
                             gap_through_stop=gap_stop,
                             cost_breakdown=combined_costs,
+                            partial_fill=partial_fill,
+                            requested_quantity=requested_qty,
                         )
                     )
                     in_pos = False

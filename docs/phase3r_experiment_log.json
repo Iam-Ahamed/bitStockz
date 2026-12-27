@@ -1,0 +1,698 @@
+{
+  "generated_at": "2026-12-27T18:55:24.520903+05:30",
+  "universe_size": 403,
+  "benchmark_nifty500": {
+    "train": {
+      "return_pct": 52.11,
+      "max_drawdown_pct": 17.94
+    },
+    "validation": {
+      "return_pct": 9.36,
+      "max_drawdown_pct": 8.84
+    },
+    "test": {
+      "return_pct": 3.7,
+      "max_drawdown_pct": 13.69
+    },
+    "oos_combined": {
+      "return_pct": 8.51,
+      "max_drawdown_pct": 14.82
+    }
+  },
+  "variants": [
+    {
+      "variant_id": "R_DONCHIAN_20_TRAIL_3",
+      "family": "Trailing_Donchian_Regime",
+      "params": {
+        "lookback": 20,
+        "rel_vol_min": 1.2,
+        "trail_atr_mult": 3.0,
+        "bench_filter": "SMA200"
+      },
+      "train": {
+        "trades": 339,
+        "win_rate_pct": 34.51,
+        "gross_return_pct": 15.64,
+        "net_return_pct": 7.99,
+        "expectancy_pct": 0.6063,
+        "expectancy_ci_95": [
+          -0.8562,
+          2.3342
+        ],
+        "profit_factor": 1.093,
+        "max_drawdown_pct": 16.85,
+        "sharpe_ratio": 0.62,
+        "sortino_ratio": 3.28,
+        "top2_profit_share": 1.4938,
+        "total_costs_inr": 76449.74
+      },
+      "validation": {
+        "trades": 71,
+        "win_rate_pct": 45.07,
+        "gross_return_pct": 9.94,
+        "net_return_pct": 8.2,
+        "expectancy_pct": 1.4528,
+        "expectancy_ci_95": [
+          -0.8847,
+          3.6683
+        ],
+        "profit_factor": 1.602,
+        "max_drawdown_pct": 3.54,
+        "sharpe_ratio": 1.16,
+        "sortino_ratio": 4.05,
+        "top2_profit_share": 0.7715,
+        "total_costs_inr": 17411.12
+      },
+      "test": {
+        "trades": 92,
+        "win_rate_pct": 20.65,
+        "gross_return_pct": -17.94,
+        "net_return_pct": -20.03,
+        "expectancy_pct": -2.9529,
+        "expectancy_ci_95": [
+          -4.3138,
+          -1.5811
+        ],
+        "profit_factor": 0.3,
+        "max_drawdown_pct": 20.55,
+        "sharpe_ratio": -4.32,
+        "sortino_ratio": -9.69,
+        "top2_profit_share": 0.0,
+        "total_costs_inr": 20905.96
+      },
+      "oos_combined": {
+        "trades": 182,
+        "win_rate_pct": 30.22,
+        "gross_return_pct": -10.94,
+        "net_return_pct": -15.33,
+        "expectancy_pct": -1.1146,
+        "expectancy_ci_95": [
+          -2.3208,
+          0.1609
+        ],
+        "profit_factor": 0.674,
+        "max_drawdown_pct": 24.52,
+        "sharpe_ratio": -1.79,
+        "sortino_ratio": -5.19,
+        "top2_profit_share": 0.0,
+        "total_costs_inr": 43837.49
+      },
+      "accepted": false,
+      "fail_reasons": [
+        "OOS PF 0.67 <= 1.30",
+        "OOS expectancy -1.1146% <= 0",
+        "Final Test expectancy -2.9529% <= 0",
+        "OOS max DD 24.52% > 20%",
+        "95% CI lower bound -2.3208% <= 0"
+      ]
+    },
+    {
+      "variant_id": "R_DONCHIAN_55_TRAIL_3",
+      "family": "Trailing_Donchian_Regime",
+      "params": {
+        "lookback": 55,
+        "rel_vol_min": 1.2,
+        "trail_atr_mult": 3.0,
+        "bench_filter": "SMA200"
+      },
+      "train": {
+        "trades": 342,
+        "win_rate_pct": 32.16,
+        "gross_return_pct": 8.38,
+        "net_return_pct": 0.96,
+        "expectancy_pct": 0.0623,
+        "expectancy_ci_95": [
+          -1.2294,
+          1.437
+        ],
+        "profit_factor": 1.011,
+        "max_drawdown_pct": 17.75,
+        "sharpe_ratio": 0.08,
+        "sortino_ratio": 0.3,
+        "top2_profit_share": 8.685,
+        "total_costs_inr": 74160.06
+      },
+      "validation": {
+        "trades": 70,
+        "win_rate_pct": 42.86,
+        "gross_return_pct": 7.34,
+        "net_return_pct": 5.65,
+        "expectancy_pct": 1.2021,
+        "expectancy_ci_95": [
+          -0.8792,
+          3.3705
+        ],
+        "profit_factor": 1.449,
+        "max_drawdown_pct": 3.7,
+        "sharpe_ratio": 1.11,
+        "sortino_ratio": 3.29,
+        "top2_profit_share": 0.7889,
+        "total_costs_inr": 16877.81
+      },
+      "test": {
+        "trades": 82,
+        "win_rate_pct": 31.71,
+        "gross_return_pct": -6.68,
+        "net_return_pct": -8.49,
+        "expectancy_pct": -1.4204,
+        "expectancy_ci_95": [
+          -3.0201,
+          0.3052
+        ],
+        "profit_factor": 0.615,
+        "max_drawdown_pct": 10.22,
+        "sharpe_ratio": -1.63,
+        "sortino_ratio": -4.59,
+        "top2_profit_share": 0.0,
+        "total_costs_inr": 18138.91
+      },
+      "oos_combined": {
+        "trades": 166,
+        "win_rate_pct": 39.76,
+        "gross_return_pct": 7.52,
+        "net_return_pct": 3.62,
+        "expectancy_pct": 0.4331,
+        "expectancy_ci_95": [
+          -0.8972,
+          2.071
+        ],
+        "profit_factor": 1.097,
+        "max_drawdown_pct": 10.42,
+        "sharpe_ratio": 0.55,
+        "sortino_ratio": 1.94,
+        "top2_profit_share": 1.8829,
+        "total_costs_inr": 39004.76
+      },
+      "accepted": false,
+      "fail_reasons": [
+        "OOS PF 1.10 <= 1.30",
+        "Final Test expectancy -1.4204% <= 0",
+        "95% CI lower bound -0.8972% <= 0"
+      ]
+    },
+    {
+      "variant_id": "R_DONCHIAN_55_TRAIL_35",
+      "family": "Trailing_Donchian_Regime",
+      "params": {
+        "lookback": 55,
+        "rel_vol_min": 1.3,
+        "trail_atr_mult": 3.5,
+        "bench_filter": "SMA200"
+      },
+      "train": {
+        "trades": 259,
+        "win_rate_pct": 35.52,
+        "gross_return_pct": 19.22,
+        "net_return_pct": 13.46,
+        "expectancy_pct": 1.1661,
+        "expectancy_ci_95": [
+          -0.5529,
+          2.9246
+        ],
+        "profit_factor": 1.185,
+        "max_drawdown_pct": 16.99,
+        "sharpe_ratio": 1.31,
+        "sortino_ratio": 6.44,
+        "top2_profit_share": 0.4502,
+        "total_costs_inr": 57563.33
+      },
+      "validation": {
+        "trades": 62,
+        "win_rate_pct": 33.87,
+        "gross_return_pct": -3.2,
+        "net_return_pct": -4.7,
+        "expectancy_pct": -0.8597,
+        "expectancy_ci_95": [
+          -2.961,
+          1.7347
+        ],
+        "profit_factor": 0.714,
+        "max_drawdown_pct": 7.83,
+        "sharpe_ratio": -0.71,
+        "sortino_ratio": -2.69,
+        "top2_profit_share": 0.0,
+        "total_costs_inr": 15097.81
+      },
+      "test": {
+        "trades": 64,
+        "win_rate_pct": 34.38,
+        "gross_return_pct": -0.39,
+        "net_return_pct": -1.85,
+        "expectancy_pct": -0.2547,
+        "expectancy_ci_95": [
+          -2.6695,
+          2.7933
+        ],
+        "profit_factor": 0.886,
+        "max_drawdown_pct": 5.06,
+        "sharpe_ratio": -0.18,
+        "sortino_ratio": -0.63,
+        "top2_profit_share": 0.0,
+        "total_costs_inr": 14648.67
+      },
+      "oos_combined": {
+        "trades": 134,
+        "win_rate_pct": 35.82,
+        "gross_return_pct": -1.44,
+        "net_return_pct": -4.64,
+        "expectancy_pct": -0.2915,
+        "expectancy_ci_95": [
+          -1.8766,
+          1.489
+        ],
+        "profit_factor": 0.859,
+        "max_drawdown_pct": 7.77,
+        "sharpe_ratio": -0.33,
+        "sortino_ratio": -1.14,
+        "top2_profit_share": 0.0,
+        "total_costs_inr": 32016.86
+      },
+      "accepted": false,
+      "fail_reasons": [
+        "OOS PF 0.86 <= 1.30",
+        "OOS expectancy -0.2915% <= 0",
+        "Validation expectancy -0.8597% <= 0",
+        "Final Test expectancy -0.2547% <= 0",
+        "95% CI lower bound -1.8766% <= 0"
+      ]
+    },
+    {
+      "variant_id": "R_DONCHIAN_55_TRAIL_4",
+      "family": "Trailing_Donchian_Regime",
+      "params": {
+        "lookback": 55,
+        "rel_vol_min": 1.2,
+        "trail_atr_mult": 4.0,
+        "bench_filter": "SMA50>200"
+      },
+      "train": {
+        "trades": 205,
+        "win_rate_pct": 27.8,
+        "gross_return_pct": -0.17,
+        "net_return_pct": -4.69,
+        "expectancy_pct": -0.1774,
+        "expectancy_ci_95": [
+          -2.0908,
+          2.1007
+        ],
+        "profit_factor": 0.933,
+        "max_drawdown_pct": 18.2,
+        "sharpe_ratio": -0.16,
+        "sortino_ratio": -0.92,
+        "top2_profit_share": 0.0,
+        "total_costs_inr": 45157.33
+      },
+      "validation": {
+        "trades": 41,
+        "win_rate_pct": 31.71,
+        "gross_return_pct": 1.12,
+        "net_return_pct": 0.05,
+        "expectancy_pct": -0.0885,
+        "expectancy_ci_95": [
+          -3.1338,
+          3.4202
+        ],
+        "profit_factor": 1.004,
+        "max_drawdown_pct": 4.22,
+        "sharpe_ratio": -0.05,
+        "sortino_ratio": -0.21,
+        "top2_profit_share": 88.8144,
+        "total_costs_inr": 10732.63
+      },
+      "test": {
+        "trades": 38,
+        "win_rate_pct": 18.42,
+        "gross_return_pct": -9.32,
+        "net_return_pct": -10.2,
+        "expectancy_pct": -3.4234,
+        "expectancy_ci_95": [
+          -5.5145,
+          -0.8299
+        ],
+        "profit_factor": 0.278,
+        "max_drawdown_pct": 12.11,
+        "sharpe_ratio": -2.79,
+        "sortino_ratio": -9.78,
+        "top2_profit_share": 0.0,
+        "total_costs_inr": 8828.1
+      },
+      "oos_combined": {
+        "trades": 81,
+        "win_rate_pct": 33.33,
+        "gross_return_pct": 0.7,
+        "net_return_pct": -1.34,
+        "expectancy_pct": -0.0056,
+        "expectancy_ci_95": [
+          -2.532,
+          2.7816
+        ],
+        "profit_factor": 0.943,
+        "max_drawdown_pct": 11.04,
+        "sharpe_ratio": -0.0,
+        "sortino_ratio": -0.02,
+        "top2_profit_share": 0.0,
+        "total_costs_inr": 20458.28
+      },
+      "accepted": false,
+      "fail_reasons": [
+        "OOS trades 81 < 100",
+        "OOS PF 0.94 <= 1.30",
+        "OOS expectancy -0.0056% <= 0",
+        "Train expectancy -0.1774% <= 0",
+        "Validation expectancy -0.0885% <= 0",
+        "Final Test expectancy -3.4234% <= 0",
+        "95% CI lower bound -2.5320% <= 0"
+      ]
+    },
+    {
+      "variant_id": "R_XSEC_RS_BIWEEKLY_V1",
+      "family": "Cross_Sectional_RS",
+      "params": {
+        "rebalance_days": 10,
+        "top_n": 10,
+        "exit_rank": 20,
+        "lookback": 63,
+        "exit_on_bear": true
+      },
+      "train": {
+        "trades": 280,
+        "win_rate_pct": 46.43,
+        "gross_return_pct": 80.81,
+        "net_return_pct": 68.16,
+        "expectancy_pct": 2.3782,
+        "expectancy_ci_95": [
+          0.1732,
+          4.8783
+        ],
+        "profit_factor": 1.408,
+        "max_drawdown_pct": 25.05,
+        "sharpe_ratio": 1.92,
+        "sortino_ratio": 3.25,
+        "top2_profit_share": 0.49,
+        "total_costs_inr": 126490.0
+      },
+      "validation": {
+        "trades": 66,
+        "win_rate_pct": 46.97,
+        "gross_return_pct": 19.54,
+        "net_return_pct": 17.34,
+        "expectancy_pct": 2.7964,
+        "expectancy_ci_95": [
+          -1.5462,
+          8.9832
+        ],
+        "profit_factor": 1.794,
+        "max_drawdown_pct": 8.22,
+        "sharpe_ratio": 0.96,
+        "sortino_ratio": 4.96,
+        "top2_profit_share": 1.1162,
+        "total_costs_inr": 22004.57
+      },
+      "test": {
+        "trades": 62,
+        "win_rate_pct": 40.32,
+        "gross_return_pct": 4.33,
+        "net_return_pct": 2.32,
+        "expectancy_pct": 0.3347,
+        "expectancy_ci_95": [
+          -1.6591,
+          2.7349
+        ],
+        "profit_factor": 1.135,
+        "max_drawdown_pct": 6.75,
+        "sharpe_ratio": 0.4,
+        "sortino_ratio": 1.03,
+        "top2_profit_share": 1.8807,
+        "total_costs_inr": 20075.48
+      },
+      "oos_combined": {
+        "trades": 134,
+        "win_rate_pct": 42.54,
+        "gross_return_pct": 24.64,
+        "net_return_pct": 19.88,
+        "expectancy_pct": 1.4951,
+        "expectancy_ci_95": [
+          -0.9491,
+          4.7539
+        ],
+        "profit_factor": 1.438,
+        "max_drawdown_pct": 8.22,
+        "sharpe_ratio": 1.08,
+        "sortino_ratio": 4.4,
+        "top2_profit_share": 0.9685,
+        "total_costs_inr": 47596.89
+      },
+      "accepted": false,
+      "fail_reasons": [
+        "95% CI lower bound -0.9491% <= 0"
+      ]
+    },
+    {
+      "variant_id": "R_XSEC_RS_MONTHLY_V2",
+      "family": "Cross_Sectional_RS",
+      "params": {
+        "rebalance_days": 21,
+        "top_n": 10,
+        "exit_rank": 20,
+        "lookback": 63,
+        "exit_on_bear": true
+      },
+      "train": {
+        "trades": 193,
+        "win_rate_pct": 52.85,
+        "gross_return_pct": 60.73,
+        "net_return_pct": 53.51,
+        "expectancy_pct": 2.8946,
+        "expectancy_ci_95": [
+          0.1528,
+          5.7282
+        ],
+        "profit_factor": 1.539,
+        "max_drawdown_pct": 24.37,
+        "sharpe_ratio": 2.16,
+        "sortino_ratio": 4.59,
+        "top2_profit_share": 0.3287,
+        "total_costs_inr": 72178.47
+      },
+      "validation": {
+        "trades": 49,
+        "win_rate_pct": 53.06,
+        "gross_return_pct": 26.73,
+        "net_return_pct": 25.01,
+        "expectancy_pct": 5.1118,
+        "expectancy_ci_95": [
+          -0.1948,
+          13.2744
+        ],
+        "profit_factor": 2.734,
+        "max_drawdown_pct": 3.75,
+        "sharpe_ratio": 1.37,
+        "sortino_ratio": 8.99,
+        "top2_profit_share": 0.7841,
+        "total_costs_inr": 17193.0
+      },
+      "test": {
+        "trades": 42,
+        "win_rate_pct": 30.95,
+        "gross_return_pct": -8.64,
+        "net_return_pct": -9.93,
+        "expectancy_pct": -2.5648,
+        "expectancy_ci_95": [
+          -6.3357,
+          1.6565
+        ],
+        "profit_factor": 0.567,
+        "max_drawdown_pct": 13.05,
+        "sharpe_ratio": -1.27,
+        "sortino_ratio": -2.72,
+        "top2_profit_share": 0.0,
+        "total_costs_inr": 12909.69
+      },
+      "oos_combined": {
+        "trades": 109,
+        "win_rate_pct": 54.13,
+        "gross_return_pct": 45.65,
+        "net_return_pct": 41.56,
+        "expectancy_pct": 3.5239,
+        "expectancy_ci_95": [
+          0.487,
+          7.2706
+        ],
+        "profit_factor": 2.089,
+        "max_drawdown_pct": 7.03,
+        "sharpe_ratio": 2.16,
+        "sortino_ratio": 7.05,
+        "top2_profit_share": 0.4576,
+        "total_costs_inr": 40895.41
+      },
+      "accepted": false,
+      "fail_reasons": [
+        "Final Test expectancy -2.5648% <= 0"
+      ]
+    },
+    {
+      "variant_id": "R_XSEC_RS_MONTHLY_V3",
+      "family": "Cross_Sectional_RS",
+      "params": {
+        "rebalance_days": 21,
+        "top_n": 10,
+        "exit_rank": 15,
+        "lookback": 126,
+        "exit_on_bear": true
+      },
+      "train": {
+        "trades": 162,
+        "win_rate_pct": 49.38,
+        "gross_return_pct": 123.75,
+        "net_return_pct": 116.82,
+        "expectancy_pct": 6.9285,
+        "expectancy_ci_95": [
+          1.5906,
+          14.7491
+        ],
+        "profit_factor": 2.037,
+        "max_drawdown_pct": 28.3,
+        "sharpe_ratio": 2.03,
+        "sortino_ratio": 6.48,
+        "top2_profit_share": 0.5102,
+        "total_costs_inr": 69303.39
+      },
+      "validation": {
+        "trades": 49,
+        "win_rate_pct": 46.94,
+        "gross_return_pct": 32.42,
+        "net_return_pct": 30.67,
+        "expectancy_pct": 6.1676,
+        "expectancy_ci_95": [
+          -0.3692,
+          16.851
+        ],
+        "profit_factor": 3.046,
+        "max_drawdown_pct": 3.29,
+        "sharpe_ratio": 1.33,
+        "sortino_ratio": 10.92,
+        "top2_profit_share": 0.8228,
+        "total_costs_inr": 17551.51
+      },
+      "test": {
+        "trades": 39,
+        "win_rate_pct": 38.46,
+        "gross_return_pct": 4.54,
+        "net_return_pct": 3.27,
+        "expectancy_pct": 0.8456,
+        "expectancy_ci_95": [
+          -4.9703,
+          7.5833
+        ],
+        "profit_factor": 1.152,
+        "max_drawdown_pct": 11.61,
+        "sharpe_ratio": 0.26,
+        "sortino_ratio": 0.78,
+        "top2_profit_share": 4.0934,
+        "total_costs_inr": 12652.36
+      },
+      "oos_combined": {
+        "trades": 105,
+        "win_rate_pct": 50.48,
+        "gross_return_pct": 67.76,
+        "net_return_pct": 63.6,
+        "expectancy_pct": 5.0868,
+        "expectancy_ci_95": [
+          1.4749,
+          9.5576
+        ],
+        "profit_factor": 2.614,
+        "max_drawdown_pct": 5.34,
+        "sharpe_ratio": 2.4,
+        "sortino_ratio": 10.35,
+        "top2_profit_share": 0.4235,
+        "total_costs_inr": 41633.85
+      },
+      "accepted": true,
+      "fail_reasons": []
+    },
+    {
+      "variant_id": "R_XSEC_RS_MONTHLY_CONT_V4",
+      "family": "Cross_Sectional_RS",
+      "params": {
+        "rebalance_days": 21,
+        "top_n": 10,
+        "exit_rank": 20,
+        "lookback": 126,
+        "exit_on_bear": false
+      },
+      "train": {
+        "trades": 150,
+        "win_rate_pct": 49.33,
+        "gross_return_pct": 141.44,
+        "net_return_pct": 134.72,
+        "expectancy_pct": 8.2217,
+        "expectancy_ci_95": [
+          1.6305,
+          15.9601
+        ],
+        "profit_factor": 2.284,
+        "max_drawdown_pct": 24.31,
+        "sharpe_ratio": 2.24,
+        "sortino_ratio": 7.2,
+        "top2_profit_share": 0.4587,
+        "total_costs_inr": 67169.32
+      },
+      "validation": {
+        "trades": 49,
+        "win_rate_pct": 42.86,
+        "gross_return_pct": 27.92,
+        "net_return_pct": 26.19,
+        "expectancy_pct": 5.3082,
+        "expectancy_ci_95": [
+          -0.9954,
+          15.163
+        ],
+        "profit_factor": 2.627,
+        "max_drawdown_pct": 4.13,
+        "sharpe_ratio": 1.14,
+        "sortino_ratio": 9.59,
+        "top2_profit_share": 0.9413,
+        "total_costs_inr": 17298.64
+      },
+      "test": {
+        "trades": 36,
+        "win_rate_pct": 36.11,
+        "gross_return_pct": 22.52,
+        "net_return_pct": 21.25,
+        "expectancy_pct": 5.7303,
+        "expectancy_ci_95": [
+          -2.8306,
+          16.4439
+        ],
+        "profit_factor": 2.015,
+        "max_drawdown_pct": 9.77,
+        "sharpe_ratio": 1.19,
+        "sortino_ratio": 4.79,
+        "top2_profit_share": 0.9219,
+        "total_costs_inr": 12684.66
+      },
+      "oos_combined": {
+        "trades": 96,
+        "win_rate_pct": 38.54,
+        "gross_return_pct": 78.8,
+        "net_return_pct": 75.1,
+        "expectancy_pct": 7.016,
+        "expectancy_ci_95": [
+          0.8139,
+          14.4466
+        ],
+        "profit_factor": 2.591,
+        "max_drawdown_pct": 10.93,
+        "sharpe_ratio": 1.93,
+        "sortino_ratio": 11.45,
+        "top2_profit_share": 0.5487,
+        "total_costs_inr": 37003.11
+      },
+      "accepted": false,
+      "fail_reasons": [
+        "OOS trades 96 < 100"
+      ]
+    }
+  ]
+}

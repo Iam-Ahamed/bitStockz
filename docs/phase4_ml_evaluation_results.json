@@ -1,0 +1,183 @@
+{
+  "generated_at": "2026-12-27T14:05:30.252344+05:30",
+  "dataset_sizes": {
+    "train": 610,
+    "validation": 157,
+    "test": 125
+  },
+  "test_classification_metrics": {
+    "roc_auc": 0.5368,
+    "precision_at_0_50": 0.0,
+    "recall_at_0_50": 0.0,
+    "brier_score": 0.2416,
+    "brier_skill_pct": -0.65,
+    "log_loss": 0.6762,
+    "ece_5bin": 0.046,
+    "base_rate": 0.4,
+    "calibration_bins": [
+      {
+        "pred": 0.4131,
+        "actual": 0.36
+      },
+      {
+        "pred": 0.4305,
+        "actual": 0.32
+      },
+      {
+        "pred": 0.4407,
+        "actual": 0.4
+      },
+      {
+        "pred": 0.4512,
+        "actual": 0.44
+      },
+      {
+        "pred": 0.4658,
+        "actual": 0.48
+      }
+    ]
+  },
+  "untouched_test_comparison": {
+    "1_deterministic_baseline": {
+      "trades": 35,
+      "win_rate_pct": 37.14,
+      "gross_return_pct": -1.83,
+      "net_return_pct": -3.0,
+      "expectancy_pct": -0.8523,
+      "expectancy_ci_95": [
+        -6.8229,
+        6.5971
+      ],
+      "profit_factor": 0.877,
+      "max_drawdown_pct": 12.66,
+      "sharpe_ratio": -0.24,
+      "sortino_ratio": -0.73,
+      "top2_profit_share": 0.0,
+      "total_costs_inr": 11721.39
+    },
+    "2_rule_filter_atr_rsi": {
+      "trades": 33,
+      "win_rate_pct": 45.45,
+      "gross_return_pct": 0.21,
+      "net_return_pct": -0.9,
+      "expectancy_pct": -0.2208,
+      "expectancy_ci_95": [
+        -5.2991,
+        6.26
+      ],
+      "profit_factor": 0.951,
+      "max_drawdown_pct": 8.9,
+      "sharpe_ratio": -0.07,
+      "sortino_ratio": -0.22,
+      "top2_profit_share": 0.0,
+      "total_costs_inr": 11136.14
+    },
+    "3_ml_filtered_p50": {
+      "trades": 0,
+      "win_rate_pct": 0.0,
+      "gross_return_pct": 0.0,
+      "net_return_pct": 0.0,
+      "expectancy_pct": 0.0,
+      "expectancy_ci_95": [
+        0.0,
+        0.0
+      ],
+      "profit_factor": 0.0,
+      "max_drawdown_pct": 0.0,
+      "sharpe_ratio": 0.0,
+      "sortino_ratio": 0.0,
+      "top2_profit_share": 0.0,
+      "total_costs_inr": 0.0
+    },
+    "4_ml_prob_ranked": {
+      "trades": 36,
+      "win_rate_pct": 44.44,
+      "gross_return_pct": -4.51,
+      "net_return_pct": -5.71,
+      "expectancy_pct": -1.5314,
+      "expectancy_ci_95": [
+        -4.7053,
+        1.9002
+      ],
+      "profit_factor": 0.664,
+      "max_drawdown_pct": 11.58,
+      "sharpe_ratio": -0.87,
+      "sortino_ratio": -1.35,
+      "top2_profit_share": 0.0,
+      "total_costs_inr": 11969.98
+    }
+  },
+  "oos_2025_2026_comparison": {
+    "1_deterministic_baseline": {
+      "trades": 66,
+      "win_rate_pct": 40.91,
+      "gross_return_pct": -5.29,
+      "net_return_pct": -7.49,
+      "expectancy_pct": -1.134,
+      "expectancy_ci_95": [
+        -4.9582,
+        3.3287
+      ],
+      "profit_factor": 0.812,
+      "max_drawdown_pct": 19.36,
+      "sharpe_ratio": -0.52,
+      "sortino_ratio": -0.99,
+      "top2_profit_share": 0.0,
+      "total_costs_inr": 22071.95
+    },
+    "2_rule_filter_atr_rsi": {
+      "trades": 63,
+      "win_rate_pct": 46.03,
+      "gross_return_pct": 0.43,
+      "net_return_pct": -1.69,
+      "expectancy_pct": -0.2531,
+      "expectancy_ci_95": [
+        -3.7564,
+        3.8021
+      ],
+      "profit_factor": 0.944,
+      "max_drawdown_pct": 12.1,
+      "sharpe_ratio": -0.13,
+      "sortino_ratio": -0.22,
+      "top2_profit_share": 0.0,
+      "total_costs_inr": 21238.94
+    },
+    "3_ml_filtered_p50": {
+      "trades": 0,
+      "win_rate_pct": 0.0,
+      "gross_return_pct": 0.0,
+      "net_return_pct": 0.0,
+      "expectancy_pct": 0.0,
+      "expectancy_ci_95": [
+        0.0,
+        0.0
+      ],
+      "profit_factor": 0.0,
+      "max_drawdown_pct": 0.0,
+      "sharpe_ratio": 0.0,
+      "sortino_ratio": 0.0,
+      "top2_profit_share": 0.0,
+      "total_costs_inr": 0.0
+    },
+    "4_ml_prob_ranked": {
+      "trades": 68,
+      "win_rate_pct": 45.59,
+      "gross_return_pct": -2.95,
+      "net_return_pct": -5.24,
+      "expectancy_pct": -0.7388,
+      "expectancy_ci_95": [
+        -2.912,
+        1.5936
+      ],
+      "profit_factor": 0.806,
+      "max_drawdown_pct": 14.56,
+      "sharpe_ratio": -0.64,
+      "sortino_ratio": -0.98,
+      "top2_profit_share": 0.0,
+      "total_costs_inr": 22864.05
+    }
+  },
+  "ml_improves_baseline": false,
+  "probability_reliable": false,
+  "ml_probability_display_policy": "NULL (return None \u2014 insufficient discrimination/calibration)"
+}

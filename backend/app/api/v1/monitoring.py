@@ -243,3 +243,24 @@ async def get_strategy_health_status() -> Dict[str, Any]:
 async def trigger_daily_strategy_health_check(_: str = Depends(require_auth)) -> Dict[str, Any]:
     """Execute daily rolling 30-trade outcome verification & auto-disable job on demand."""
     return await get_shared_automation_service().run_daily_strategy_health_check()
+
+
+@router.get("/forward-test")
+async def get_forward_testing_dashboard() -> Dict[str, Any]:
+    """Return Phase 5 3-month forward paper-testing dashboard metrics from isolated forward-test state."""
+    from app.services.forward_test_service import get_shared_forward_test_service
+
+    return await asyncio.to_thread(get_shared_forward_test_service().get_dashboard)
+
+
+@router.post("/forward-test/run")
+async def trigger_forward_test_step(
+    run_date: Optional[str] = None,
+    _: str = Depends(require_auth),
+) -> Dict[str, Any]:
+    """Execute one idempotent Phase 5 forward paper-test step (supports missed-run recovery by date)."""
+    from datetime import date
+    from app.services.forward_test_service import get_shared_forward_test_service
+
+    parsed_dt = date.fromisoformat(run_date[:10]) if run_date else None
+    return await asyncio.to_thread(get_shared_forward_test_service().run_daily_step, parsed_dt)

@@ -242,3 +242,26 @@ def scheduled_outcome_evaluation() -> dict:
     except Exception as exc:
         logger.error("scheduled_outcome_evaluation_failed", error=str(exc))
         return {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}
+
+
+@celery_app.task(name="app.workers.tasks.scheduled_forward_test_daily")
+def scheduled_forward_test_daily() -> dict:
+    """Execute idempotent Phase 5 EOD forward paper-test step for frozen R_XSEC_RS_MONTHLY_V3."""
+    from app.services.forward_test_service import get_shared_forward_test_service
+
+    try:
+        svc = get_shared_forward_test_service()
+        meta_refresh = svc.refresh_daily_market_metadata()
+        res = svc.run_daily_step()
+        res["market_metadata_refresh"] = meta_refresh
+        logger.info(
+            "scheduled_forward_test_daily_completed",
+            run_date=res.get("run_date"),
+            status=res.get("status"),
+            fills=res.get("fills_executed"),
+            signals=res.get("signals_generated"),
+        )
+        return res
+    except Exception as exc:
+        logger.error("scheduled_forward_test_daily_failed", error=str(exc))
+        return {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}

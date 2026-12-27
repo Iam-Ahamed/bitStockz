@@ -71,6 +71,7 @@ export function MonitoringOpsView({
   const effectivePrefs: Partial<AlertPreferences> = { ...preferences, ...prefDraft };
 
   const [strategyHealth, setStrategyHealth] = useState<Record<string, unknown> | null>(null);
+  const [forwardTest, setForwardTest] = useState<Record<string, unknown> | null>(null);
   const [healthBusy, setHealthBusy] = useState<string | null>(null);
   const [maintMsg, setMaintMsg] = useState<string | null>(null);
   const [trainArch, setTrainArch] = useState("lstm");
@@ -81,6 +82,11 @@ export function MonitoringOpsView({
       setStrategyHealth(await quantApi.getStrategyHealth());
     } catch {
       setStrategyHealth(null);
+    }
+    try {
+      setForwardTest(await quantApi.getForwardTestDashboard());
+    } catch {
+      setForwardTest(null);
     }
   }, []);
 
@@ -1026,6 +1032,69 @@ export function MonitoringOpsView({
           )}
         </div>
       </div>
+
+      {/* Phase 5 Forward Paper-Test (R_XSEC_RS_MONTHLY_V3 — PROVISIONAL) */}
+      {forwardTest && (
+        <div className="rounded-lg border border-slate-800/90 bg-[#0f1623] p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div className="flex items-center gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                Phase 5 Forward Paper-Test ({String((forwardTest.frozen_config as Record<string, unknown> | undefined)?.strategy_id ?? "R_XSEC_RS_MONTHLY_V3")})
+              </h3>
+              <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
+                {String(forwardTest.status ?? "PROVISIONAL")}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2 font-mono text-[10px] text-slate-400">
+              <span>Signals: {String(forwardTest.total_signals ?? 0)}</span>
+              <span>Open: {String(forwardTest.open_positions_count ?? 0)}</span>
+              <span>Closed: {String(forwardTest.completed_trades ?? 0)}</span>
+              <span>Blocked Splits: {String(forwardTest.blocked_split_signals_count ?? 0)}</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {[
+              {
+                title: "OOS Combined (Val + Test)",
+                data: (forwardTest.backtest_expectations_oos as Record<string, unknown> | undefined) ?? {},
+              },
+              {
+                title: "Test period (previously seen in Phase 3)",
+                data: (forwardTest.backtest_expectations_test as Record<string, unknown> | undefined) ?? {},
+              },
+            ].map(({ title, data }) => (
+              <div key={title} className="rounded border border-slate-800/80 bg-slate-950/50 p-3 text-[11px]">
+                <div className="mb-2 flex items-center justify-between border-b border-slate-800/70 pb-1">
+                  <span className="font-semibold text-slate-200">{title}</span>
+                  <span className="font-mono text-[10px] text-slate-400">{String(data.window ?? "—")}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[11px]">
+                  <span className="text-slate-400">Trades: <strong className="text-slate-200">{String(data.trades ?? "—")}</strong></span>
+                  <span className="text-slate-400">Win Rate: <strong className="text-slate-200">{data.win_rate_pct != null ? `${data.win_rate_pct}%` : "—"}</strong></span>
+                  <span className="text-slate-400">Profit Factor: <strong className="text-slate-200">{String(data.profit_factor ?? "—")}</strong></span>
+                  <span className="text-slate-400">Expectancy: <strong className="text-slate-200">{data.net_expectancy_pct != null ? `${data.net_expectancy_pct}%` : "—"}</strong></span>
+                  <span className="text-slate-400">Net Return: <strong className="text-slate-200">{data.net_return_pct != null ? `${data.net_return_pct}%` : "—"}</strong></span>
+                  <span className="text-slate-400">
+                    {data.daily_mtm_max_drawdown_pct != null ? "MTM Max DD: " : "Max DD: "}
+                    <strong className="text-slate-200">
+                      {data.daily_mtm_max_drawdown_pct != null
+                        ? `${data.daily_mtm_max_drawdown_pct}%`
+                        : data.max_drawdown_pct != null
+                        ? `${data.max_drawdown_pct}%`
+                        : "—"}
+                    </strong>
+                  </span>
+                  {data.avg_capital_invested_pct != null && (
+                    <span className="text-slate-400">Avg Invested: <strong className="text-slate-200">{String(data.avg_capital_invested_pct)}%</strong></span>
+                  )}
+                  <span className="text-slate-400">Sharpe: <strong className="text-slate-200">{String(data.sharpe_ratio ?? "—")}</strong></span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Complete Worker & Refresh Execution Logs */}
       {status && (

@@ -176,7 +176,7 @@ export function SignalDetailPanel({
             {onExecutePaperTrade && signal.action !== "WAIT" && rp.approved && rp.entry_price > 0 ? (
               <button
                 type="button"
-                onClick={() => onExecutePaperTrade(Math.max(1, calcQty || rp.suggested_quantity || 1))}
+                onClick={() => onExecutePaperTrade(Math.max(1, serverAudit?.sizing.final_quantity ?? rp.suggested_quantity ?? calcQty ?? 1))}
                 className="rounded border border-gain/40 bg-gain/15 px-2 py-0.5 text-[10px] font-medium text-gain hover:bg-gain/25"
               >
                 Practice trade (paper)

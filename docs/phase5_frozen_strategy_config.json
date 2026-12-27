@@ -1,0 +1,50 @@
+{
+  "version": "1.1.0",
+  "frozen_at": "2026-12-27T18:55:00+05:30",
+  "strategy_id": "R_XSEC_RS_MONTHLY_V3",
+  "status": "PROVISIONAL",
+  "cash_constraint": "no_negative_cash",
+  "family": "Cross_Sectional_RS",
+  "horizon": "swing",
+  "universe": "NIFTY500",
+  "auto_trading_enabled": false,
+  "ml_enabled": false,
+  "model_version": null,
+  "probability_display_policy": "NULL",
+  "promotion_eligible": false,
+  "forward_test_duration_days": 90,
+  "parameters": {
+    "rebalance_days": 21,
+    "top_n": 10,
+    "exit_rank": 15,
+    "lookback": 126,
+    "exit_on_bear": true,
+    "benchmark_filter": "NIFTY500 > SMA(200)",
+    "stock_filter": "close > SMA(200) AND close > SMA(50)",
+    "execution": "next_bar_open",
+    "cost_mode": "DELIVERY"
+  },
+  "backtest_expectations_oos": {
+    "window": "2025-01-20 to 2026-12-24",
+    "trades": 105,
+    "win_rate_pct": 50.48,
+    "profit_factor": 2.61,
+    "net_expectancy_pct": 5.09,
+    "net_return_pct": 63.60,
+    "max_drawdown_pct": 5.34,
+    "sharpe_ratio": 2.40
+  },
+  "backtest_expectations_test": {
+    "window": "2026-01-26 to 2026-12-24",
+    "trades": 39,
+    "win_rate_pct": 38.46,
+    "profit_factor": 1.15,
+    "net_expectancy_pct": 0.85,
+    "net_return_pct": 3.27,
+    "max_drawdown_pct": 11.61,
+    "daily_mtm_max_drawdown_pct": 11.33,
+    "avg_capital_invested_pct": 42.63,
+    "max_capital_invested_pct": 99.81,
+    "sharpe_ratio": 0.26
+  }
+}

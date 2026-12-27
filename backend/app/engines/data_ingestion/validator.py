@@ -258,3 +258,181 @@ class MarketDataValidator:
                 if "volume" in work.columns:
                     work.loc[mask, "volume"] = (work.loc[mask, "volume"] / factor).round().astype("int64")
         return work
+
+    @staticmethod
+    def detect_unadjusted_jumps(
+        df: pd.DataFrame,
+        threshold_pct: float = 38.0,
+    ) -> List[str]:
+        """Detect extreme overnight close-to-close jumps indicative of unadjusted splits/bonuses."""
+        if df is None or len(df) < 2 or "close" not in df.columns:
+            return []
+        closes = pd.to_numeric(df["close"], errors="coerce").dropna()
+        if len(closes) < 2:
+            return []
+        pct_chg = closes.pct_change().abs() * 100.0
+        flagged = closes.index[pct_chg >= threshold_pct]
+        return [str(ts.date()) if hasattr(ts, "date") else str(ts)[:10] for ts in flagged]
+
+    @staticmethod
+    def separate_adjusted_and_executable(
+        raw_df: pd.DataFrame,
+        adj_df: Optional[pd.DataFrame] = None,
+    ) -> pd.DataFrame:
+        """Return DataFrame with corporate-action-adjusted analysis OHLCV and unadjusted executable OHLC.
+
+        ``open, high, low, close, volume`` hold the corporate-action-adjusted series for
+        indicator/signal computation; ``exec_open, exec_high, exec_low, exec_close`` hold
+        the split-unadjusted historical prices for realistic trade execution & sizing.
+        """
+        if raw_df is None or raw_df.empty:
+            return pd.DataFrame()
+        base = raw_df.copy()
+        base.columns = [str(c).lower() for c in base.columns]
+        splits = (
+            pd.to_numeric(base["stock splits"], errors="coerce").fillna(0.0)
+            if "stock splits" in base.columns
+            else pd.Series(0.0, index=base.index)
+        )
+        dividends = (
+            pd.to_numeric(base["dividends"], errors="coerce").fillna(0.0)
+            if "dividends" in base.columns
+            else pd.Series(0.0, index=base.index)
+        )
+
+        # Reconstruct split-unadjusted executable prices from split-adjusted raw OHLC
+        # by multiplying bars strictly prior to each split ex-date by the split ratio.
+        exec_open = pd.to_numeric(base["open"], errors="coerce").copy()
+        exec_high = pd.to_numeric(base["high"], errors="coerce").copy()
+        exec_low = pd.to_numeric(base["low"], errors="coerce").copy()
+        exec_close = pd.to_numeric(base["close"], errors="coerce").copy()
+
+        split_events = splits[splits > 0]
+        for ex_ts, ratio in split_events.items():
+            if ratio > 0 and ratio != 1.0:
+                prior_mask = base.index < ex_ts
+                exec_open.loc[prior_mask] *= float(ratio)
+                exec_high.loc[prior_mask] *= float(ratio)
+                exec_low.loc[prior_mask] *= float(ratio)
+                exec_close.loc[prior_mask] *= float(ratio)
+
+        if adj_df is not None and not adj_df.empty:
+            adj = adj_df.copy()
+            adj.columns = [str(c).lower() for c in adj.columns]
+            adj = adj.reindex(base.index)
+            out = pd.DataFrame(
+                {
+                    "open": pd.to_numeric(adj["open"], errors="coerce").fillna(base["open"]),
+                    "high": pd.to_numeric(adj["high"], errors="coerce").fillna(base["high"]),
+                    "low": pd.to_numeric(adj["low"], errors="coerce").fillna(base["low"]),
+                    "close": pd.to_numeric(adj["close"], errors="coerce").fillna(base["close"]),
+                    "volume": pd.to_numeric(base["volume"], errors="coerce").fillna(0).astype("int64"),
+                    "exec_open": exec_open,
+                    "exec_high": exec_high,
+                    "exec_low": exec_low,
+                    "exec_close": exec_close,
+                    "split_factor": splits,
+                    "dividend": dividends,
+                },
+                index=base.index,
+            )
+        else:
+            out = pd.DataFrame(
+                {
+                    "open": pd.to_numeric(base["open"], errors="coerce"),
+                    "high": pd.to_numeric(base["high"], errors="coerce"),
+                    "low": pd.to_numeric(base["low"], errors="coerce"),
+                    "close": pd.to_numeric(base["close"], errors="coerce"),
+                    "volume": pd.to_numeric(base["volume"], errors="coerce").fillna(0).astype("int64"),
+                    "exec_open": exec_open,
+                    "exec_high": exec_high,
+                    "exec_low": exec_low,
+                    "exec_close": exec_close,
+                    "split_factor": splits,
+                    "dividend": dividends,
+                },
+                index=base.index,
+            )
+        return out
+
+    def assess_instrument_quality(
+        self,
+        symbol: str,
+        df: pd.DataFrame,
+        exchange: str = "NSE",
+        data_source: str = "yfinance",
+        corporate_action_status: str = "SPLIT_AND_DIVIDEND_ADJUSTED",
+        corporate_actions_count: int = 0,
+        min_bars: int = 250,
+        is_index: bool = False,
+    ) -> Dict[str, Any]:
+        """Validate daily OHLCV history and return a structured per-instrument quality record."""
+        report = self.validate(df, min_bars=min_bars, timeframe="1d", enforce_freshness=False)
+        cleaned = report.cleaned_df
+
+        if cleaned.empty:
+            return {
+                "symbol": symbol,
+                "exchange": exchange,
+                "data_source": data_source,
+                "first_date": None,
+                "last_date": None,
+                "observations": 0,
+                "expected_sessions": 0,
+                "missing_observations": 0,
+                "duplicate_records": report.duplicate_rows_removed,
+                "dropped_invalid_ohlc": report.dropped_rows,
+                "abnormal_volume_bars": 0,
+                "suspended_zero_vol_bars": 0,
+                "corporate_action_status": corporate_action_status,
+                "corporate_actions_count": corporate_actions_count,
+                "unadjusted_jump_flags": [],
+                "quality_status": "FAIL",
+                "notes": "; ".join(report.warnings) if report.warnings else "Empty dataset",
+            }
+
+        first_dt = cleaned.index[0].date()
+        last_dt = cleaned.index[-1].date()
+        obs = int(len(cleaned))
+        expected_sessions = int(NSETradingCalendar.count_trading_days_between(first_dt, last_dt))
+        missing_obs = max(0, expected_sessions - obs)
+        zero_vol = int((cleaned["volume"] == 0).sum()) if "volume" in cleaned.columns else 0
+        jump_flags = self.detect_unadjusted_jumps(cleaned, threshold_pct=float(self.settings.CORPORATE_ACTION_UNADJUSTED_JUMP_PCT))
+
+        notes = list(report.warnings)
+        if not is_index and zero_vol > 0:
+            notes.append(f"{zero_vol} zero-volume bar(s) (possible suspension/illiquidity)")
+        if jump_flags:
+            notes.append(f"{len(jump_flags)} >= {self.settings.CORPORATE_ACTION_UNADJUSTED_JUMP_PCT:.0f}% jump(s): {jump_flags[:3]}")
+
+        if not report.passed or obs < min_bars:
+            status = "FAIL"
+        elif (
+            jump_flags
+            or missing_obs > max(15, int(0.03 * max(expected_sessions, 1)))
+            or report.dropped_rows > 5
+            or (not is_index and zero_vol > 10)
+        ):
+            status = "WARN"
+        else:
+            status = "PASS"
+
+        return {
+            "symbol": symbol,
+            "exchange": exchange,
+            "data_source": data_source,
+            "first_date": first_dt.isoformat(),
+            "last_date": last_dt.isoformat(),
+            "observations": obs,
+            "expected_sessions": expected_sessions,
+            "missing_observations": missing_obs,
+            "duplicate_records": int(report.duplicate_rows_removed),
+            "dropped_invalid_ohlc": int(report.dropped_rows),
+            "abnormal_volume_bars": int(report.abnormal_volume_bars),
+            "suspended_zero_vol_bars": zero_vol,
+            "corporate_action_status": corporate_action_status,
+            "corporate_actions_count": int(corporate_actions_count),
+            "unadjusted_jump_flags": jump_flags,
+            "quality_status": status,
+            "notes": "; ".join(notes),
+        }

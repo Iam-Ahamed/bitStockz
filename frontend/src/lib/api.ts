@@ -437,6 +437,8 @@ export const quantApi = {
     ),
   getStrategyHealth: () =>
     requestJson<Record<string, unknown>>("/monitoring/strategy-health"),
+  getForwardTestDashboard: () =>
+    requestJson<Record<string, unknown>>("/monitoring/forward-test"),
   runStrategyHealthCheck: () =>
     requestJson<Record<string, unknown>>("/monitoring/strategy-health/run", { method: "POST" }),
   syncBhavcopy: (calendarDays = 30) =>
