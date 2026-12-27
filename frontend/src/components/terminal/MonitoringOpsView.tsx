@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { HelpTip } from "./HelpTip";
-import { fmtDateTime, friendlyRegime } from "@/lib/format";
+import { fmtDateTime, friendlyRegime, sanitizeUiError } from "@/lib/format";
 import { quantApi } from "@/lib/api";
 import type {
   AlertPreferences,
@@ -925,7 +925,7 @@ export function MonitoringOpsView({
               <div className="max-h-24 space-y-1 overflow-y-auto font-mono text-[10px] text-rose-200">
                 {mlops.last_errors.slice(0, 5).map((err, idx) => (
                   <div key={idx}>
-                    [{err.operation}] {err.error}
+                    [{err.operation}] {sanitizeUiError(err.error)}
                   </div>
                 ))}
               </div>

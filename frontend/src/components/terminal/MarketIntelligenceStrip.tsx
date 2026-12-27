@@ -1,8 +1,19 @@
 "use client";
 
 import type { MarketOverview } from "@/types/market";
-import { fmtAge, fmtIndex, fmtPct, friendlyRegime, friendlySession, friendlyVixLabel, humanize, toneOf, toneText } from "@/lib/format";
-import { HelpTip } from "./HelpTip";
+import {
+  fmtAge,
+  fmtIndex,
+  fmtPct,
+  friendlyRegime,
+  friendlySession,
+  humanize,
+  toneArrow,
+  toneOf,
+  toneText,
+} from "@/lib/format";
+import { GLOSSARY } from "@/lib/glossary";
+import { TermTip } from "./TermTip";
 
 interface MarketIntelligenceStripProps {
   overview: MarketOverview | null;
@@ -17,20 +28,13 @@ function sessionDot(status: string): string {
   return "bg-warn";
 }
 
+/** Slim top tape. Renders nothing when overview isn't loaded instead of stuck shimmer bars. */
 export function MarketIntelligenceStrip({
   overview,
   lastUpdated,
   dataAgeSeconds,
 }: MarketIntelligenceStripProps) {
-  if (!overview) {
-    return (
-      <div className="flex h-10 items-center gap-6 border-b border-line bg-panel px-5" aria-busy="true">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-3 w-32 animate-pulse rounded bg-raised" />
-        ))}
-      </div>
-    );
-  }
+  if (!overview) return null;
 
   const regimeTone = overview.regime.includes("BULL")
     ? "bg-gain/12 text-gain"
@@ -38,88 +42,58 @@ export function MarketIntelligenceStrip({
       ? "bg-loss/12 text-loss"
       : "bg-accent/12 text-accent";
 
-  const vixTone = toneOf(
-    overview.india_vix_change_pct === null ? null : -overview.india_vix_change_pct
-  );
-
   return (
-    <div className="border-b border-line bg-panel">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-2 text-xs lg:px-5">
-        {/* Index tape */}
-        <div className="no-scrollbar flex items-center gap-5 overflow-x-auto whitespace-nowrap">
-          {overview.benchmarks.slice(0, 5).map((b) => (
-            <div key={b.symbol} className="flex items-baseline gap-2">
+    <div className="border-b border-line bg-panel/80">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-3 py-1.5 text-xs sm:px-5">
+        <div className="no-scrollbar flex items-center gap-4 overflow-x-auto whitespace-nowrap">
+          {overview.benchmarks.slice(0, 4).map((b) => (
+            <div key={b.symbol} className="flex items-baseline gap-1.5">
               <span className="text-ink-3">{b.name}</span>
               <span className="num font-medium text-ink">
                 {b.last_price ? fmtIndex(b.last_price) : "—"}
               </span>
-              <span className={`num ${toneText[toneOf(b.change_pct)]}`}>{fmtPct(b.change_pct)}</span>
+              <span className={`num ${toneText[toneOf(b.change_pct)]}`}>
+                {toneArrow(b.change_pct)} {fmtPct(b.change_pct)}
+              </span>
             </div>
           ))}
         </div>
 
-        <span className="h-4 w-px shrink-0 bg-line" />
-
-        {/* Context */}
-        <div className="no-scrollbar ml-auto flex flex-wrap items-center gap-x-5 gap-y-1.5 whitespace-nowrap">
+        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 whitespace-nowrap">
           <span className="flex items-center gap-1.5 text-ink">
-            <span className={`h-2 w-2 rounded-full ${sessionDot(overview.market_status)}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${sessionDot(overview.market_status)}`} />
             {humanize(overview.market_status)}
+            <span className="hidden text-ink-3 md:inline">· {friendlySession(overview.ict_killzone)}</span>
           </span>
 
-          <span className="flex items-center gap-1.5" title="Active market session window">
-            <span className="text-ink-3">Market window</span>
-            <span className="text-ink">{friendlySession(overview.ict_killzone)}</span>
-            <HelpTip text="Time of day when buying and selling are usually most active." />
-          </span>
-
-          <span className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ${regimeTone}`}>
+          <span className={`hidden rounded-full px-2 py-px text-[11px] font-medium sm:inline ${regimeTone}`}>
             {friendlyRegime(overview.regime)}
           </span>
 
-          <span className="flex items-baseline gap-1.5">
-            <span className="text-ink-3">Fear (VIX)</span>
-            <span className="num text-ink">
-              {overview.india_vix !== null ? overview.india_vix.toFixed(2) : "—"}
+          <span className="hidden items-center gap-1 text-ink-3 xl:inline-flex">
+            <span>VIX</span>
+            <span className="num font-medium text-ink">
+              {overview.india_vix !== null ? overview.india_vix.toFixed(1) : "—"}
             </span>
-            <span className="hidden text-ink-3 xl:inline">· {friendlyVixLabel(overview.india_vix)}</span>
-            {overview.india_vix_change_pct !== null && (
-              <span className={`num ${toneText[vixTone]}`}>
-                {fmtPct(overview.india_vix_change_pct)}
-              </span>
-            )}
+            <TermTip term={GLOSSARY.vix.term} text={GLOSSARY.vix.plain} />
           </span>
 
-          <span className="flex items-center gap-2">
-            <span className="text-ink-3">Rising stocks</span>
-            <span className="h-1.5 w-14 overflow-hidden rounded-full bg-loss/40">
-              <span
-                className="block h-full bg-gain"
-                style={{ width: `${Math.min(100, Math.max(0, overview.breadth_advancing_pct))}%` }}
-              />
+          <span className="text-ink-3">
+            Updated{" "}
+            <span className="num text-ink-2">
+              {dataAgeSeconds !== null
+                ? fmtAge(dataAgeSeconds)
+                : lastUpdated
+                  ? new Date(lastUpdated).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+                  : "—"}
             </span>
-            <span className="num text-ink">{overview.breadth_advancing_pct.toFixed(0)}%</span>
-            <HelpTip text="Share of stocks trading higher today. Above 60% means broad buying strength; below 40% means most stocks are falling." />
           </span>
-
-          <span className="flex items-baseline gap-1.5">
-            <span className="text-ink-3">Updated</span>
-            <span className="num text-ink-2">{fmtAge(dataAgeSeconds)}</span>
-          </span>
-
-          {lastUpdated && (
-            <span className="num hidden text-ink-3 2xl:inline">
-              {new Date(lastUpdated).toLocaleTimeString("en-IN")} IST
-            </span>
-          )}
         </div>
       </div>
 
       {overview.failed_provider_warnings.length > 0 && (
-        <div className="border-t border-warn/25 bg-warn/10 px-4 py-1.5 text-xs text-warn lg:px-5">
-          {overview.failed_provider_warnings.length === 1 ? "Data source issue" : "Data source issues"}
-          {": "}
-          {overview.failed_provider_warnings.join(" | ")}
+        <div className="border-t border-warn/25 bg-warn/10 px-3 py-1 text-xs text-warn sm:px-5">
+          Some market feeds had issues today. Showing the latest saved data.
         </div>
       )}
     </div>

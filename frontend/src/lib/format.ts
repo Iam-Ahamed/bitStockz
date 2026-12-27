@@ -27,8 +27,64 @@ export function humanize(value: string | null | undefined): string {
 }
 
 export function fmtPrice(n: number | null | undefined): string {
-  if (n === null || n === undefined) return "—";
+  if (n === null || n === undefined || Number.isNaN(n)) return "—";
   return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Indian compact rupee format: ₹10.00 lakh, ₹1.25 Cr, or ₹42,500 */
+export function fmtRupeesCompact(n: number | null | undefined): string {
+  if (n === null || n === undefined || Number.isNaN(n)) return "—";
+  const sign = n < 0 ? "-" : "";
+  const abs = Math.abs(n);
+  if (abs >= 1_00_00_000) return `${sign}₹${(abs / 1_00_00_000).toFixed(2)} Cr`;
+  if (abs >= 1_00_000) return `${sign}₹${(abs / 1_00_000).toFixed(2)} lakh`;
+  return `${sign}₹${abs.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+}
+
+/** Plain-English directional arrow symbol so colour is never the sole cue. */
+export function toneArrow(n: number | null | undefined): string {
+  if (n === null || n === undefined || Number.isNaN(n) || n === 0) return "—";
+  return n > 0 ? "▲" : "▼";
+}
+
+/**
+ * Strip raw database / network / traceback strings so users only see plain, safe messages.
+ * Never exposes DB usernames, hosts, ports, or SQLAlchemy/psycopg2 details in the UI.
+ */
+export function sanitizeUiError(raw: string | null | undefined): string {
+  if (!raw) return "Something went wrong. Please try again.";
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes("psycopg") ||
+    lower.includes("sqlalchemy") ||
+    lower.includes("operationalerror") ||
+    lower.includes("password authentication failed") ||
+    lower.includes("asyncpg") ||
+    lower.includes("port 5432") ||
+    lower.includes("bitstockz_app")
+  ) {
+    return "The local database isn't connected right now. File-based research views still work, and no real money is affected.";
+  }
+  if (
+    lower.includes("failed to fetch") ||
+    lower.includes("networkerror") ||
+    lower.includes("err_connection_refused")
+  ) {
+    return "Can't reach the local data server. Make sure the backend is running, then click Refresh.";
+  }
+  if (lower.includes("timeout")) {
+    return "The local data server took too long to respond. Please retry in a moment.";
+  }
+  return raw;
+}
+
+/** Non-advisory label for V3 paper-test actions. */
+export function friendlyV3Action(action: string | null | undefined): string {
+  const a = (action || "").toUpperCase();
+  if (a === "BUY") return "Paper-test buy";
+  if (a === "SELL" || a === "EXIT") return "Paper-test exit";
+  if (a === "WAIT" || a === "HOLD") return "Hold / wait";
+  return humanize(action);
 }
 
 export function fmtIndex(n: number | null | undefined): string {

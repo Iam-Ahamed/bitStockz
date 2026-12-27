@@ -88,6 +88,7 @@ vi.mock("@/lib/api", () => ({
     getComplianceStatus: vi.fn(async () => ({})),
     getAlertPreferences: vi.fn(async () => ({})),
     getMlopsMonitoring: vi.fn(async () => ({})),
+    getForwardTestDashboard: vi.fn(async () => ({ status: "PROVISIONAL" })),
   },
 }));
 
@@ -112,7 +113,11 @@ vi.mock("@/hooks/useSymbolWorkspace", () => ({
 
 vi.mock("@/components/terminal/TopBar", () => ({ TopBar: () => <div /> }));
 
-vi.mock("@/components/terminal/NavRail", () => ({ NavRail: () => <div />, MobileNav: () => <div /> }));
+vi.mock("@/components/terminal/NavRail", () => ({
+  NavRail: () => <div />,
+  MobileNav: () => <div />,
+  ADVANCED_SUB_ITEMS: [],
+}));
 vi.mock("@/components/terminal/StatusRibbon", () => ({ StatusRibbon: () => <div /> }));
 vi.mock("@/components/terminal/MarketIntelligenceStrip", () => ({ MarketIntelligenceStrip: () => <div /> }));
 vi.mock("@/components/terminal/MainDashboardView", () => ({

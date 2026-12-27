@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MainDashboardView } from "@/components/terminal/MainDashboardView";
 import { MarketIntelligenceStrip } from "@/components/terminal/MarketIntelligenceStrip";
-import { MobileNav, NavRail } from "@/components/terminal/NavRail";
+import { ADVANCED_SUB_ITEMS, MobileNav, NavRail } from "@/components/terminal/NavRail";
 import { Notices } from "@/components/terminal/Notices";
 import { MonitoringOpsView } from "@/components/terminal/MonitoringOpsView";
 import { PerformanceDashboardView } from "@/components/terminal/PerformanceDashboardView";
@@ -100,6 +100,7 @@ export default function QuantTerminalPage() {
   const [compliance, setCompliance] = useState<Record<string, unknown> | null>(null);
   const [alertPreferences, setAlertPreferences] = useState<AlertPreferences | null>(null);
   const [mlopsSummary, setMlopsSummary] = useState<MLOpsSummaryResponse | null>(null);
+  const [forwardTestData, setForwardTestData] = useState<Record<string, unknown> | null>(null);
 
   const [loadingScreener, setLoadingScreener] = useState(false);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
@@ -128,7 +129,7 @@ export default function QuantTerminalPage() {
   }, []);
 
   const loadBootstrap = useCallback(async () => {
-    const [, cats, saved] = await Promise.allSettled([
+    const [, cats, saved, ft] = await Promise.allSettled([
       loadMeta((ov) => {
         setFreshnessStatus((prev) =>
           prev === "DELAYED" || prev === "UNAVAILABLE" ? ov.freshness_status : prev
@@ -138,9 +139,11 @@ export default function QuantTerminalPage() {
       }),
       quantApi.getScreenerCategories(),
       quantApi.listSavedScreeners(),
+      quantApi.getForwardTestDashboard(),
     ]);
     if (cats.status === "fulfilled") setScreenerCategories(cats.value);
     if (saved.status === "fulfilled") setSavedScreeners(saved.value);
+    if (ft.status === "fulfilled") setForwardTestData(ft.value);
   }, [loadMeta, setDataSource, setFreshnessStatus, setLastUpdated]);
 
   const dashboardRequestId = useRef(0);
@@ -559,10 +562,39 @@ export default function QuantTerminalPage() {
 
       <Notices errorMsg={errorMsg} toastMsg={toastMsg} onDismissError={() => setErrorMsg(null)} />
 
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1920px] flex-1 p-4 lg:p-5">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 p-3 pb-24 sm:p-5 lg:pb-6">
+        {(activeTab === "performance" || activeTab === "research_lab" || activeTab === "monitoring") && (
+          <nav
+            aria-label="Advanced sections"
+            className="no-scrollbar mb-4 flex gap-1 overflow-x-auto rounded-xl border border-line bg-panel p-1"
+          >
+            {ADVANCED_SUB_ITEMS.map((sub) => {
+              const active = activeTab === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setActiveTab(sub.id)}
+                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                    active ? "bg-raised text-ink" : "text-ink-3 hover:text-ink"
+                  }`}
+                >
+                  {sub.label}
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
         {activeTab === "dashboard" && (
           <MainDashboardView
             dashboard={dashboardData}
+            forwardTest={forwardTestData}
+            health={health}
+            freshnessStatus={freshnessStatus}
+            lastUpdated={lastUpdated}
+            unackAlertsCount={monitoringStatus?.unacknowledged_alerts_count ?? 0}
             loading={loadingDashboard}
             horizonsLoading={loadingHorizons}
             signalsLoading={loadingSignals}

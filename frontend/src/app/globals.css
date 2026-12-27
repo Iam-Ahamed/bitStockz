@@ -1,12 +1,30 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------
-   bitStockz design tokens
-   Graphite surfaces, one periwinkle accent, teal-green / coral for
-   gain and loss, amber reserved for "caution" only.
+   bitStockz design tokens — Light & Dark mode
+   Calm slate surfaces, single indigo accent, accessible gain/loss/warn.
+   Follows device prefers-color-scheme by default, overridable via toggle.
 ------------------------------------------------------------------- */
-@theme {
-  /* Semantic tokens: use these in new code (bg-panel, text-ink-2, text-gain ...) */
+:root {
+  --color-canvas: #f5f7fa;
+  --color-panel: #ffffff;
+  --color-raised: #eef2f6;
+  --color-line: #dce3ec;
+  --color-ink: #131a23;
+  --color-ink-2: #3d4a5c;
+  --color-ink-3: #5f6f82;
+  --color-accent: #4459c7;
+  --color-gain: #137954;
+  --color-loss: #bf3630;
+  --color-warn: #9c6208;
+  --bg-glow-a: rgb(68 89 199 / 0.05);
+  --bg-glow-b: rgb(19 121 84 / 0.04);
+  --scrollbar-thumb: #c4ceda;
+  --scrollbar-thumb-hover: #9fb0c3;
+  color-scheme: light;
+}
+
+html.dark {
   --color-canvas: #0c1014;
   --color-panel: #12171d;
   --color-raised: #1a2027;
@@ -18,58 +36,39 @@
   --color-gain: #46d39a;
   --color-loss: #f77d76;
   --color-warn: #f0b45a;
-
-  /* Re-map the stock palettes so every existing view (including the ones
-     not rewritten yet) inherits the new look without per-file edits. */
-  --color-slate-50: #f4f6f8;
-  --color-slate-100: #e9edf1;
-  --color-slate-200: #d6dce3;
-  --color-slate-300: #b8c1cc;
-  --color-slate-400: #98a3b0;
-  --color-slate-500: #7d8896;
-  --color-slate-600: #4a5562;
-  --color-slate-700: #323c47;
-  --color-slate-800: #242c35;
-  --color-slate-900: #12171d;
-  --color-slate-950: #0c1014;
-
-  --color-sky-200: #cdd6ff;
-  --color-sky-300: #b3c1ff;
-  --color-sky-400: #8fa3ff;
-  --color-sky-500: #7088f2;
-  --color-sky-600: #5a70e0;
-  --color-sky-700: #4859b8;
-
-  --color-emerald-300: #7ee8bd;
-  --color-emerald-400: #46d39a;
-  --color-emerald-500: #2fb982;
-  --color-emerald-600: #249a6c;
-
-  --color-red-300: #ffaaa4;
-  --color-red-400: #f77d76;
-  --color-red-500: #e5574f;
-  --color-red-600: #c9443d;
-  --color-rose-300: #ffaaa4;
-  --color-rose-400: #f77d76;
-  --color-rose-500: #e5574f;
-  --color-rose-600: #c9443d;
+  --bg-glow-a: rgb(143 163 255 / 0.07);
+  --bg-glow-b: rgb(70 211 154 / 0.04);
+  --scrollbar-thumb: #323c47;
+  --scrollbar-thumb-hover: #4a5562;
+  color-scheme: dark;
 }
 
 @theme inline {
+  --color-canvas: var(--color-canvas);
+  --color-panel: var(--color-panel);
+  --color-raised: var(--color-raised);
+  --color-line: var(--color-line);
+  --color-ink: var(--color-ink);
+  --color-ink-2: var(--color-ink-2);
+  --color-ink-3: var(--color-ink-3);
+  --color-accent: var(--color-accent);
+  --color-gain: var(--color-gain);
+  --color-loss: var(--color-loss);
+  --color-warn: var(--color-warn);
+
   --font-sans: var(--font-ui), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-num), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 html {
-  color-scheme: dark;
   background-color: var(--color-canvas);
 }
 
 body {
   background-color: var(--color-canvas);
   background-image:
-    radial-gradient(900px 420px at 18% -10%, rgb(143 163 255 / 0.08), transparent 60%),
-    radial-gradient(760px 380px at 88% -8%, rgb(70 211 154 / 0.05), transparent 62%);
+    radial-gradient(900px 420px at 18% -10%, var(--bg-glow-a), transparent 60%),
+    radial-gradient(760px 380px at 88% -8%, var(--bg-glow-b), transparent 62%);
   background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -83,6 +82,10 @@ body {
   background-color: var(--color-panel);
   border: 1px solid var(--color-line);
   border-radius: 0.875rem;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.04);
+}
+
+html.dark .card-soft {
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px -18px rgb(0 0 0 / 0.7);
 }
 
@@ -91,7 +94,7 @@ body {
 }
 
 .card-hover:hover {
-  border-color: rgb(143 163 255 / 0.35);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
 }
 
 /* Numbers: always aligned in columns */
@@ -107,13 +110,13 @@ body {
 }
 
 ::selection {
-  background: rgb(143 163 255 / 0.28);
+  background: color-mix(in srgb, var(--color-accent) 26%, transparent);
 }
 
 /* Scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #323c47 transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 ::-webkit-scrollbar {
   width: 8px;
@@ -123,11 +126,11 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #323c47;
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #4a5562;
+  background: var(--scrollbar-thumb-hover);
 }
 
 .no-scrollbar {
@@ -148,51 +151,39 @@ body {
 }
 
 /* ------------------------------------------------------------------
-   Legacy bridge
-   Views not yet migrated still use hard-coded navy hex values.
-   Re-point them at the new surfaces. Delete this block once every
-   component uses bg-panel / bg-canvas / bg-raised.
+   Legacy bridge for views migrated in Steps 3–6
 ------------------------------------------------------------------- */
 .bg-\[\#0f1623\],
 .bg-\[\#0d131f\] {
   background-color: var(--color-panel);
 }
-.bg-\[\#0b0f17\] {
-  background-color: var(--color-canvas);
-}
+.bg-\[\#0b0f17\],
 .bg-\[\#0b1019\] {
   background-color: var(--color-canvas);
 }
 .bg-\[\#0b1019\]\/50 {
-  background-color: rgb(18 23 29 / 0.5);
+  background-color: color-mix(in srgb, var(--color-panel) 50%, transparent);
 }
 .bg-\[\#0b1019\]\/70 {
-  background-color: rgb(18 23 29 / 0.7);
+  background-color: color-mix(in srgb, var(--color-panel) 70%, transparent);
 }
 .bg-\[\#0b1019\]\/95 {
-  background-color: rgb(18 23 29 / 0.95);
+  background-color: color-mix(in srgb, var(--color-panel) 95%, transparent);
 }
 .bg-\[\#0b0f17\]\/60 {
-  background-color: rgb(12 16 20 / 0.6);
+  background-color: color-mix(in srgb, var(--color-canvas) 60%, transparent);
 }
 .bg-\[\#0b0f17\]\/70 {
-  background-color: rgb(12 16 20 / 0.7);
+  background-color: color-mix(in srgb, var(--color-canvas) 70%, transparent);
 }
 .bg-\[\#141d2e\],
 .hover\:bg-\[\#141d2e\]:hover {
   background-color: var(--color-raised);
 }
 
-/* Form controls in the legacy views: match the new panels. */
-select,
-input[type="text"],
-input[type="number"],
-input[type="date"] {
-  color-scheme: dark;
-}
 select option {
-  background-color: #12171d;
-  color: #e9edf1;
+  background-color: var(--color-panel);
+  color: var(--color-ink);
 }
 
 /* Keep the dense legacy tables readable at normal zoom. */

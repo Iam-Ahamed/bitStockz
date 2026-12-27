@@ -1,74 +1,88 @@
 "use client";
 
 import {
-  Activity,
-  BookOpen,
-  Briefcase,
-  FlaskConical,
-  LayoutDashboard,
-  Radar,
-  TrendingUp,
+  ClipboardCheck,
+  Home,
+  LineChart,
+  SlidersHorizontal,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import type { TerminalTab } from "@/types/market";
 
-export const NAV_ITEMS: {
+export interface PrimaryNavItem {
   id: TerminalTab;
+  key: "home" | "ideas" | "stock" | "paper_test" | "advanced";
   label: string;
   hint: string;
   icon: LucideIcon;
-  group: "main" | "advanced";
-}[] = [
+  matches: TerminalTab[];
+}
+
+export const NAV_ITEMS: PrimaryNavItem[] = [
   {
     id: "dashboard",
-    label: "Dashboard",
-    hint: "Today's market mood and top stock ideas",
-    icon: LayoutDashboard,
-    group: "main",
+    key: "home",
+    label: "Home",
+    hint: "Market trend, data update time, paper-test status, and what needs your attention",
+    icon: Home,
+    matches: ["dashboard"],
   },
   {
     id: "screener",
-    label: "Stock ideas",
-    hint: "Find stocks that match a simple scan",
-    icon: Radar,
-    group: "main",
+    key: "ideas",
+    label: "Ideas",
+    hint: "Stock ideas as simple cards with plain-English filters",
+    icon: Sparkles,
+    matches: ["screener"],
   },
   {
     id: "research",
-    label: "Check a stock",
-    hint: "See the chart, trade plan and reasons for one stock",
-    icon: BookOpen,
-    group: "main",
+    key: "stock",
+    label: "Stock",
+    hint: "Search any stock, view its chart, and see why it was or wasn't picked",
+    icon: LineChart,
+    matches: ["research"],
   },
   {
     id: "portfolio",
-    label: "Watchlist",
-    hint: "Your saved stocks and practice trades",
-    icon: Briefcase,
-    group: "main",
-  },
-  {
-    id: "research_lab",
-    label: "Test an idea",
-    hint: "Try trading ideas on past data (advanced)",
-    icon: FlaskConical,
-    group: "advanced",
+    key: "paper_test",
+    label: "Paper Test",
+    hint: "Practice trades, watchlists, profit or loss, and drawdown — no real money",
+    icon: ClipboardCheck,
+    matches: ["portfolio"],
   },
   {
     id: "performance",
-    label: "Track record",
-    hint: "How past ideas played out (advanced)",
-    icon: TrendingUp,
-    group: "advanced",
+    key: "advanced",
+    label: "Advanced",
+    hint: "Backtests, ML health, research lab, alerts, and monitoring",
+    icon: SlidersHorizontal,
+    matches: ["performance", "research_lab", "monitoring"],
+  },
+];
+
+export const ADVANCED_SUB_ITEMS: { id: TerminalTab; label: string; hint: string }[] = [
+  {
+    id: "performance",
+    label: "Backtests & track record",
+    hint: "Past test results and rule comparisons",
+  },
+  {
+    id: "research_lab",
+    label: "Research lab",
+    hint: "Hypotheses, experiments, and strategy governance",
   },
   {
     id: "monitoring",
-    label: "Alerts & AI",
-    hint: "Alerts, auto-scans and AI health (advanced)",
-    icon: Activity,
-    group: "advanced",
+    label: "Monitoring & alerts",
+    hint: "Alerts, scan schedule, ML health, and safety controls",
   },
 ];
+
+export function findPrimaryNav(tab: TerminalTab): PrimaryNavItem {
+  return NAV_ITEMS.find((item) => item.matches.includes(tab)) ?? NAV_ITEMS[0];
+}
 
 interface NavProps {
   activeTab: TerminalTab;
@@ -79,8 +93,7 @@ interface NavProps {
 function Logomark() {
   return (
     <svg viewBox="0 0 32 32" className="h-8 w-8 shrink-0" aria-hidden="true">
-      <rect width="32" height="32" rx="8" className="fill-raised" />
-      {/* two candles: one down, one up */}
+      <rect width="32" height="32" rx="9" className="fill-raised" />
       <path d="M11 7v3M11 20v4" className="stroke-loss" strokeWidth="1.6" strokeLinecap="round" />
       <rect x="8.5" y="10" width="5" height="10" rx="1" className="fill-loss" />
       <path d="M21 5v5M21 22v5" className="stroke-gain" strokeWidth="1.6" strokeLinecap="round" />
@@ -92,137 +105,104 @@ function Logomark() {
 function AlertBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span className="num rounded-full bg-warn/20 px-1.5 text-[11px] font-medium text-warn">
+    <span
+      aria-label={`${count} unread alerts`}
+      className="num rounded-full bg-warn/15 px-1.5 py-px text-[10px] font-semibold text-warn"
+    >
       {count > 99 ? "99+" : count}
     </span>
   );
 }
 
-function NavButton({
-  id,
-  label,
-  icon: Icon,
-  active,
-  unackAlertsCount,
-  compact,
-  onTabChange,
-}: {
-  id: TerminalTab;
-  label: string;
-  icon: LucideIcon;
-  active: boolean;
-  unackAlertsCount: number;
-  compact?: boolean;
-  onTabChange: (tab: TerminalTab) => void;
-}) {
-  if (compact) {
-    return (
-      <button
-        type="button"
-        aria-current={active ? "page" : undefined}
-        onClick={() => onTabChange(id)}
-        className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] ${
-          active ? "bg-raised font-medium text-ink" : "text-ink-2"
-        }`}
-      >
-        <Icon className={`h-4 w-4 ${active ? "text-accent" : ""}`} />
-        {label}
-        {id === "monitoring" && <AlertBadge count={unackAlertsCount} />}
-      </button>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-current={active ? "page" : undefined}
-      onClick={() => onTabChange(id)}
-      className={`group relative flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-[13px] transition-colors ${
-        active ? "bg-raised font-medium text-ink" : "text-ink-2 hover:bg-raised/60 hover:text-ink"
-      }`}
-    >
-      {active && <span className="absolute -left-2 top-1.5 bottom-1.5 w-[3px] rounded-r bg-accent" />}
-      <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-accent" : ""}`} />
-      <span className="hidden flex-1 xl:inline">{label}</span>
-      {id === "monitoring" && (
-        <span className="hidden xl:inline">
-          <AlertBadge count={unackAlertsCount} />
-        </span>
-      )}
-      {id === "monitoring" && unackAlertsCount > 0 && (
-        <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-warn xl:hidden" />
-      )}
-    </button>
-  );
-}
-
-/** Desktop: vertical rail. Icons only at lg, icons + labels at xl. */
+/** Desktop left sidebar with exactly 5 primary destinations. */
 export function NavRail({ activeTab, unackAlertsCount = 0, onTabChange }: NavProps) {
-  const mainItems = NAV_ITEMS.filter((item) => item.group === "main");
-  const advancedItems = NAV_ITEMS.filter((item) => item.group === "advanced");
-
   return (
-    <aside className="sticky top-0 hidden h-screen w-[64px] shrink-0 flex-col border-r border-line bg-panel lg:flex xl:w-[216px]">
+    <aside className="sticky top-0 hidden h-screen w-[72px] shrink-0 flex-col border-r border-line bg-panel lg:flex xl:w-[228px]">
       <div className="flex items-center gap-2.5 px-4 py-4">
         <Logomark />
-        <span className="hidden text-[15px] font-semibold tracking-tight text-ink xl:inline">
-          bitStockz
-        </span>
+        <div className="hidden min-w-0 xl:block">
+          <div className="text-[15px] font-semibold tracking-tight text-ink">bitStockz</div>
+          <div className="text-[11px] text-ink-3">Personal research</div>
+        </div>
       </div>
 
-      <nav aria-label="Primary" className="flex-1 space-y-0.5 overflow-y-auto px-2 py-2">
-        {mainItems.map((item) => (
-          <NavButton
-            key={item.id}
-            {...item}
-            active={activeTab === item.id}
-            unackAlertsCount={unackAlertsCount}
-            onTabChange={onTabChange}
-          />
-        ))}
-
-        <div className="my-3 border-t border-line px-3 pt-2">
-          <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-ink-3 xl:inline">
-            Advanced
-          </span>
-        </div>
-
-        {advancedItems.map((item) => (
-          <NavButton
-            key={item.id}
-            {...item}
-            active={activeTab === item.id}
-            unackAlertsCount={unackAlertsCount}
-            onTabChange={onTabChange}
-          />
-        ))}
+      <nav aria-label="Primary navigation" className="flex-1 space-y-1 px-2.5 py-2">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = item.matches.includes(activeTab);
+          return (
+            <button
+              key={item.key}
+              type="button"
+              title={item.label}
+              aria-current={active ? "page" : undefined}
+              onClick={() => onTabChange(item.id)}
+              className={`group relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] transition-colors ${
+                active
+                  ? "bg-raised font-semibold text-ink"
+                  : "text-ink-2 hover:bg-raised/70 hover:text-ink"
+              }`}
+            >
+              {active && (
+                <span className="absolute -left-2.5 bottom-2 top-2 w-[3px] rounded-r bg-accent" />
+              )}
+              <Icon
+                className={`h-[18px] w-[18px] shrink-0 ${active ? "text-accent" : "text-ink-3 group-hover:text-ink"}`}
+                aria-hidden="true"
+              />
+              <span className="hidden flex-1 xl:inline">{item.label}</span>
+              {item.key === "advanced" && (
+                <span className="hidden xl:inline">
+                  <AlertBadge count={unackAlertsCount} />
+                </span>
+              )}
+              {item.key === "advanced" && unackAlertsCount > 0 && (
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-warn xl:hidden" />
+              )}
+            </button>
+          );
+        })}
       </nav>
 
-      <p className="hidden px-4 pb-4 text-xs leading-snug text-ink-3 xl:block">
-        Research tool only. Not investment advice.
-      </p>
+      <div className="hidden border-t border-line px-4 py-3.5 text-[11px] leading-snug text-ink-3 xl:block">
+        <div className="font-medium text-ink-2">No real trading</div>
+        <div>Auto-trading is OFF. For personal learning &amp; research only.</div>
+      </div>
     </aside>
   );
 }
 
-/** Mobile / tablet: horizontally scrollable tab strip. */
+/** Mobile / tablet fixed bottom navigation bar: all 5 items always visible. */
 export function MobileNav({ activeTab, unackAlertsCount = 0, onTabChange }: NavProps) {
   return (
     <nav
-      aria-label="Primary"
-      className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line bg-panel px-3 py-2 lg:hidden"
+      aria-label="Primary navigation"
+      className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
-      {NAV_ITEMS.map((item) => (
-        <NavButton
-          key={item.id}
-          {...item}
-          compact
-          active={activeTab === item.id}
-          unackAlertsCount={unackAlertsCount}
-          onTabChange={onTabChange}
-        />
-      ))}
+      {NAV_ITEMS.map((item) => {
+        const Icon = item.icon;
+        const active = item.matches.includes(activeTab);
+        return (
+          <button
+            key={item.key}
+            type="button"
+            aria-current={active ? "page" : undefined}
+            onClick={() => onTabChange(item.id)}
+            className={`relative flex flex-col items-center justify-center gap-1 py-2 text-[11px] transition-colors ${
+              active ? "font-semibold text-accent" : "text-ink-3 hover:text-ink"
+            }`}
+          >
+            {active && <span className="absolute left-3 right-3 top-0 h-[2px] rounded-b bg-accent" />}
+            <span className="relative">
+              <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+              {item.key === "advanced" && unackAlertsCount > 0 && (
+                <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-warn" />
+              )}
+            </span>
+            <span className="truncate">{item.label}</span>
+          </button>
+        );
+      })}
     </nav>
   );
 }
