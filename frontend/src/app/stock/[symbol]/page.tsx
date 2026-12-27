@@ -29,6 +29,7 @@ export default function StockDetailPage() {
   const { health, overview, instruments, providers, loadMeta } = useTerminalMeta();
   const [refreshing, setRefreshing] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [forwardTestData, setForwardTestData] = useState<Record<string, unknown> | null>(null);
 
   const {
     candles,
@@ -53,6 +54,10 @@ export default function StockDetailPage() {
 
   useEffect(() => {
     void loadMeta((ov) => setLastUpdated(ov.last_successful_update));
+    quantApi
+      .getForwardTestDashboard()
+      .then((ft) => setForwardTestData(ft))
+      .catch(() => {});
   }, [loadMeta, setLastUpdated]);
 
   const { wsState, wsConnected, livePulsePrice } = useMarketStream(symbol, timeframe, exchange, {
@@ -145,6 +150,7 @@ export default function StockDetailPage() {
           freshnessStatus={freshnessStatus}
           dataSource={dataSource}
           analysis={analysis}
+          forwardTest={forwardTestData}
           historicalSignals={historySignals}
           sectors={overview?.sector_performance ?? []}
           providers={providers}

@@ -678,6 +678,7 @@ export default function QuantTerminalPage() {
             freshnessStatus={freshnessStatus}
             dataSource={dataSource}
             analysis={analysis}
+            forwardTest={forwardTestData}
             historicalSignals={stockHistorySignals}
             sectors={overview?.sector_performance ?? []}
             providers={providers}
