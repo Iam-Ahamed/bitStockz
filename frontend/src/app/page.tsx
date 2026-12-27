@@ -607,6 +607,7 @@ export default function QuantTerminalPage() {
         {activeTab === "screener" && (
           <SignalsTable
             screener={screenerData}
+            forwardTest={forwardTestData}
             categories={screenerCategories}
             savedScreeners={savedScreeners}
             filters={screenerFilters}
@@ -615,6 +616,7 @@ export default function QuantTerminalPage() {
             loading={loadingScreener}
             onSelect={handleSelectSymbolAndResearch}
             onSaveStock={handleSaveToWatchlist}
+            onOpenPaperTest={() => setActiveTab("portfolio")}
             onFilterChange={handleScreenerFilterChange}
             onCustomSymbolsChange={setCustomSymbolsText}
             onRunCustomScan={handleRunCustomScan}

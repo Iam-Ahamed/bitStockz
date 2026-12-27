@@ -638,80 +638,93 @@ export function MainDashboardView({
         </div>
       </Card>
 
-      {/* Bottom row: Frozen V3 rules (straight from config) + quick market sectors */}
+      {/* Bottom row: Frozen V3 rules (Expert mode) or short link (Simple mode) + quick market sectors */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card
-          title="Frozen V3 strategy rules"
-          badge={
-            <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-ink-2">
-              v{String(frozenCfg?.version ?? "—")}
-            </span>
-          }
-          aside={<span>Read-only config</span>}
-        >
-          {frozenCfg && frozenParams ? (
-            <div>
-              <RuleRow
-                label="Stock group"
-                value={String(frozenCfg.universe ?? "—")}
-                tip={GLOSSARY.nifty500}
-              />
-              <RuleRow
-                label="Market filter"
-                value={String(frozenParams.benchmark_filter ?? "—")}
-                tip={GLOSSARY.sma200}
-              />
-              <RuleRow
-                label="Stock filter"
-                value={String(frozenParams.stock_filter ?? "—")}
-                tip={GLOSSARY.sma50}
-              />
-              <RuleRow
-                label="Review schedule"
-                value={`Every ${String(frozenParams.rebalance_days ?? "—")} trading days`}
-                tip={GLOSSARY.rebalance}
-              />
-              <RuleRow
-                label="Hold top stocks"
-                value={`Top ${String(frozenParams.top_n ?? "—")} (exit past rank ${String(frozenParams.exit_rank ?? "—")})`}
-                tip={GLOSSARY.relative_strength}
-              />
-              {isExpert && (
-                <>
-                  <RuleRow
-                    label="Lookback period"
-                    value={`${String(frozenParams.lookback ?? "—")} trading days`}
-                  />
-                  <RuleRow
-                    label="Exit if market turns down"
-                    value={frozenParams.exit_on_bear ? "Yes" : "No"}
-                  />
-                  <RuleRow
-                    label="Order pricing"
-                    value={humanize(String(frozenParams.execution ?? "—"))}
-                    tip={GLOSSARY.next_bar_open}
-                  />
-                  <RuleRow
-                    label="Cost model"
-                    value={humanize(String(frozenParams.cost_mode ?? "—"))}
-                    tip={GLOSSARY.delivery_costs}
-                  />
-                </>
-              )}
-              <p className="mt-2.5 text-[11px] text-ink-3">
-                Paper-test buy signals follow these frozen rules only. Auto-trading is{" "}
-                <strong className="font-medium text-ink-2">
-                  {frozenCfg.auto_trading_enabled ? "ON" : "OFF"}
-                </strong>
-                .
+        {isExpert ? (
+          <Card
+            title="Frozen V3 strategy rules"
+            badge={
+              <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-ink-2">
+                v{String(frozenCfg?.version ?? "—")}
+              </span>
+            }
+            aside={<span>Read-only config</span>}
+          >
+            {frozenCfg && frozenParams ? (
+              <div>
+                <RuleRow
+                  label="Stock group"
+                  value={String(frozenCfg.universe ?? "—")}
+                  tip={GLOSSARY.nifty500}
+                />
+                <RuleRow
+                  label="Market filter"
+                  value={String(frozenParams.benchmark_filter ?? "—")}
+                  tip={GLOSSARY.sma200}
+                />
+                <RuleRow
+                  label="Stock filter"
+                  value={String(frozenParams.stock_filter ?? "—")}
+                  tip={GLOSSARY.sma50}
+                />
+                <RuleRow
+                  label="Review schedule"
+                  value={`Every ${String(frozenParams.rebalance_days ?? "—")} trading days`}
+                  tip={GLOSSARY.rebalance}
+                />
+                <RuleRow
+                  label="Hold top stocks"
+                  value={`Top ${String(frozenParams.top_n ?? "—")} (exit past rank ${String(frozenParams.exit_rank ?? "—")})`}
+                  tip={GLOSSARY.relative_strength}
+                />
+                <RuleRow
+                  label="Lookback period"
+                  value={`${String(frozenParams.lookback ?? "—")} trading days`}
+                />
+                <RuleRow
+                  label="Exit if market turns down"
+                  value={frozenParams.exit_on_bear ? "Yes" : "No"}
+                />
+                <RuleRow
+                  label="Order pricing"
+                  value={humanize(String(frozenParams.execution ?? "—"))}
+                  tip={GLOSSARY.next_bar_open}
+                />
+                <RuleRow
+                  label="Cost model"
+                  value={humanize(String(frozenParams.cost_mode ?? "—"))}
+                  tip={GLOSSARY.delivery_costs}
+                />
+                <p className="mt-2.5 text-[11px] text-ink-3">
+                  Paper-test buy signals follow these frozen rules only. Auto-trading is{" "}
+                  <strong className="font-medium text-ink-2">
+                    {frozenCfg.auto_trading_enabled ? "ON" : "OFF"}
+                  </strong>
+                  .
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs text-ink-3">
+                Couldn&apos;t load the frozen V3 config from the local server. No rules are guessed here.
               </p>
-            </div>
-          ) : (
-            <p className="text-xs text-ink-3">
-              Couldn&apos;t load the frozen V3 config from the local server. No rules are guessed here.
+            )}
+          </Card>
+        ) : (
+          <Card title="How this strategy works">
+            <p className="text-xs leading-relaxed text-ink-2">
+              The V3 strategy runs as a frozen 90-day paper test with strict rules and no real money.
+              See the full rule checklist and test status in Paper Test.
             </p>
-          )}
-        </Card>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("portfolio")}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-xs font-medium text-accent transition hover:border-accent/50"
+            >
+              How this strategy works
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </Card>
+        )}
 
         <Card
           title="Sectors moving today"

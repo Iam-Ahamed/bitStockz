@@ -134,6 +134,32 @@ describe("SignalsTable", () => {
     expect(screen.getAllByText(/No stock passes the current filters/i).length).toBeGreaterThan(0);
   });
 
+  it("shows honest V3 empty state and never mixes older signals into V3 tab", () => {
+    const screener: ScreenerResponse = {
+      generated_at_iso: "2026-01-01T00:00:00Z",
+      horizon: "short_term",
+      universe: "NIFTY200",
+      timeframe: "1d",
+      category: null,
+      scanned_count: 1,
+      eligible_count: 1,
+      excluded_count: 0,
+      excluded_stocks: [],
+      category_counts: {},
+      items: [makeItem()],
+    };
+
+    render(<SignalsTable {...baseProps} screener={screener} forwardTest={null} />);
+
+    expect(screen.getByRole("tab", { name: /V3 paper test \(PROVISIONAL\)/i })).toBeInTheDocument();
+    expect(screen.getByText(/V3 signal data isn't available right now/i)).toBeInTheDocument();
+    expect(screen.queryByText("RELIANCE")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Older unvalidated signals/i }));
+    expect(screen.getAllByText("RELIANCE").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Unvalidated").length).toBeGreaterThan(0);
+  });
+
   it("ships /docs/edge_validation_report.md in public/docs so evidence links do not 404", () => {
     const docPath = path.resolve(__dirname, "../../../../public/docs/edge_validation_report.md");
     expect(fs.existsSync(docPath)).toBe(true);

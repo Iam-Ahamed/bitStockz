@@ -82,7 +82,9 @@ describe("MainDashboardView (Home)", () => {
     expect(screen.getByText(/PROVISIONAL: paper testing only/i)).toBeInTheDocument();
     expect(screen.queryByText(/₹10\.00 lakh/)).not.toBeInTheDocument();
     expect(screen.queryByText(/0 \/ 90/)).not.toBeInTheDocument();
-    expect(screen.getByText("NIFTY500 > SMA(200)")).toBeInTheDocument();
+    // In default Simple mode, rules move off Home behind the "How this strategy works" link
+    expect(screen.getByRole("button", { name: /How this strategy works/i })).toBeInTheDocument();
+    expect(screen.queryByText("NIFTY500 > SMA(200)")).not.toBeInTheDocument();
   });
 
   it("shows days/90 and trades/30 progress when saved paper-test data exists", () => {
