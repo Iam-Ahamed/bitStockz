@@ -7,7 +7,7 @@ import { ADVANCED_SUB_ITEMS, MobileNav, NavRail } from "@/components/terminal/Na
 import { Notices } from "@/components/terminal/Notices";
 import { MonitoringOpsView } from "@/components/terminal/MonitoringOpsView";
 import { PerformanceDashboardView } from "@/components/terminal/PerformanceDashboardView";
-import { PortfolioWatchlistView } from "@/components/terminal/PortfolioWatchlistView";
+import { PaperTestView } from "@/components/terminal/PaperTestView";
 import { SignalsTable } from "@/components/terminal/SignalsTable";
 import { StockResearchView } from "@/components/terminal/StockResearchView";
 import { ResearchLabView } from "@/components/terminal/ResearchLabView";
@@ -697,9 +697,10 @@ export default function QuantTerminalPage() {
         {activeTab === "research_lab" && <ResearchLabView onToast={flashToast} />}
 
         {activeTab === "portfolio" && (
-          <PortfolioWatchlistView
+          <PaperTestView
+            forwardTest={forwardTestData}
             portfolio={portfolioData}
-            loading={loadingPortfolio}
+            loadingPortfolio={loadingPortfolio}
             onSelectStock={handleSelectSymbolAndResearch}
             onCreateWatchlist={async (name) => {
               try {
