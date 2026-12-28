@@ -564,27 +564,34 @@ export default function QuantTerminalPage() {
 
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 p-3 pb-24 sm:p-5 lg:pb-6">
         {(activeTab === "performance" || activeTab === "research_lab" || activeTab === "monitoring") && (
-          <nav
-            aria-label="Advanced sections"
-            className="no-scrollbar mb-4 flex gap-1 overflow-x-auto rounded-xl border border-line bg-panel p-1"
-          >
-            {ADVANCED_SUB_ITEMS.map((sub) => {
-              const active = activeTab === sub.id;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => setActiveTab(sub.id)}
-                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                    active ? "bg-raised text-ink" : "text-ink-3 hover:text-ink"
-                  }`}
-                >
-                  {sub.label}
-                </button>
-              );
-            })}
-          </nav>
+          <div className="mb-4 space-y-2.5">
+            <div className="rounded-xl border border-line bg-panel px-4 py-2.5 text-xs text-ink-2">
+              <strong className="font-semibold text-ink">Advanced tools:</strong> Deeper backtests,
+              research experiments, and system health. No real money is traded here, and{" "}
+              <strong className="font-medium text-ink">auto-trading is OFF</strong>.
+            </div>
+            <nav
+              aria-label="Advanced sections"
+              className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-xl border border-line bg-panel p-1.5"
+            >
+              {ADVANCED_SUB_ITEMS.map((sub) => {
+                const active = activeTab === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setActiveTab(sub.id)}
+                    className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+                      active ? "bg-raised font-semibold text-ink" : "text-ink-3 hover:bg-raised/60 hover:text-ink"
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
         )}
 
         {activeTab === "dashboard" && (

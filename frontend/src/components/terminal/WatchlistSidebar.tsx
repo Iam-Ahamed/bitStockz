@@ -79,7 +79,7 @@ export function WatchlistSidebar({
           <span className="num text-xs text-ink-3">{filtered.length.toLocaleString("en-IN")}</span>
         </div>
 
-        <div role="group" aria-label="Filter instruments" className="grid grid-cols-4 rounded-lg bg-canvas p-0.5">
+        <div role="group" aria-label="Filter instruments" className="grid grid-cols-2 gap-1 rounded-lg bg-canvas p-1">
           {FILTERS.map((f) => (
             <button
               key={f.id}
@@ -89,7 +89,7 @@ export function WatchlistSidebar({
                 setTab(f.id);
                 setVisibleLimit(PAGE_SIZE);
               }}
-              className={`rounded-md py-1 text-xs transition-colors ${
+              className={`rounded-md px-2 py-1 text-xs transition-colors ${
                 tab === f.id ? "bg-raised font-medium text-ink" : "text-ink-3 hover:text-ink-2"
               }`}
             >
